@@ -206,7 +206,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       const print=printModule?.createHarborPrint(renderer,world.clockCenter);
       const ferryClock={...world.ferryClock,tideOffset:0};
       let tideOffset=NaN,serviceSelection:number|undefined,serviceInitialized=false;
-      const streetIllumination=createStreetIllumination(world.root,world.streetGlobes,world.waterMaterial,enableRides);
+      const streetIllumination=createStreetIllumination(world.root,world.streetGlobes,world.waterMaterial,enableRides,world.trafficHeadlamps);
       const culled=instanceModule?.cullHarborInstances(renderer,world.root,world.windowMesh);
       let maxQuality=economy?0:compact||streetView||host.clientWidth<650?1:2;
       let quality=compact?0:maxQuality,qualityMonitor=createQualityMonitor(maxQuality,quality);
@@ -772,7 +772,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         coastalHorizon.lerp(stratusHorizon,THREE.MathUtils.smoothstep(ceiling,.18,.88));
         marineFog.color.copy(coastalHorizon);
         world.glassSky.value.copy(coastalHorizon).lerp(skyBackground,.70).multiplyScalar(.66-.16*duskAmount);
-        setVehiclePaintLight(world.traffic[0].material,world.glassSky.value,lighting.direction,directSun);
+        setVehiclePaintLight(world.traffic[0].material,world.glassSky.value,lighting.direction,directSun,duskAmount);
         // Edge haze is mixed after Three's output colour-space conversion.
         world.edgeFogColor.value.copy(scene.background as InstanceType<typeof THREE.Color>);
         if(sky)world.edgeFogColor.value.copy(coastalHorizon);

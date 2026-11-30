@@ -329,7 +329,7 @@ export function approachPose(eastbound:boolean,distance:number,lane:number){
 }
 export const approachLengths=main.map(road=>road.length);
 
-export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group) {
+export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group,paint=streetVehicleMaterial()) {
   const group=new THREE.Group();
   group.name='Mapped I-80 west approach and SoMa ramps';
   root.add(group);
@@ -436,7 +436,7 @@ export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group) {
       }
     }
   }
-  const paint=streetVehicleMaterial(),matrix=new THREE.Object3D();
+  const matrix=new THREE.Object3D();
   const count=15,vehicleScale=.25;
   // approachPose interpolates inside these pavement triangles. Enclose all
   // their corners so lane changes, grades and route wraps share one bound.

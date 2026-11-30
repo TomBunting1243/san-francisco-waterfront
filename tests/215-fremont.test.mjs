@@ -17,7 +17,7 @@ test('Fremont shop glass and lobby stand behind a seven-bay open colonnade on th
     const o=point(s,-6,2.35),hit=sample(root,o,point(s,0,2.35));
     assert.ok(hit&&Math.abs(hit.distance-(s===39?8.88:8.7)*.06)<.0002,String(s));
   }
-  for(const s of [6.1,12.2,18.3,24.4,30.5,36.6]){
+  for(const s of [6.61,12.71,18.81,24.91,31.01,37.11]){
     const o=point(s,-6,1.7),hit=sample(mesh,o,point(s,0,1.7));
     assert.ok(hit&&Math.abs(hit.distance-6.03*.06)<.0002);
   }
@@ -60,7 +60,7 @@ test('the t251 passenger sees the office ceiling bands behind the sash and diago
   const fascia=hit(4.7,0,4.58);
   assert.equal(fascia.object,rooms);
   assert.ok(grid.getX(fascia.face.a)<.045);
-  const pier=hit(.13,.03,1.6);assert.equal(pier.object,mesh);
+  const pier=hit(.51,.16,1.6);assert.equal(pier.object,mesh);
   const straight=(s,h)=>sample(root,point(s,-1,h),point(s,1,h));
   const sill=4.70+.44,head=4.70+4.08-.12,mid=sill+(head-sill)*.70;
   // Positives on either side of the physical curtain-wall transom. The metal
@@ -202,8 +202,8 @@ test('a public sidewalk eye sees past clear glass to distinct café and counter-
   }
   const howardEye=point(-3.6,11.6,1.7),end=point(.95,11.6,1.56);
   assert.equal(pigment(sample(mesh,howardEye,end)),'39464c','also visible through the Howard windows');
-  const pier=sample(mesh,point(6.1,-3,1.6),point(6.1,12,1.6));
-  assert.ok(pier.point.distanceTo(point(6.1,.03,1.6))<1e-5);
+  const pier=sample(mesh,point(6.61,-3,1.6),point(6.61,12,1.6));
+  assert.ok(pier.point.distanceTo(point(6.61,.03,1.6))<1e-5);
   const eye=point(28.35,-3,2.05),wood=sample(mesh,eye,point(28.56,6.36,1.04));
   assert.ok(['886246','8c6549','846048','896448'].includes(pigment(wood)));
   for(const [s,d] of [[9.8,2.88],[16.8,2.88],[22.0,2.88],[28.18,2.88],[34.6,2.88],[38.78,2.88],[3.4,2.7]]){
@@ -309,6 +309,13 @@ test('the Fremont arcade has two opposing outer braces and a clear passage behin
     const back=sample(mesh,point(s,.80,h),point(s,.40,h));
     assert.ok(back.point.distanceTo(point(s,.60,h))<1e-5);
   }
+  // From the matched street eye the former cut end pierced the Howard-facing
+  // skin near the first interior pier head.
+  const eye=point(-3.9,-6.15,1.55),skin=point(6.1,.41,3.99),direction=skin.clone().sub(eye);
+  const hits=new T.Raycaster(eye,direction.clone().normalize(),0,direction.length()+.00002).intersectObject(mesh);
+  assert.equal(hits.length,1);
+  assert.equal(pigment(hits[0]),'acafa7');
+  assert.ok(hits[0].point.distanceTo(skin)<1e-5);
   const mid=sample(mesh,point(15,.37,2.4),point(15,3,2.4));
   assert.ok(mid.distance>2*.06);
   const start=point(7,1.25,2),end=point(24,1.25,2);
@@ -317,4 +324,27 @@ test('the Fremont arcade has two opposing outer braces and a clear passage behin
   const plaque=sample(mesh,point(2.46,-1,4.4),point(2.46,.1,4.4));
   assert.equal(pigment(plaque),'343f42');
   assert.ok(plaque.point.distanceTo(point(2.46,-.018,4.4))<1e-5);
+});
+
+test('seven Fremont arcade pier casings follow the plan width depth and common pitch down to the walk',()=>{
+  const {mesh}=model(),color=hit=>new T.Color().fromBufferAttribute(mesh.geometry.attributes.color,hit.face.a).getHexString();
+  for(let i=0;i<7;i++){
+    const s=i*6.10,front=i===0?.16:.03;
+    for(const ds of [.03,.49,.99]){
+      const hit=sample(mesh,point(s+ds,-1,2.1),point(s+ds,2,2.1));
+      assert.ok(hit.point.distanceTo(point(s+ds,front,2.1))<1e-5,'full casing '+[i,ds]);
+      const back=sample(mesh,point(s+ds,1.30,2.1),point(s+ds,0,2.1));
+      assert.ok(back.point.distanceTo(point(s+ds,front+.89,2.1))<1e-5);
+    }
+    assert.ok(sample(mesh,point(s+1.08,-1,2.15),point(s+1.08,3,2.15)).distance>2*.06);
+    const foot=sample(mesh,point(s+.58,-1,.015),point(s+.58,2,.015));
+    assert.ok(foot.point.distanceTo(point(s+.58,front,.015))<1e-5);
+  }
+  for(const h of [.63,1.045,1.6]){
+    const f=sample(mesh,point(.26,-1,h),point(.26,1,h));
+    const side=sample(mesh,point(-1,.55,h),point(.6,.55,h));
+    assert.equal(color(f)==='858d89',h===1.045);
+    assert.equal(color(side)==='858d89',h===1.045);
+    assert.equal(mesh.geometry.attributes.roadExposure.getX(f.face.a),5);
+  }
 });

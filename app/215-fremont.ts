@@ -14,7 +14,7 @@ guardMaterial.forceSinglePass=true;
 const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.69,metalness:.06});
 const stone='#c4c2b4',edge='#d1cfc3',metal='#929e9b',steel='#788984';
 const dark='#405b62',glass='#60848a',roof='#b5b6ad';
-const arcade=7*pitch;
+const arcade=7*pitch,pierWidth=1.02,pierDepth=.89;
 function wall(s:number,t:number,ds:number,dt:number):Wall{
   return (x,h,d=0)=>point(s+ds*x+dt*d,t+dt*x-ds*d,h);
 }
@@ -124,9 +124,12 @@ function arcadeBraces(f:FacadePanels){
     const a=bay*pitch,b=a+pitch;
     const lo=porchHeight(rising?a:b)+.12;
     const h0=rising?lo:4.12,h1=rising?4.12:lo;
-    const half=.115/Math.hypot(pitch,h1-h0),ds=-(h1-h0)*half,dh=pitch*half;
-    const section=(t:number)=>[point(a-ds,t,h0-dh),point(b-ds,t,h1-dh),
-      point(b+ds,t,h1+dh),point(a+ds,t,h0+dh)];
+    // Intersect the two original parallel edges with each casing side.
+    // A square cut perpendicular to the diagonal protrudes beyond the pier.
+    const slope=(h1-h0)/pitch,halfHeight=.115*Math.hypot(1,slope);
+    const start=a+pierWidth,startHeight=h0+pierWidth*slope;
+    const section=(t:number)=>[point(start,t,startHeight-halfHeight),point(b,t,h1-halfHeight),
+      point(b,t,h1+halfHeight),point(start,t,startHeight+halfHeight)];
     const front=section(.39),back=section(.60);
     f.quad(front[0],front[1],front[2],front[3],'#a4afae');
     f.quad(back[3],back[2],back[1],back[0],'#858f8f');
@@ -134,11 +137,36 @@ function arcadeBraces(f:FacadePanels){
     f.quad(front[0],back[0],back[1],front[1],'#737f80');
   }
 }
+// JLL p4 and the 2017 Colliers plan show seven equally sized metal-clad
+// piers. The 6.10 m grid scales their casing to about 1.02 × .89 m.
+// On the corner pier the p10 photo resolves a waist joint and a seam down
+// the Fremont face. The widths, reveal height and tints are visual fits.
+function arcadePiers(f:FacadePanels){
+  for(let i=0;i<7;i++){
+    const a=i*pitch,b=a+pierWidth,t=i===0?.16:.03,rear=t+pierDepth;
+    if(i>0){sides(f,[[a,t],[b,t],[b,rear],[a,rear]],0,4.12,'#acafa7');continue;}
+    const front=wall(a,t,1,0),howard=wall(a,rear,0,-1);
+    for(const face of [front,howard]){
+      const width=face===front?pierWidth:pierDepth;
+      panel(f,face,0,width,0,1.035,'#a1a8a4');
+      panel(f,face,0,width,1.035,1.055,'#858d89');
+      if(face===front){
+        panel(f,face,0,.48,1.055,4.12,'#b0b4ad');
+        panel(f,face,.48,.495,1.055,4.12,'#979f9a');
+        panel(f,face,.495,width,1.055,4.12,'#abb1ab');
+      }else panel(f,face,0,width,1.055,4.12,'#acafa7');
+    }
+    panel(f,wall(b,t,0,1),0,pierDepth,0,4.12,'#acafa7');
+    panel(f,wall(b,rear,-1,0),0,pierWidth,0,4.12,'#acafa7');
+  }
+  // At the south end the open span abuts the existing solid return.
+  sides(f,[[arcade-.30,.03],[arcade+.30,.03],[arcade+.30,.70],[arcade-.30,.70]],0,4.12,'#acafa7');
+}
 function arcadeGuard(f:FacadePanels,glazing:FacadePanels){
   // Two exterior views show the parapet across the corner span and the
   // separate clear panels between subsequent piers. Leave the lobby end open.
   for(let bay=0;bay<6;bay++){
-    const a=bay*pitch+.30,b=(bay+1)*pitch-.30,west=.16,east=.36;
+    const a=bay*pitch+pierWidth,b=(bay+1)*pitch,west=.16,east=.36;
     const base=(s:number)=>bay===0?.72:porchHeight(Math.max(stairEnd,s))+.12;
     const front=(s:number,h:number)=>point(s,west,h),rear=(s:number,h:number)=>point(s,east,h);
     const l=base(a),r=base(b);
@@ -436,12 +464,7 @@ export function add215Fremont(building:{id:number},root:THREE.Group,windows:Pane
   frontage(f,fremont,68.5,11,true,rooms);frontage(f,howard,41.1,7,false,rooms);
   // Eleven structural bays span the Fremont wall; the first seven are the
   // open retail arcade. Use the actual arcade pitch on both levels.
-  for(let i=0;i<=7;i++){
-    const s=i*pitch,half=.30;
-    // The fascia and soffit close the column heads.
-    const a=Math.max(0,s-half),b=s+half;
-    sides(f,[[a,.03],[b,.03],[b,.70],[a,.70]],0,4.12,'#acafa7');
-  }
+  arcadePiers(f);
   const guards=new FacadePanels();
   arcadeDeck(f);
   const [insideStart,insideEnd]=retailArcade(f,guards,rooms);

@@ -339,7 +339,7 @@ function cabIllumination(paper:boolean){return `
 
 /** One field lookup for nearby opaque surfaces. The same shader evaluates
  * current instance/batch coordinates for moving coats, cars and the tram. */
-export function createStreetIllumination(root:THREE.Group,globes:number[],water:THREE.Material,enableRides=false){
+export function createStreetIllumination(root:THREE.Group,globes:number[],water:THREE.Material,enableRides=false,headlamps?:{cars:THREE.Vector4[];reach:THREE.Vector2}){
   const field=createStreetField(globes,root.userData.ferryWalkPools,[...(root.userData.shelterPools??[]),...(root.userData.fremontShelterPools??[])],root.userData.fremontPassagePools),night={value:0},wet={value:0},main={value:new THREE.Color()},cross={value:new THREE.Color()};
   const cabPosition={value:new THREE.Vector3()},cabDirection={value:new THREE.Vector3(0,0,-1)},cabIntensity={value:0};
   const lenses=signalLenses();root.add(lenses.mesh);
@@ -366,6 +366,9 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
           shader.fragmentShader.replace('#include <opaque_fragment>',beam+'\n#include <opaque_fragment>'):
           shader.fragmentShader.replace('#include <lights_fragment_begin>','#include <lights_fragment_begin>\n'+beam));
       }
+      // Regional clones can inherit the full city's shader. Zero the reach on
+      // those clones so they never borrow a moving car from a different view.
+      if(shader.uniforms.howardReach&&!headlamps)shader.uniforms.howardReach={value:new THREE.Vector2()};
       if(shader.fragmentShader.includes(marker))return;
       const hasWorldPosition=shader.fragmentShader.includes('varying vec3 harborPosition;');
       if(!hasWorldPosition)shader.vertexShader='varying vec3 waterfrontLightPosition;\n'+shader.vertexShader.replace('#include <project_vertex>',`
@@ -386,11 +389,32 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
         shader.vertexShader='attribute float roadExposure; varying float civilRoad;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncivilRoad=roadExposure;');
         shader.fragmentShader='varying float civilRoad; uniform vec4 measuredRoadBounds; uniform sampler2D measuredRoadField;\n'+shader.fragmentShader;
         surfaceLight='float existingRoadLamp=0.;\n'+illumination.replace('vec3 spill=shelterSpill','existingRoadLamp=field.r*lampZ*.82;\n      vec3 spill=shelterSpill')+roadIllumination;
+        if(headlamps){
+          shader.uniforms.howardCars={value:headlamps.cars};shader.uniforms.howardReach={value:headlamps.reach};
+          shader.fragmentShader='uniform vec4 howardCars[2]; uniform vec2 howardReach;\n'+shader.fragmentShader;
+          surfaceLight+=`
+            if(waterfrontStreetNight>.001 && civilRoad>.5 && civilRoad<2.5 && waterfrontLightPosition.y<.09){
+              float headlights=0.;
+              for(int car=0;car<2;car++){
+                vec4 lamp=howardCars[car];
+                vec2 offset=waterfrontLightPosition.xz-lamp.xy;
+                float forward=dot(offset,lamp.zw),reach=howardReach[car];
+                if(forward>0. && forward<reach){
+                  float lateral=abs(dot(offset,vec2(-lamp.w,lamp.z)));
+                  // Two low beams merge into a wider patch farther down the road.
+                  float width=.035+forward*.20;
+                  float beam=1.-smoothstep(.2*width,width,abs(lateral-.04));
+                  headlights+=beam*smoothstep(0.,.11,forward)*(1.-smoothstep(.24*reach,reach,forward));
+                }
+              }
+              outgoingLight+=waterfrontStreetNight*vec3(1.,.87,.65)*(.018+.87*diffuseColor.rgb)*headlights;
+            }`;
+        }
       }
       shader.fragmentShader=uniforms+shader.fragmentShader.replace('#include <opaque_fragment>',surfaceLight+'\n#include <opaque_fragment>');
     };
     const installed=mat.onBeforeCompile;
-    mat.customProgramCacheKey=()=>key+(roadMaterials.has(mat)?'|authored-road-v1':'')+(paper&&enableRides?'|paper-cab-v1':'')+(enableRides?'|street-surface-cab-v2':'|street-surface-light-v2');mat.needsUpdate=true;
+    mat.customProgramCacheKey=()=>key+(roadMaterials.has(mat)?(headlamps?'|authored-road-headlamps-v1':'|authored-road-v1'):'')+(paper&&enableRides?'|paper-cab-v1':'')+(enableRides?'|street-surface-cab-v2':'|street-surface-light-v2');mat.needsUpdate=true;
     restore.push(()=>{if(mat.onBeforeCompile===installed){mat.onBeforeCompile=previous;mat.customProgramCacheKey=cache;mat.needsUpdate=true;}});
 
   }

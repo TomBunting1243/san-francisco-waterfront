@@ -9,8 +9,9 @@ import { createDoradoFerry,doradoDimensions,doradoWake } from '../app/dorado-fer
 import { createStreetcar,pccDimensions } from '../app/streetcar.ts';
 import { buildStreetcarTrack,streetcarPose,streetcarTrack,trackAt,trackCenterlines } from '../app/streets.ts';
 import { ferryPose } from '../app/motion.ts';
-import { createStreetVehicle, streetVehicleMaterial } from '../app/street-vehicles.ts';
+import { createStreetVehicle, setVehiclePaintLight, streetVehicleMaterial } from '../app/street-vehicles.ts';
 import { waterHeight } from '../app/water-surface.ts';
+import {createWaterfrontTraffic} from '../app/waterfront-traffic.ts';
 
 function addMesh(geometry,color,x,y,z,parent) {
   const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color}));
@@ -193,8 +194,7 @@ test('the Bay Bridge anchorages and Pier W1 leave both road decks clear',()=>{
   assert.equal(bridge.getObjectsByProperty('name','Continuous land cable tail').length,2);
 });
 
-test('vehicle glazing tracks the sky and one shadow quad registers all four loaded tire footprints',async()=>{
-  const {setVehiclePaintLight}=await import('../app/street-vehicles.ts');
+test('vehicle glazing tracks the sky and one shadow quad registers all four loaded tire footprints',()=>{
   const paint=streetVehicleMaterial(),glass=new THREE.Color('#94b1c5');
   setVehiclePaintLight(paint,glass,[.6,.2,-.8],1);
   function compile(mat){
@@ -238,4 +238,35 @@ test('vehicle glazing tracks the sky and one shadow quad registers all four load
     }
     assert.ok(panes.every(j=>p.getY(j)>minY+.14));
   }
+});
+
+test('Howard traffic shares the night sky, operates separate brake lamps and dips its beams behind a stopped car',()=>{
+  const paint=streetVehicleMaterial(),fleet=createWaterfrontTraffic(paint);
+  const cars=fleet.root.getObjectByName('Howard cross traffic').children;
+  assert.equal(cars.length,2);
+  const lamps=cars.map(car=>{
+    const shader={vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader,uniforms:{}};
+    car.material.onBeforeCompile(shader,{});
+    const {position,vehiclePaint}=car.geometry.attributes;
+    for(const bulb of [-1,-2,-3]){
+      const xs=[];
+      for(let i=0;i<position.count;i++)if(vehiclePaint.getZ(i)===bulb)xs.push(position.getX(i));
+      assert.ok(xs.length>=6);
+      assert.ok(xs.every(x=>bulb===-1?x>0:x<0));
+    }
+    return shader.uniforms;
+  });
+  setVehiclePaintLight(paint,new THREE.Color('#577188'),[0,1,0],0,.8);
+  assert.equal(lamps[0].vehicleNight,lamps[1].vehicleNight);
+  assert.equal(lamps[0].vehicleNight.value,.8);
+  assert.notEqual(lamps[0].vehicleBrake,lamps[1].vehicleBrake);
+  fleet.update(260);
+  assert.deepEqual(lamps.map(l=>l.vehicleBrake.value),[1,1]);
+  assert.equal(fleet.headlamps.reach.x,1.5);
+  assert.ok(fleet.headlamps.reach.y>.1 && fleet.headlamps.reach.y<.2);
+  fleet.update(280);
+  assert.deepEqual(lamps.map(l=>l.vehicleBrake.value),[0,1]);
+  const nearby=createWaterfrontTraffic(streetVehicleMaterial(),'plaza',fleet.traffic);
+  assert.equal(nearby.headlamps,undefined);
+  assert.equal(nearby.root.getObjectByName('Howard cross traffic'),undefined);
 });

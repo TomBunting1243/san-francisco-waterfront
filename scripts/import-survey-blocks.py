@@ -47,9 +47,9 @@ def features(file, margin=0):
         if g.intersects(bounds):
             yield f["properties"], g if g.is_valid else g.buffer(0)
 
-def pack(poly):
+def pack(poly, places=3):
     poly = orient(poly, sign=1)
-    return [[[round(x,3),round(z,3)] for x,z in r.coords[:-1]] for r in (poly.exterior,*poly.interiors)]
+    return [[[round(x,places),round(z,places)] for x,z in r.coords[:-1]] for r in (poly.exterior,*poly.interiors)]
 
 def osm_poly(p):
     return Polygon(p).buffer(0)
@@ -94,8 +94,13 @@ for props,p in surveyed:
 # block surrounds land outside the right of way. Unlike a fixed curb offset,
 # intersecting that block with ROW preserves variable sidewalk widths.
 rows = defaultdict(list)
+first_undercrossing = None
 for props,g in features("row.geojson",18):
     layer = props["LAYER"].strip()
+    # The Tehama–Clementina block of First shares its ROW record with the
+    # elevated I-80 exit. Its active surface curbs continue below the deck.
+    if props["GLOBALID"] == "{6C0BB4B7-EAD5-46A5-8162-6DA00C865163}":
+        first_undercrossing = g
     if layer not in {"STREETS","PRIVATE","Streets_Pedestri",""} or props["ST_TYPE"].strip() in {"PLZ","TUNL"}:
         continue
     kind = "sidewalk" if layer=="Streets_Pedestri" else "private" if layer=="PRIVATE" else "alley" if props["ST_TYPE"].strip() in {"ALY","LN","CT","PL"} else "street"
@@ -129,6 +134,41 @@ for kind,g in surfaces.items():
                     for simple in polygons(set_precision(p.simplify(.008),.001)):
                         if simple.area>.001:
                             tiles[kind].append(pack(simple))
+# Append the omitted ground block after the original tiles. Other importers
+# refer to those original parcel indices, including the two adjoining junctions.
+if first_undercrossing is None:
+    raise ValueError("Missing SFMTA First Street undercrossing ROW 21407")
+first_ground = first_undercrossing.intersection(mask)
+first_road = first_ground.difference(walks)
+first_curb_faces = {}
+for kind, ground in [("street", first_road),
+                     ("sidewalk", first_ground.intersection(walks)),
+                     ("curb", first_ground.intersection(curb_union.buffer(.012,quad_segs=1)))]:
+    # Join against the final millimetre-rounded neighboring tiles. At
+    # Clementina their simplified sidewalk corners slightly cross the ROW seam.
+    neighbors = [Polygon(r[0],r[1:]) for r in tiles[kind]]
+    existing_ground = unary_union([p for p in neighbors if p.intersects(first_ground)])
+    for part in polygons(ground):
+        rings = pack(part)
+        for p in polygons(Polygon(rings[0],rings[1:]).difference(existing_ground)):
+            plan = pack(p,6)
+            if kind == "curb":
+                # The outward side of a CCW cap is to its right. Classify the
+                # packed edges just outside the cap; the cross-street parcel
+                # boundaries and the sidewalk side have no exposed road face.
+                edges = []
+                ring = plan[0]
+                for i,(x,z) in enumerate(ring):
+                    bx,bz = ring[(i+1)%len(ring)]
+                    length = math.hypot(bx-x,bz-z)
+                    if length:
+                        beyond = Point((x+bx)/2+.003*(bz-z)/length,
+                                       (z+bz)/2-.003*(bx-x)/length)
+                        if first_road.contains(beyond):
+                            edges.append(i)
+                first_curb_faces[len(tiles[kind])] = edges
+            tiles[kind].append(plan)
+
 # Hand-traced private pedestrian circulation and the two pool basins on
 # the 2022 orthophoto. Its 800 x 700 preview spans 32 x 28 scene units.
 def plate(i,j):
@@ -184,7 +224,7 @@ for road in base["roads"]+south["roads"]:
             outside.append({"name":road["name"],"kind":road["kind"],"p":[[round(x,3),round(z,3)] for x,z in segment.coords]})
 url="https://services.sfmta.com/arcgis/rest/services/ROW/rightofway/MapServer/"
 out = dict(sources=["https://data.sf.gov/d/ynuv-fyni",url+"1",url+"6","https://gis.wildlife.ca.gov/images/rest/services/Base_Remote_Sensing/NAIP_2022/ImageServer"],window=window,
-           heights=matches, fronts=fronts, buildings=extras, streets=tiles, outsideRoads=outside)
+           heights=matches, fronts=fronts, buildings=extras, streets=tiles, outsideRoads=outside, firstStreetCurbFaces=first_curb_faces)
 (data/"survey-blocks.json").write_text(json.dumps(out,separators=(",",":"))+"\n")
 print("Building additions, matched heights:",len(extras),len(matches))
 print("Curb faces:",len(interiors),"islands:",len(islands))

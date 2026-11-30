@@ -25,6 +25,7 @@ type Vertex=[number,number,number];
 type Surface=(geometry:THREE.BufferGeometry,color:string,x:number,y:number,z:number)=>THREE.Mesh;
 type Front={plan:Plan;parapets:Plan[]};
 const fronts:Record<string,Front>=survey.fronts;
+const firstStreetCurbFaces:Record<string,number[]>=survey.firstStreetCurbFaces;
 const remaining:Record<string,number[][][]>=extensions.remaining;
 export const outsideSurveyRoads=survey.outsideRoads.flatMap((road,i)=>
   (remaining[i]??[road.p]).map(p=>({...road,p})));
@@ -284,6 +285,14 @@ export function addSurveyBlocks(mesh:Surface){
           tile.top([...piece,howardMissionAsphalt],height,color);
           tile.top([howardMissionAsphalt],height,'#707e7d');
         }else tile.top(kind==='sidewalk'?openMedianSidewalk(piece):piece,height,color);
+        if(kind==='curb'&&firstStreetCurbFaces[i]){
+          tile.roadClass=1;
+          const ring=piece[0];
+          for(const edge of firstStreetCurbFaces[i]){
+            const [x,z]=ring[edge],[bx,bz]=ring[(edge+1)%ring.length];
+            tile.quad([x,pavement.street[0],z],[x,height,z],[bx,height,bz],[bx,pavement.street[0],bz],'#aeaa9f');
+          }
+        }
         tile.roadClass=0;
       }
     }

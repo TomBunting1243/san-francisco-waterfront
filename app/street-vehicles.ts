@@ -23,16 +23,17 @@ export const streetVehicleNose=(index:number)=>(profiles[index%profiles.length].
 
 class VehiclePaint {
   private readonly marks:number[]=[];
-  private readonly glass:THREE.Color;
-  private readonly windshield:THREE.Color;
-  constructor(glass:THREE.Color,windshield:THREE.Color){this.glass=glass;this.windshield=windshield;}
+  private readonly pigments:Map<THREE.Color,number>;
+  constructor(glass:THREE.Color,windshield:THREE.Color,headlamp:THREE.Color,tail:THREE.Color,stop:THREE.Color){
+    this.pigments=new Map([[glass,1],[windshield,1],[headlamp,-1],[tail,-2],[stop,-3]]);
+  }
 
   private readonly vertices: number[] = [];
   get count(){return this.vertices.length/3;}
   private readonly colors: number[] = [];
 
   private vertex([x,y,z]: Point, color: THREE.Color) {
-    this.marks.push(0,0,color===this.glass||color===this.windshield?1:0);
+    this.marks.push(0,0,this.pigments.get(color)??0);
     const wash = .95 + .045*Math.sin(x*5.4+y*7.7+z*2.3);
     this.vertices.push(x,y,z);
     this.colors.push(color.r*wash,color.g*wash,color.b*wash);
@@ -80,33 +81,36 @@ class VehiclePaint {
   }
 }
 
-type PaintLight={glass:{value:THREE.Color};cast:{value:THREE.Vector3}};
+type PaintLight={glass:{value:THREE.Color};cast:{value:THREE.Vector3};night:{value:number}};
 const lights=new WeakMap<THREE.Material,PaintLight>();
-function vehicleLight(){return {glass:{value:new THREE.Color('#8faabc')},cast:{value:new THREE.Vector3()}};}
+function vehicleLight(){return {glass:{value:new THREE.Color('#8faabc')},cast:{value:new THREE.Vector3()},night:{value:0}};}
 
-export function setVehiclePaintLight(material:THREE.Material,sky:THREE.Color,sun:readonly number[],direct:number){
+export function setVehiclePaintLight(material:THREE.Material,sky:THREE.Color,sun:readonly number[],direct:number,night=0){
   let light=lights.get(material);
   if(!light){
     // Regional materials clone the full scene's complete shading chain. Rebind
-    // the two uniforms to that copy, even if another scene is already drawing.
+    // the uniforms to that copy, even if another scene is already drawing.
     light=vehicleLight();lights.set(material,light);
     const compile=material.onBeforeCompile,local=light;
     material.onBeforeCompile=function(shader,renderer){
       compile.call(this,shader,renderer);
-      shader.uniforms.vehicleSky=local.glass;shader.uniforms.vehicleCast=local.cast;
+      shader.uniforms.vehicleSky=local.glass;shader.uniforms.vehicleCast=local.cast;shader.uniforms.vehicleNight=local.night;
     };
     material.needsUpdate=true;
   }
   light.glass.value.copy(sky);
+  light.night.value=night;
   const horizontal=Math.hypot(sun[0],sun[2]);
   light.cast.value.set(-sun[0],-sun[2],sun[1]>0&&horizontal>.0001?direct*horizontal/Math.max(.015,sun[1]):0);
 }
 
-export function streetVehicleMaterial() {
-  const material=new THREE.MeshStandardMaterial({roughness:1,vertexColors:true}),light=vehicleLight();
+export function streetVehicleMaterial(fleetPaint?:THREE.Material,brake={value:0}) {
+  const material=new THREE.MeshStandardMaterial({roughness:1,vertexColors:true});
+  const light=(fleetPaint&&lights.get(fleetPaint))||vehicleLight();
   lights.set(material,light);
   material.onBeforeCompile=shader=>{
     shader.uniforms.vehicleSky=light.glass;shader.uniforms.vehicleCast=light.cast;
+    shader.uniforms.vehicleNight=light.night;shader.uniforms.vehicleBrake=brake;
     shader.vertexShader='attribute vec3 vehiclePaint; varying vec3 vehicleMark; varying vec2 tireReceiver; uniform vec3 vehicleCast;\n'+
       shader.vertexShader.replace('#include <morphinstance_vertex>',`
         // InstancedMesh2 globally rewrites this Three chunk to its draw ID.
@@ -144,9 +148,17 @@ export function streetVehicleMaterial() {
           mvPosition+=viewMatrix*vec4(carX*reach.x+carZ*reach.y,0.);
           gl_Position=projectionMatrix*mvPosition;
         }`);
-    shader.fragmentShader='uniform vec3 vehicleSky; varying vec3 vehicleMark; varying vec2 tireReceiver;\n'+
+    shader.fragmentShader='uniform float vehicleNight; uniform float vehicleBrake; uniform vec3 vehicleSky; varying vec3 vehicleMark; varying vec2 tireReceiver;\n'+
       shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
         if(vehicleMark.z>.5 && vehicleMark.z<1.5)diffuseColor.rgb=mix(diffuseColor.rgb,vehicleSky,.74);`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        if(vehicleMark.z<-.5){
+          if(vehicleMark.z> -1.5)totalEmissiveRadiance+=vec3(1.05,.89,.66)*vehicleNight;
+          else {
+            float running=vehicleMark.z> -2.5 ? vehicleNight : 0.;
+            totalEmissiveRadiance+=vec3(.29,.011,.004)*running+vec3(1.16,.038,.012)*vehicleBrake;
+          }
+        }`)
       .replace('#include <opaque_fragment>',`
         if(vehicleMark.z>1.5){
           // Ordered coverage lets the real painted road show through in the
@@ -164,7 +176,7 @@ export function streetVehicleMaterial() {
         // coverage after those lighting terms so a shadow cannot become a lamp.
         if(vehicleMark.z>1.5)gl_FragColor.rgb=vec3(0.);`);
   };
-  material.customProgramCacheKey=()=> 'painted-road-traffic-v3';
+  material.customProgramCacheKey=()=> 'painted-road-traffic-v4';
   return material;
 }
 
@@ -174,8 +186,8 @@ export function createStreetVehicle(index: number, material: THREE.MeshStandardM
   const skirt = base.clone().multiplyScalar(.70), edge = base.clone().multiplyScalar(.90);
   const glass = new THREE.Color('#536e75'), windshield = new THREE.Color('#69828a');
   const rubber = new THREE.Color('#3f4847'), rim = new THREE.Color('#a6a79a'), lamp = new THREE.Color('#ecdfae');
-  const tail = new THREE.Color('#9c5044'), plate = new THREE.Color('#d1c4aa');
-  const form = new VehiclePaint(glass,windshield), half = p.length/2, wide = p.width/2;
+  const tail = new THREE.Color('#9c5044'), stop = new THREE.Color('#692f29'), plate = new THREE.Color('#d1c4aa');
+  const form = new VehiclePaint(glass,windshield,lamp,tail,stop), half = p.length/2, wide = p.width/2;
   const axles = [-p.wheelbase/2,p.wheelbase/2];
   const axleCover = p.tyre+.065;
   const bonnet = p.waist - (index%4===3 ? .04 : .12);
@@ -263,6 +275,10 @@ export function createStreetVehicle(index: number, material: THREE.MeshStandardM
       panel(.494,.506,0,.98,skirt,.007);
       panel(.527,.624,.14,.194,rubber,.012);
       for(const u of [.035,.938])panel(u,u+.027,.66,.735,rim,.012);
+    }
+    if(!nose){
+      const height=p.name==='sedan'?.18:.89;
+      panel(.395,.605,height,height+.043,stop,.024);
     }
   }
 
