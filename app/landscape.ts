@@ -121,6 +121,9 @@ import {addMarketCenter} from './market-center.ts';
 import {addEmbarcaderoCenterWest} from './embarcadero-center-west.ts';
 import {add500Folsom} from './500-folsom.ts';
 import {addMetropolitanTowers,addBayCrestWings} from './rincon-residential.ts';
+import {addPhillipsBuilding} from './phillips-building.ts';
+import {addSpera} from './spera.ts';
+import {addNatalieGubbCommons} from './natalie-gubb-commons.ts';
 import {add199Fremont} from './199-fremont.ts';
 import {transitScreenName} from './transit-center-screen.ts';
 import {bayEGlassName} from './fremont-plaza-hall.ts';
@@ -321,6 +324,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     if(addMetropolitanTowers(b,root,windowPositions)||addBayCrestWings(b,root,windowPositions))return;
     if(add425Market(b,root,windowPositions)||add199Fremont(b,root,windowPositions)||addTownHall(b,root,windowPositions))return;
     if(addFoundrySquare(b,root,windowPositions))return;
+    if(addSpera(b,root)||addPhillipsBuilding(b,root,windowPositions,font)||addNatalieGubbCommons(b,root))return;
     if(add215Fremont(b,root,windowPositions)||add455Market(b,root,windowPositions))return;
     if(add333Market(b,root,windowPositions)||addCaliforniaCenter(b,root,windowPositions))return;
     if(addMarketCenter(b,root,windowPositions)||addMarketFlatiron(b,root,windowPositions))return;

@@ -6,6 +6,8 @@ import {addSurveyBlocks} from '../app/survey-blocks.ts';
 import {buildApproachRoad,fremontExitDistance,fremontFork,fremontLandingSeam,westboundExitPose} from '../app/approach-road.ts';
 import {bayReliefPosition} from '../app/bay-relief.ts';
 import {cityDrivePoint} from '../app/bridge-city-drive.ts';
+import {collectFerryWalkPools} from '../app/ferry-walk-lights.ts';
+import {createStreetField} from '../app/street-illumination.ts';
 import {roadPaintLift} from '../app/bridge-deck.ts';
 
 function makeWorld(build){
@@ -159,4 +161,35 @@ test('the right and left tires clear the turn-only separator and splitter all th
   }
   const clearance=Math.sqrt(minimum)/.06;
   assert.ok(clearance>.55,'minimum wheel clearance '+clearance+' m');
+});
+
+test('the registered far-side mast faces the driver and lights Fremont pavement',()=>{
+  const root=makeWorld((mesh,g)=>{addSurveyBlocks(mesh);buildApproachRoad(mesh,g);});
+  const parts=root.getObjectsByProperty('isMesh',true).filter(m=>!m.isInstancedMesh);
+  const pole=root.getObjectByName('Fremont far combination pole');
+  const lamp=root.getObjectByName('Fremont far streetlight lens');
+  const [x,z]=registered(626,261);
+  assert.ok(Math.hypot(pole.position.x-x,pole.position.z-z)<.25*.06);
+  assert.ok(Math.abs((lamp.position.y-.045)/.06-10.62)<.02);
+  assert.ok(Math.abs(pole.position.clone().setY(0).distanceTo(lamp.position.clone().setY(0))/.06-4.95)<.02);
+  const paving=parts.filter(m=>!m.name.startsWith('Fremont far'));
+  for(const [part,grade] of [[pole,.045],[lamp,.031]]){
+    const hit=downward(paving,part.position.x,part.position.z)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-grade)<.001,part.name+' grade '+hit?.point.y);
+  }
+  const car=westboundExitPose(fremontFork+672*.06),eye=new THREE.Vector3(car.x,car.y+.078,car.z);
+  for(const name of ['outer illuminated left arrow','middle illuminated right arrow','post illuminated right arrow','streetlight lens','Fremont Street blade']){
+    const m=root.getObjectByName('Fremont far '+name);
+    const ray=new THREE.Raycaster(eye,m.position.clone().sub(eye).normalize());
+    const first=ray.intersectObjects(parts,false)[0]?.object;
+    assert.ok(first===m||(name==='Fremont Street blade'&&first.name==='Fremont far street blade lettering'),name+' obscured by '+first?.name);
+  }
+  const pool=collectFerryWalkPools(root).find(p=>p.x===lamp.position.x&&p.z===lamp.position.z);
+  assert.ok(pool&&lamp.userData.signLight);
+  const field=createStreetField([], [pool]);
+  const {data,width}=field.image;
+  const sample=(offset)=>data[(Math.floor((pool.z+64)/.12)*width+Math.floor((pool.x+offset+56)/.12))*4];
+  assert.ok(sample(0)>125);
+  assert.equal(sample(1),0);
+  field.dispose();
 });
