@@ -667,3 +667,20 @@ The passenger turns onto Howard at Fremont. At Beale, 199 Fremont is on the near
 KartaView photographs are credited to Grab, KartaView and the named contributors. The three Wikimedia Commons photographs are by Dead.rabbit. Each linked source has the original credit and capture information. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 The former terminal site reopened as The Crossing. Public Works reported changes on Beale and Main in 2026. The current southeast gate and curb layout remain unverified. [The East Cut](https://www.theeastcut.org/advocacy-for-the-temporary-transbay-terminal/) · [San Francisco Public Works](https://sfpublicworks.org/Block3Park)
+
+### The public plaza and the opposite Howard frontage at Beale
+
+At Park Tower, Jessica Christian’s previously indexed daylight photograph resolves three small gray tubs in front of a taller planted container beside the artwork. The architect’s dusk photograph shows the clear route to the doors. Planning sheet 14 locates the lobby, piers and public floor. The tub dimensions, planting and warm light falloff are photographic fits. [Ground plan, PDF p51](https://commissions.sfplanning.org/cpcpackets/2014-002085OFA.pdf#page=51)
+
+Across Beale on the passenger’s right, the former temporary terminal became The Crossing. Four photographs distinguish the old corner from the later use of its open space.
+
+| Photographer or publisher | Date and sightline | Visible evidence |
+|---|---|---|
+| Pi.1415926535, Commons | 2 Dec 2017, 315° from inside the western bays | The open paved aisle and white tensile roofs lead toward the construction across Howard. [West bays photograph](https://commons.wikimedia.org/wiki/File:West_bus_bays_at_Temporary_Transbay_Terminal,_December_2017.jpg) |
+| Pi.1415926535, Commons | 12 Aug 2018, 135° from the transit center roof garden | An information board and detectable warnings mark the near corner of the parcel. The bus/taxi lane runs south along Beale. [Overhead photograph](https://commons.wikimedia.org/wiki/File:Temporary_Transbay_Terminal_from_roof_garden,_August_2018.JPG) |
+| The East Cut, image 139 | 25 Jun 2026, inside the active venue | A fenced pickleball court, pale fabric canopy with branching supports, palms and outdoor tables. [Court photograph](https://www.theeastcut.org/wp-content/uploads/2026/08/TheEastCut-139-1024x819.jpg) |
+| The East Cut, image 178 | 25 Jun 2026, from inside a soccer field toward the street | Green turf, solid low boards, tall ball netting, and a pale canopy. [Field photograph](https://www.theeastcut.org/wp-content/uploads/2026/08/TheEastCut-178-1024x683.jpg) |
+
+The Commons photographer allows reuse under CC BY-SA 3.0. Both venue dates are embedded in the photographs. Neither venue image locates the present gate at the corner. OCII gives the Block 4 West parcel 160 ft of Howard frontage and 165 ft on Beale. [Commons license](https://creativecommons.org/licenses/by-sa/3.0/) · [Venue photographs and field dimensions](https://www.theeastcut.org/the-crossing/) · [OCII Block 4 West report and RFP](https://sfocii.org/sites/default/files/2025-10/INFO%20MEMO_TB%20Block%204W%20RFP%20Panel%20Recommendation%20%2B%20Attach%20A%20%26%20Attach%20B.pdf)
+
+Mosaika, the fabricator, identifies Teresita Fernández’s *Night Writing* as glazed ceramic and gives the exterior panel as 36 ft 3 in high by 54 ft 10 in wide. Chris Tipton-King’s exterior photograph shows the pale point pattern, blue sweeps, planter spacing and the fixture rows. The rendered ceramic uses original procedural marks. [Fabricator and installation photographs](https://mosaika.com/project/teresita-fernandez-night-writing/) · [Exterior](https://mosaika.com/wp-content/uploads/DSC2466-Edit_EK-1024x683.jpg) · [Interior](https://mosaika.com/wp-content/uploads/DSC2247-Edit_EK-1024x745.jpg)

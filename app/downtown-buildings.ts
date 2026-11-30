@@ -145,7 +145,39 @@ export function applyDowntownGlazing(material:THREE.MeshStandardMaterial,clock:F
       }
     `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 roomEmission=vec3(0.);
-      if(buildingGrid.z== -3.){
+      if(buildingGrid.z== -13.){
+        // A painted interpretation of the glazed ceramic. Filter the points
+        // over their projected footprint as the passenger passes the plaza.
+        vec2 uv=buildingGrid.xy;
+        float sweep=.45+.23*sin(6.8*uv.x+.25)+.11*sin(11.*uv.x+.7);
+        float width=.036+.047*(.5+.5*cos(10.*uv.x));
+        float grain=wallMottle(uv*vec2(43.,10.))-.5;
+        float offset=(uv.y-sweep+.026*grain)/width;
+        float band=exp(-offset*offset)*(.54+.40*sin(5.8*uv.x+.5));
+        vec2 cloud=(uv-vec2(.72,.27))*vec2(5.,11.);
+        band+=.64*exp(-dot(cloud,cloud));
+        vec2 cells=uv*vec2(74.,47.);
+        vec2 id=floor(cells);
+        float bright=facadeHash(id,6.);
+        vec2 shift=vec2(facadeHash(id,12.),facadeHash(id,18.))*.18-.09;
+        float dist=length(fract(cells)-.5-shift);
+        vec2 footprint=fwidth(cells);
+        float aa=max(.012,max(footprint.x,footprint.y)*.5);
+        float radius=mix(.055,.15,bright);
+        float point=(1.-smoothstep(radius-aa,radius+aa,dist))*smoothstep(.52,.92,bright);
+        point=mix(point,.009,smoothstep(.16,.65,aa));
+        vec3 pigment=mix(vec3(.006,.012,.034),vec3(.10,.23,.62),band);
+        pigment+=vec3(.17,.23,.34)*band*band;
+        diffuseColor.rgb=pigment+vec3(.78,.85,.92)*point;
+        roomEmission=(pigment*vec3(.58,.64,.73)+vec3(.48,.58,.72)*point)
+          *smoothstep(.02,.68,roomNight);
+      }else if(buildingGrid.z== -12.){
+        // The canopy, artwork and paving carry irradiance sampled from the
+        // plaza fixtures. These public lights follow dusk independently of
+        // the occupied fraction of the tower's office windows.
+        float level=buildingGrid.x*mix(1.,buildingGrid.y,roomQuiet)*smoothstep(.02,.58,roomNight);
+        roomEmission=level*mix(vec3(1.,.77,.52),vec3(.85,.91,1.),buildingGrid.w);
+      }else if(buildingGrid.z== -3.){
         // Photographed interiors behind actual modeled sashes. x is emitted
         // radiance, y is the fraction retained after hours, w is the tint.
         float late=smoothstep(.045,.44,roomQuiet);
@@ -256,5 +288,5 @@ export function applyDowntownGlazing(material:THREE.MeshStandardMaterial,clock:F
       }`).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=roomEmission;');
   };
   bindFacadeClock(material,clock);
-  material.customProgramCacheKey=()=> 'measured-downtown-facades-v7';
+  material.customProgramCacheKey=()=> 'measured-downtown-facades-v8';
 }

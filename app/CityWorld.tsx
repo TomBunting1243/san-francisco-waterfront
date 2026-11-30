@@ -25,6 +25,7 @@ import { harborStars, starVisibility } from './sky';
 import {updateFremontHallPassenger} from './fremont-hall-passenger';
 import {updateFremontPassenger} from './fremont-plaza-passengers';
 import {updateArcadeVisitor} from './fremont-arcade-visitor';
+import {updateParkTowerPlazaVisitor} from './park-tower-plaza';
 import {updateHowardPaystationVisitor} from './howard-paystation-visitor';
 import {updateFremontCrossingWalkers} from './fremont-crossing-walkers';
 import {updateFoundryCafeVisitor} from './foundry-cafe-visitor';
@@ -893,6 +894,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           if(world.fremontCrossingStart>=0)updateFremontCrossingWalkers(world.people,world.fremontCrossingStart,roadSeconds,figureViewX,figureViewZ,hoveredPerson);
           if(world.paystationSlot>=0)updateHowardPaystationVisitor(world.people,world.paystationSlot,roadSeconds,lighting.hours,
             figureViewX,figureViewZ,hoveredPerson,paystationSunday);
+          if(world.parkTowerSlot>=0)updateParkTowerPlazaVisitor(world.people,world.parkTowerSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.arcadeVisitorSlot>=0)updateArcadeVisitor(world.people,world.arcadeVisitorSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.foundrySlot>=0)updateFoundryVisitor(world.people,world.foundrySlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.cafeVisitorSlot>=0)updateFoundryCafeVisitor(world.people,world.cafeVisitorSlot,world.cafeStaffSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);

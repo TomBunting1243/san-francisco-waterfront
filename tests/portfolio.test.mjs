@@ -250,7 +250,10 @@ test('ferry hulls and wakes share the waterfront mist bank and one weather-drive
   assert.equal(world.cafeVisitorSlot,world.poetryGardenSlot+1);
   assert.equal(world.fremontCrossingStart,world.cafeVisitorSlot+1);
   assert.equal(world.paystationSlot,world.fremontCrossingStart+2);
-  assert.equal(world.walkerHeads.count,world.paystationSlot+1);
+  assert.equal(world.parkTowerSlot,world.paystationSlot+1);
+  assert.equal(world.walkerHeads.count,world.parkTowerSlot+1);
+  const parkDoorGlass=world.root.getObjectByName('Park Tower / Howard entrance glass');
+  assert.ok(parkDoorGlass?.material.transparent && !parkDoorGlass.material.depthWrite);
   const pyxis=world.ferries[0],positions=pyxis.children[0].geometry.getAttribute('position');
   const version=positions.version;
   world.updatePyxisBoardingDoor(pyxis,1);

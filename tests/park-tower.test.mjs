@@ -60,3 +60,86 @@ test('35-foot plaza, projecting staggered fins and shared glazing lights are phy
   }
   console.log('Park Tower geometry',triangles,'triangles',windows.length,'night panes',root.children.map(m=>m.geometry.index.count/3));
 });
+
+test('Howard doors and high sidelights have a separate glass plane and a furnished volume behind them',async()=>{
+  const {parkPlazaGlassName}=await import('../app/park-tower.ts');
+  const glass=root.getObjectByName(parkPlazaGlassName),room=root.getObjectByName('Park Tower / plaza practicals and lobby');
+  assert.ok(glass.material.transparent&&glass.material.depthWrite===false);
+  function shoot(from,to,subject=root){
+    return new THREE.Raycaster(from,to.clone().sub(from).normalize()).intersectObject(subject)[0];
+  }
+  for(const [v,y,u] of [[7.02,1.7,9.21],[7.91,1.65,9.21],[5.3,1.7,9.05],[8.15,7.18,9.05]]){
+    const eye=p(-2,v,y),target=p(u,v,y),hit=shoot(eye,target);
+    assert.equal(hit.object,glass);assert.ok(hit.point.distanceTo(target)<.00001);
+    const inside=shoot(eye,target,room);
+    assert.ok(inside.distance-hit.distance>.06*20);
+  }
+  const reception=shoot(p(9.4,3.8,.9),p(14,3.8,.9));
+  assert.ok(reception.point.distanceTo(p(11.65,3.8,.9))<.00001);
+  const floor=shoot(p(10,7,1.7),p(10,7,0));
+  assert.ok(floor.point.distanceTo(p(10,7,0))<.00001&&floor.face.normal.y>.99);
+  const ceiling=shoot(p(12,6,6),p(12,6,10));
+  assert.equal(ceiling.object,room);assert.ok(ceiling.face.normal.y<-.99);
+  assert.ok(ceiling.point.distanceTo(p(12,6,9.82))<.00001);
+  const from=p(-11,-4,1.2),to=p(9.05,7.35,6.2),oblique=shoot(from,to);
+  assert.equal(oblique.object,glass);assert.ok(oblique.point.distanceTo(to)<.00002);
+});
+
+test('the silver ceiling carries grouped directional heads and the artwork projects in front of the glazed wall',async()=>{
+  const {parkPlazaLamps}=await import('../app/park-tower.ts');
+  const room=root.getObjectByName('Park Tower / plaza practicals and lobby'),g=room.geometry.attributes;
+  assert.equal(g.facadeGrid.count,g.position.count);
+  const up=new THREE.Vector3(0,1,0);
+  const dots=parkPlazaLamps.filter(l=>l.kind==='downlight'),spots=parkPlazaLamps.filter(l=>l.kind==='spot');
+  assert.equal(dots.length,6);assert.equal(spots.length,8);
+  for(const lamp of parkPlazaLamps){
+    const offsets=lamp.kind==='spot'?[-.15,.15]:[0];
+    for(const offset of offsets){
+      const origin=p(lamp.u,lamp.v+offset,9.6),hits=new THREE.Raycaster(origin,up).intersectObject(root);
+      assert.equal(hits[0].object,room);const i=hits[0].face.a;
+      assert.ok(hits[0].face.normal.y<-.96);
+      near((hits[0].point.y-.045)/.06,lamp.h,.035);
+      assert.equal(g.facadeGrid.getZ(i),-12);assert.ok(g.facadeGrid.getX(i)>.6&&g.facadeGrid.getY(i)>.8);
+    }
+  }
+  near(ray(3,6,2,0,0,1),8.67);
+  for(const v of [14.1,19.7,28.8]){
+    near(ray(2,v,6,1,0,0),6.45,.01);
+  }
+  // Every art panel shares its edge positions and pigment/lighting field
+  // with its neighbour. The municipal curb and stairs stay outside the core.
+  const eye=p(5,19.7,6),to=p(8.45,19.7,6);
+  const hit=new THREE.Raycaster(eye,to.sub(eye).normalize()).intersectObject(root)[0];
+  assert.equal(hit.object,room);
+  assert.ok(g.color.getZ(hit.face.a)>g.color.getX(hit.face.a)*2);
+  const totals=[];root.traverse(m=>{if(m.isMesh)totals.push([m.name,m.geometry.index.count/3]);});
+  console.log('Park Tower source geometry including lobby, plaza and glass',totals);
+});
+
+test('the Howard soffit warms toward the entrance, silver piers receive spill, and the timber bays have solid reveals',()=>{
+  const practical=root.getObjectByName('Park Tower / plaza practicals and lobby');
+  function sample(from,to){
+    const hit=new THREE.Raycaster(from,to.clone().sub(from).normalize()).intersectObject(root)[0];
+    assert.ok(hit.object===practical);
+    const g=practical.geometry.attributes,ids=[hit.face.a,hit.face.b,hit.face.c];
+    const bary=THREE.Triangle.getBarycoord(hit.point,...ids.map(i=>new THREE.Vector3().fromBufferAttribute(g.position,i)),new THREE.Vector3()).toArray();
+    return {hit,field:['getX','getY','getZ','getW'].map(fn=>ids.reduce((sum,id,i)=>sum+bary[i]*g.facadeGrid[fn](id),0))};
+  }
+  const entrance=sample(p(5.6,8.71,6),p(5.6,8.71,11)),art=sample(p(5.6,26.2,6),p(5.6,26.2,11));
+  for(const {hit,field} of [entrance,art]){
+    near(hit.point.y,p(0,0,10.67).y,.00001);assert.ok(hit.face.normal.y<-.99);near(field[2],-12,.0001);
+  }
+  assert.ok(entrance.field[0]>.35&&entrance.field[3]<-.35);
+  assert.ok(art.field[0]<.14&&art.field[3]>.5);
+  const pier=sample(p(-1,17.2,6),p(1,17.2,6));
+  assert.ok(pier.hit.point.distanceTo(p(.49,17.2,6))<.00001);
+  assert.ok(pier.field[0]>.04&&pier.field[0]<.15);
+  for(const [from,to] of [[p(14.9,10,2),p(14.9,13.4,2)],[p(14.9,13.28,5),p(14.9,13.28,6.35)],
+    [p(14.9,13.28,2),p(9.41,13.28,2)],[p(14.9,13.28,2),p(16.64,13.28,2)]]){
+    const wall=sample(from,to);assert.ok(wall.hit.point.distanceTo(to)<.00001);assert.ok(wall.field[3]<0);
+  }
+  const mural=sample(p(6,21,4),p(8.45,21,4)),width=(54+10/12)*.3048,height=(36+3/12)*.3048;
+  near(mural.field[0],(21-13.15)/width,.0001);near(mural.field[1],(4-.055)/height,.0001);near(mural.field[2],-13,.0001);
+  const grid=practical.geometry.attributes.facadeGrid;
+  assert.equal(Array.from({length:grid.count},(_,i)=>grid.getZ(i)).filter(x=>x===-13).length,4);
+});
