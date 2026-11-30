@@ -59,6 +59,46 @@ export function build181Fremont(ring:number[][]){
     const anchors=node?[node[0],node[0],node[1],node[2],node[2],node[3]]:[.5,.5,.5,.5,.5,.5];
     for(let s=0;s<levels.length-1;s++){
       const bottom=levels[s],top=levels[s+1],office=s<4;
+      if(i===0&&s===0){
+        // Kahn and Mishalov show opposite ends of the service elevation.
+        // Heights and spacing are photo fits. The concrete toe follows the
+        // lane down to plaza grade, 0.383 m below the tower's ground datum.
+        const strip=(bottom:number,top:number,lo:number,hi:number,ink:string)=>{
+          plate([point(0,bottom,lo),point(1,bottom,lo),point(1,top,hi),point(0,top,hi)],ink);
+        };
+        strip(-.39,.04,.0096,.0024,'#a6a69e');
+        strip(.04,.64,.0024,.0024,'#656967');
+        strip(.64,.72,.0024,.0012,'#828883');
+        const width=len/metre,panelCount=Math.round(width/1.65);
+        // Sample one continuous row of the city's filtered joint pattern.
+        // Only its vertical grooves appear. The wider folds catch daylight.
+        for(let k=0;k<panelCount;k++){
+          const a=k/panelCount,b=(k+1)/panelCount,r=b-.11/panelCount;
+          for(const [l,u,dl,du,ink] of [[a,r,0,.0012,'#5c6261'],[r,b,.0012,0,'#505858']] as const){
+            const ribs=(x:number)=>[x*width/.105,.5,-2,0];
+            plate([point(l,.72,dl),point(u,.72,du),point(u,5.40,du),point(l,5.40,dl)],ink,
+              [ribs(l),ribs(u),ribs(u),ribs(l)]);
+          }
+        }
+        strip(3.06,3.10,.0018,.0018,'#747b77');
+        strip(5.40,5.68,.0024,.0024,'#89918f');
+        strip(5.68,5.68,.0024,-.003,'#777f7e');
+        strip(5.68,8.27,-.003,-.003,'#48565c');
+        strip(8.27,8.27,-.003,.0024,'#747d7d');
+        for(const u of [0,1]){
+          const jamb=[point(u,5.68,0),point(u,5.68,-.003),point(u,8.27,-.003),point(u,8.27,0)];
+          plate(u===0?jamb:jamb.reverse(),'#747d7d');
+        }
+        strip(8.27,8.50,.0024,.0024,'#919998');
+        const braces=14,half=.14/width;
+        for(let k=0;k<braces;k++){
+          const a=k/braces,b=(k+1)/braces;
+          const foot=k%2?b-half:a+half,head=k%2?a+half:b-half;
+          plate([point(foot-half,5.68,.003),point(foot+half,5.68,.003),
+            point(head+half,8.27,.003),point(head-half,8.27,.003)],'#a4acaa');
+        }
+        continue;
+      }
       const ridge=(v:number)=>lerp(anchors[s],anchors[s+1],v);
       const start=point(anchors[s],bottom,0),end=point(anchors[s+1],top,0);
       const surface=(u:number,v:number,d=0):FacadePoint=>{

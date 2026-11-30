@@ -197,3 +197,31 @@ test('municipal rooms share the measured daytime aperture, clock occupancy and s
   group.setNight(1,.17);assert.equal(shader.uniforms.surveyRoomShare.value,.17);
   group.setNight(0,0);assert.equal(shader.uniforms.surveyRoomShare.value,0);
 });
+
+test('large streamed tiles trim indices outside a passenger view and recover their full raycast range',()=>{
+  const city=createUrbanContext(),cam=new THREE.PerspectiveCamera(52,1.7,.012,1800);
+  // First look toward downtown, then turn the passenger's head toward shore.
+  cam.position.set(2.222987,.186,-3.602675);
+  for(const target of [[-25,2,-26],[24,4,6],[3.579357,.186,-5.205879]]){
+    cam.lookAt(...target);cam.updateMatrixWorld();city.prepareRideView(cam,Infinity);
+  }
+  city.updateMatrixWorld(true);
+  const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+  const vertex=new THREE.Vector3(),triangle=new THREE.Triangle(),box=new THREE.Box3();
+  let skipped=0;
+  for(const mesh of city.children){
+    const g=mesh.geometry;if(!frustum.intersectsObject(mesh))continue;
+    mesh.onBeforeRender(null,null,cam,g,mesh.material,null);
+    const {start,count}=g.drawRange;
+    for(let i=0;i<g.index.count;i+=3){
+      if(i>=start&&i<start+count)continue;
+      const points=[triangle.a,triangle.b,triangle.c];
+      for(let k=0;k<3;k++)points[k].copy(vertex.fromBufferAttribute(g.attributes.position,g.index.getX(i+k))).applyMatrix4(mesh.matrixWorld);
+      assert.equal(frustum.intersectsBox(box.setFromPoints(points)),false);
+      skipped++;
+    }
+    mesh.onAfterRender(null,null,cam,g,mesh.material,null);
+    assert.deepEqual(g.drawRange,{start:0,count:Infinity});
+  }
+  assert.ok(skipped>4096,'substantial geometry outside the view: '+skipped);
+});

@@ -175,8 +175,15 @@ test('front boarding follows supported paving, passes the exiting rider and reac
   const picnic=scene.poses.getObjectByName("Taylor's picnic diners").getObjectsByProperty('isMesh',true);
   const picnicTris=[...new Set(picnic.map(p=>p.geometry))].reduce((n,g)=>n+g.index.count/3,0);
   assert.equal(picnic.length,16);assert.ok(picnicTris<2400);
-  assert.equal(scene.batch.instanceCount-picnic.length-carParts.length-visitors.length-diners.length-reader.length-station.length-ferryRider.length,70);
-  assert.ok(scene.batch.geometry.index.count/3-picnicTris-carTriangles-visitTriangles-dinerTriangles-readerTris-stationTris-ferryTris<6200);
+  const geary=scene.poses.getObjectByName('38 Geary at Transit Center Bay D').getObjectsByProperty('isMesh',true);
+  const sutterEnds=scene.poses.getObjectsByProperty('name','2 Sutter display and rear face');
+  assert.equal(sutterEnds.length,8);assert.equal(new Set(sutterEnds.map(m=>m.geometry)).size,1);
+  const otherGeometries=new Set(scene.poses.getObjectsByProperty('isMesh',true).filter(m=>!geary.includes(m)).map(m=>m.geometry));
+  const gearyOnly=[...new Set(geary.map(m=>m.geometry))].filter(g=>!otherGeometries.has(g));
+  const gearyTriangles=gearyOnly.reduce((n,g)=>n+g.index.count/3,0);
+  assert.equal(geary.length,11);assert.ok(gearyTriangles<1400);
+  assert.equal(scene.batch.instanceCount-sutterEnds.length-geary.length-picnic.length-carParts.length-visitors.length-diners.length-reader.length-station.length-ferryRider.length,70);
+  assert.ok(scene.batch.geometry.index.count/3-gearyTriangles-picnicTris-carTriangles-visitTriangles-dinerTriangles-readerTris-stationTris-ferryTris<6200);
   assert.ok(carTriangles<4600);
 });
 
@@ -225,7 +232,7 @@ test('California 49 dwells at Drumm, boards from the island and runs on the narr
 test('car 49 lights only its saloon glass and leading dash lens in the existing transit draw',()=>{
   const scene=createPromenadeTransit(),batch=scene.batch;
   const position=batch.geometry.attributes.position,mask=batch.geometry.attributes.cableLight;
-  const byKind=[[],[],[],[],[],[]];
+  const byKind=Array.from({length:10},()=>[]);
   for(let i=0;i<mask.count;i++)if(mask.getX(i))byKind[mask.getX(i)].push(new THREE.Vector3().fromBufferAttribute(position,i));
   assert.ok(byKind[1].length>80);
   assert.ok(byKind[1].every(v=>Math.abs(v.x)<1.69&&v.y>1.28&&v.y<2.42));

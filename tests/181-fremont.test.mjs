@@ -91,3 +91,28 @@ test('the baked tapered mast reads against the background building in the saved 
   assert.ok(hitsAt(600)>=12,'broad lower aluminium faces continue into the corner rake');
   assert.ok(hitsAt(510)>=2&&hitsAt(510)<hitsAt(600),'the tip narrows above the housing');
 });
+
+test('the Bay E service wall meets the lane with a concrete toe, metal ribs and a braced upper band',()=>{
+  const grid=geometry.getAttribute('facadeGrid');
+  function sample(a,b,u,h){
+    const p=new THREE.Vector3(a[0],grade+.06*h,a[1]);
+    p.lerp(new THREE.Vector3(b[0],p.y,b[1]),u);
+    const outward=new THREE.Vector3(a[1]-b[1],0,b[0]-a[0]).normalize();
+    const hit=new THREE.Raycaster(p.addScaledVector(outward,.12),outward.negate(),0,.18).intersectObject(mesh)[0];
+    assert.ok(hit,'tower surface at '+[u,h]);
+    return {mode:grid.getZ(hit.face.a),color:new THREE.Color().fromBufferAttribute(colors,hit.face.a).getHexString(),distance:hit.distance};
+  }
+  const north=(u,h)=>sample(b.p[0],b.p[4],u,h);
+  for(const u of [.17,.51,.79]){
+    assert.equal(north(u,-.25).color,'a6a69e');
+    assert.equal(north(u,.35).color,'656967');
+    assert.equal(north(u,2.75).mode,-2);
+    assert.ok(north(u,-.25).distance>.108,'toe projects less than 20 cm toward the bus lane');
+    assert.ok(north(u,.35).distance>north(u,-.25).distance,'protective toe slopes back to the plinth');
+  }
+  const band=new Set();
+  for(let i=1;i<70;i++)band.add(north(i/70,7.2).color);
+  assert.ok(band.has('a4acaa')&&band.has('48565c'),'braces stand in front of the recessed upper band');
+  assert.equal(sample(b.p[4],b.p[6],.44,3).mode,2,'Fremont street glazing remains active');
+  assert.equal(north(.44,24).mode,2,'office glazing continues above the service wall');
+});

@@ -29,7 +29,7 @@ test('Fremont and First pass beneath the assembled transit hall at passenger and
 test('the terminal has a metal skirt, an upper garden and stationary soffit illumination',()=>{
   const root=new T.Group();assert.ok(addSalesforceTransitCenter(station,root));
   assert.equal(addSalesforceTransitCenter({...station,id:0},root),false);
-  const screen=root.getObjectByName(transitScreenName),mesh=root.children.find(o=>o!==screen);assert.equal(root.children.length,2);
+  const screen=root.getObjectByName(transitScreenName),mesh=root.getObjectByName('Salesforce Transit Center elevated bus deck and street-level halls');assert.equal(root.children.length,3);
   const g=mesh.geometry;assert.ok(g.index.count/3<6000);
   const down=new T.Raycaster(pt(0,0,25),new T.Vector3(0,-1,0),0,.6).intersectObject(mesh);
   assert.ok(down.some(h=>Math.abs(h.point.y-pt(0,0,21.34).y)<.0001&&h.face.normal.y>.99));
@@ -42,4 +42,25 @@ test('the terminal has a metal skirt, an upper garden and stationary soffit illu
   assert.ok(openings>.34&&openings<.40,'open fraction '+openings);
   assert.ok(g.index.count/3+screen.geometry.index.count/3<6000);
   assert.ok(g.getAttribute('signLight').array.some(v=>v>125));
+});
+
+test('Bay E glass and ground lighting follow the overhead fixtures at pedestrian height',()=>{
+  const root=new T.Group();addSalesforceTransitCenter(station,root);
+  const roof=root.getObjectByName('Fremont Muni plaza / Bay E shelter glass');
+  assert.ok(roof.material.transparent&&!roof.material.depthWrite);
+  const stationBody=root.getObjectByName('Salesforce Transit Center elevated bus deck and street-level halls');
+  const lenses=stationBody.geometry.getAttribute('signLight');
+  const energy=hit=>lenses.getX(hit.face.a);
+  for(const lamp of root.userData.fremontShelterPools){
+    const from=new T.Vector3(lamp.x,lamp.y-.012,lamp.z);
+    const ray=new T.Raycaster(from,new T.Vector3(0,1,0),0,.013);
+    const hits=ray.intersectObject(stationBody);
+    assert.ok(hits.some(h=>energy(h)>.5),'lamp has a downward-facing luminous surface');
+  }
+  const ray=new T.Raycaster(pt(25,23.2,.20),new T.Vector3(0,1,0),0,1);
+  assert.ok(ray.intersectObject(roof).some(hit=>Math.abs(hit.point.y-pt(25,23.2,3.095).y)<.00001));
+  for(const d of [19.85,26.18]){
+    ray.ray.origin.copy(pt(25,d,.15));
+    assert.equal(ray.intersectObject(roof).length,0,'glass ends at the bus lanes');
+  }
 });

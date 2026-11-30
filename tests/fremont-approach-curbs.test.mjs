@@ -65,7 +65,7 @@ test('the four Howard mouths retain continuous RX-6 rows at 1.66 inch pitch, wit
   assert.equal(position.count,new Set(survey.faces.warning).size+new Set(natoma.faces.warning).size);
   assert.equal(g.index.count,survey.faces.warning.length+natoma.faces.warning.length);
   assert.ok(g.attributes.roadExposure.array.every(code=>code===1));
-  assert.ok(meshes.filter(m=>m!==warnings&&m.geometry.hasAttribute('walkPanel')).every(m=>{
+  assert.ok(meshes.filter(m=>m!==warnings&&m.name!=='Fremont bus plaza detectable warnings'&&m.geometry.hasAttribute('walkPanel')).every(m=>{
     const a=m.geometry.attributes.walkPanel;for(let i=0;i<a.count;i++)if(a.getX(i)>=1024)return false;return true;
   }));
   const basis=[[31.89,297.03,-.178244,.983986],[48.88,310.55,-.994267,.106926],

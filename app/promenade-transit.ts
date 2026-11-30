@@ -1,4 +1,5 @@
 import {collectFerryWalkPools,ferryWalkLens} from './ferry-walk-lights.ts';
+import {addCoachFrontLights,coachLightRanges,coachTailLamp,createFremontPlazaCoach} from './fremont-plaza-coach.ts';
 import {streetcarPose} from './streets.ts';
 import {createWashingtonPlatforms,type WashingtonTramPose} from './washington-platform.ts';
 import {createFerryPassenger} from './ferry-stop-passenger.ts';
@@ -215,7 +216,7 @@ function plazaPhotograph(){
   return {pair,update};
 }
 
-function coach(express=false){
+function coach(){
   const a=new StreetAssembly(),ink='#45565a',redBand='#bc4843',silver='#babcba';
   a.box(0,thresholdHeight-.09,0,11.98,.18,2.52,'#687373');a.box(0,2.85,0,12.12,.29,2.55,silver);
   a.box(-.92,3.18,0,6.24,.44,1.89,'#a3aba4');
@@ -236,14 +237,17 @@ function coach(express=false){
       const hub=a.add(new THREE.CylinderGeometry(.275,.275,.035,12),'#a0a59c',x,.495,side*1.345);hub.rotation.x=Math.PI/2;
     }
   }
-  for(const x of (express?[6.01]:[-6.01,6.01])){
-    a.box(x,.95,0,.099,.97,2.50,silver);a.box(x,1.99,0,.095,1.23,2.49,ink);
-    for(const s of [-1,1])a.box(x+Math.sign(x)*.057,2.00,s*.59,.019,1.08,1.08,glass);
-    a.box(x,.54,0,.145,.16,2.54,'#717772');
-    for(const s of [-1,1])a.box(x+Math.sign(x)*.068,.96,s*.95,.021,.15,.27,x>0?'#e8d7ab':'#af5a4a');
+  const sutter=new StreetAssembly();
+  for(const x of [-6.01,6.01]){
+    const end=x>0?a:sutter;
+    end.box(x,.95,0,.099,.97,2.50,silver);end.box(x,1.99,0,.095,1.23,2.49,ink);
+    for(const s of [-1,1])end.box(x+Math.sign(x)*.057,2.00,s*.59,.019,1.08,1.08,glass);
+    end.box(x,.54,0,.145,.16,2.54,'#717772');
+    if(x<0)for(const s of [-1,1])end.box(x-.068,.96,s*.95,.021,.15,.27,'#af5a4a');
   }
   a.box(6.07,2.70,0,.055,.40,2.19,ink);
-  if(!express)a.label('2  SUTTER',6.104,2.59,0,.228,'#e3b367',Math.PI/2);
+  addCoachFrontLights(sutter);
+  sutter.label('2  SUTTER',6.104,2.59,0,.228,'#e3b367',Math.PI/2);
   // Folded front bicycle rack, paired mirror arms and upper clearance lamps.
   for(const y of [.70,.97])a.box(6.14,y,0,.075,.05,1.65,ink);
   for(const z of [-.74,-.24,.24,.74])a.box(6.14,.835,z,.075,.27,.036,ink);
@@ -251,14 +255,13 @@ function coach(express=false){
     a.box(5.81,2.49,side*1.395,.064,.065,.27,ink);
     a.box(5.81,2.33,side*1.53,.095,.35,.14,ink);
     a.box(5.75,2.33,side*1.53,.018,.27,.11,glass);
-    a.box(6.075,2.89,side*1.01,.026,.047,.115,'#dda652');
     // Rear powertrain access panel and louvers behind the last side window.
     a.box(-5.51,2.05,side*1.32,.85,1.26,.024,silver);
     for(let i=0;i<6;i++)a.box(-5.51,1.58+i*.17,side*1.339,.69,.055,.018,ink);
     a.label('Muni',.0,.81,side*1.296,.22,redBand,side>0?0:Math.PI);
   }
   a.box(2.93,2.42,1.319,1.70,.36,.032,ink);
-  if(!express)a.label('2 SUTTER',2.93,2.32,1.34,.15,'#dfae61');
+  sutter.label('2 SUTTER',2.93,2.32,1.34,.15,'#dfae61');
   // Flush, stowed front ramp at the low-floor entry. Its nosing remains
   // inside the door sweep while the coach is underway.
   a.box(4.59,thresholdHeight+.006,.78,1.09,.012,.89,'#858c87');
@@ -272,22 +275,12 @@ function coach(express=false){
   const door=new StreetAssembly();door.box(0,1.52,0,.578,2.29,.061,ink);
   for(const h of [1.12,2.10])door.box(0,h,.04,.42,.82,.018,glass);
   const leaf=door.bake('Coach folding door leaf');
-  return {body:a.bake('Forty-foot silver and red Muni coach'),leaf};
+  return {body:a.bake('Silver and red Muni coach body'),leaf,sutter:sutter.bake('2 Sutter display and rear face')};
 }
 
-// Construct the articulated variant only when the local service clock reaches
-// an inbound run. The front body, door leaves and passenger use the Sutter kit.
-function expressCoach(){
-  const poses=new THREE.Group(),front=new THREE.Group(),rear=new THREE.Group();
-  const model=coach(true),tail=new StreetAssembly(),service=new StreetAssembly(),deadhead=new StreetAssembly();
-  const paint=model.body.material;
-  front.name='30X front section';rear.name='30X trailing section';
-  front.add(model.body);
-  service.label('30X SPEAR + HOWARD',6.104,2.61,0,.124,'#e3b367',Math.PI/2);
-  service.label('30X',2.93,2.31,1.34,.18,'#dfae61');
-  deadhead.label('NOT IN SERVICE',6.104,2.60,0,.147,'#e3b367',Math.PI/2);
-  const inboundSign=service.bake('30X Spear + Howard destination'),offSign=deadhead.bake('Not in service destination');
-  front.add(inboundSign,offSign);
+function articulatedCoach(model:ReturnType<typeof coach>,trolley:boolean){
+  const front=new THREE.Group(),rear=new THREE.Group(),tail=new StreetAssembly();
+  front.add(model.body.clone());
   // The rear module pivots at the bellows, carrying a third axle and an
   // independent curbside door. Roof poles are stowed on unwired Howard.
   tail.box(-3.02,.36,0,6.02,.18,2.52,'#687373');
@@ -305,12 +298,12 @@ function expressCoach(){
     wheel.rotation.x=Math.PI/2;
     const hub=tail.add(new THREE.CylinderGeometry(.25,.25,.04,10),'#a0a59c',-2.24,.495,1.345*side);
     hub.rotation.x=Math.PI/2;
-    tail.box(-3.23,3.06,side*.43,5.1,.058,.058,'#737a76');
+    if(trolley)tail.box(-3.23,3.06,side*.43,5.1,.058,.058,'#737a76');
   }
   tail.box(-5.99,1.58,0,.12,2.2,2.50,'#a2aaa6');
-  for(const side of [-1,1])tail.box(-6.06,.94,side*.96,.025,.18,.16,'#a14c43');
+  for(const side of [-1,1])tail.box(-6.06,.94,side*.96,.025,.18,.16,'#a14c43').userData.coachLamp=coachTailLamp;
   for(let i=0;i<6;i++)tail.box(.12-i*.105,1.63,0,.092,2.63,2.47-i%2*.06,'#676f6c');
-  rear.add(tail.bake('Articulated coach trailing body'));
+  const trailer=tail.bake('Articulated coach trailing body');rear.add(trailer);
   const leaves:{pivot:THREE.Group;side:number}[]=[];
   for(const [section,x] of [[front,4.59],[front,-1.93],[rear,-4.265]] as const){
     for(const side of [-1,1]){
@@ -318,6 +311,19 @@ function expressCoach(){
       const leaf=model.leaf.clone();leaf.position.x=-side*.285;pivot.add(leaf);section.add(pivot);leaves.push({pivot,side});
     }
   }
+  return {front,rear,leaves,tailLights:coachLightRanges(tail,trailer)};
+}
+
+function expressCoach(model:ReturnType<typeof coach>){
+  const poses=new THREE.Group(),service=new StreetAssembly(),deadhead=new StreetAssembly();
+  const {front,rear,leaves}=articulatedCoach(model,true),paint=model.body.material;
+  front.name='30X front section';rear.name='30X trailing section';
+  service.label('30X SPEAR + HOWARD',6.104,2.61,0,.124,'#e3b367',Math.PI/2);
+  service.label('30X',2.93,2.31,1.34,.18,'#dfae61');
+  deadhead.label('NOT IN SERVICE',6.104,2.60,0,.147,'#e3b367',Math.PI/2);
+  addCoachFrontLights(service);addCoachFrontLights(deadhead);
+  const inboundSign=service.bake('30X Spear + Howard destination'),offSign=deadhead.bake('Not in service destination');
+  front.add(inboundSign,offSign);
   const passenger=streetPassenger('#598079','#b3856c');
   passenger.root.name='Howard terminal alighting passenger';
   for(const group of [front,rear,passenger.root]){group.scale.setScalar(scale);poses.add(group);}
@@ -363,7 +369,7 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
   poses.add(stop('2 Sutter terminal at Steuart and Don Chee',-8.9851,-7.942,Math.PI+steuartYaw,undefined,true));
   const model=coach(),coaches=Array.from({length:8},(_,i)=>{
     const group=new THREE.Group();group.name='2 Sutter coach '+(i+1);group.scale.setScalar(scale);
-    group.add(model.body.clone());
+    group.add(model.body.clone(),model.sutter.clone());
     const leaves=[];
     for(const x of [-1.93,4.59])for(const side of [-1,1]){
       const pivot=new THREE.Group();pivot.position.set(x+side*.567,0,1.242);
@@ -371,6 +377,8 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
     }
     poses.add(group);return {group,leaves};
   });
+  const fremont=createFremontPlazaCoach(articulatedCoach(model,false));
+  poses.add(fremont.root);
   const alight=streetPassenger('#90778a','#bb9277'),board=streetPassenger('#58867d','#c69c80','card');
   poses.add(alight.root,board.root);alight.root.name='Alighting passenger';board.root.name='Boarding passenger';
   board.root.scale.setScalar(scale);alight.root.scale.setScalar(scale);
@@ -402,6 +410,10 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
     const region=batch.getGeometryRangeAt(packed.indexOf(part.geometry))!;
     mask.fill(tag,region.vertexStart,region.vertexStart+region.vertexCount);
   });
+  for(const {geometry,start,count,tag} of fremont.lightRanges){
+    const region=batch.getGeometryRangeAt(packed.indexOf(geometry))!;
+    mask.fill(tag,region.vertexStart+start,region.vertexStart+start+count);
+  }
   batch.geometry.setAttribute('cableLight',new THREE.BufferAttribute(mask,1));
   const dusk={value:0},headlamp={value:california.headlamp},riderLamp={value:washington.light},exitLamp={value:ferryPassenger.light};
   const previous=paint.onBeforeCompile,program=paint.customProgramCacheKey();
@@ -414,7 +426,12 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
       '#include <begin_vertex>','#include <begin_vertex>\nvCableLight=cableLight;');
     shader.fragmentShader='uniform vec4 washingtonLamp,exitLamp; uniform float cableDusk,cableHeadlamp; varying float vCableLight;\n'+shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      if(vCableLight>3.5){
+      if(vCableLight>5.5){
+        vec3 coachLamp=vCableLight<6.5?vec3(1.30,1.18,.92):
+          vCableLight<7.5?vec3(.52,.19,.025):
+          vCableLight<8.5?vec3(.81,.36,.064):vec3(.49,.027,.016);
+        totalEmissiveRadiance+=coachLamp*cableDusk;
+      }else if(vCableLight>3.5){
         vec4 source=vCableLight>4.5?exitLamp:washingtonLamp;
         vec3 delta=((viewMatrix*vec4(source.xyz,1.)).xyz+vViewPosition)/.06;
         float d2=max(dot(delta,delta),.0001);
@@ -427,16 +444,17 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
         totalEmissiveRadiance+=lamp*cableDusk;
       }`);
   };
-  paint.customProgramCacheKey=()=>program.endsWith('|cal49')?program:program+'|cal49';
+  paint.customProgramCacheKey=()=>program.endsWith('|cal49-geary')?program:program+'|cal49-geary';
   function setNight(amount:number){dusk.value=THREE.MathUtils.clamp(amount,0,1);}
   const root=new THREE.Group();root.name='Waterfront public transport and conveniences';root.add(batch);
   let express:ReturnType<typeof expressCoach>|undefined,checkedDate:string|undefined,hasService=false;
   let callMinute=-1,callTraffic=0,previousTraffic=0,previousService=0,ridePriority=false;
-  function update(elapsed:number,localMinutes=720,sheltered=false,date?:string,washingtonSeconds?:number,tram?:WashingtonTramPose,ferrySeconds?:number,expressSeconds?:number,trafficSeconds=elapsed,bridgeRide=false){
+  function update(elapsed:number,localMinutes=720,sheltered=false,date?:string,washingtonSeconds?:number,tram?:WashingtonTramPose,ferrySeconds?:number,expressSeconds?:number,trafficSeconds=elapsed,bridgeRide=false,camera?:THREE.Camera){
+    fremont.update(elapsed,localMinutes,date,camera);
     if(date!==checkedDate){checkedDate=date;hasService=!!date&&expressServiceDate(date);callMinute=-1;}
     const expressTime=hasService&&expressSeconds!==undefined?howardCallAt(expressSeconds):undefined;
     if(expressTime!==undefined){
-      if(!express){express=expressCoach();root.add(express.batch);}
+      if(!express){express=expressCoach(model);root.add(express.batch);}
       const minute=Math.round((expressSeconds!-expressTime)/60);
       const seek=Math.abs((trafficSeconds-previousTraffic)-(expressTime-previousService))>1.5;
       if(minute!==callMinute||bridgeRide!==ridePriority||seek){

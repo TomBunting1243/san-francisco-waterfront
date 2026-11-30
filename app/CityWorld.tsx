@@ -22,6 +22,7 @@ import {cinematicOrbit} from './cinematic-camera';
 import type {CinematicOpening} from './cinematic-player';
 import { clockArrivalFrame,clockArrivalFraming,openingCamera, openingLens, openingYaw, orbitOffset, dampCameraAxis, moveWaterfrontFocus } from './camera';
 import { harborStars, starVisibility } from './sky';
+import {updateFremontPassenger} from './fremont-plaza-passengers';
 import {updateFoundryVisitor} from './foundry-visitor';
 import {updatePier14Visitors} from './pier14-visitors';
 import {howardBealeAttendance,howardBealeWalkerCount} from './howard-beale-walkers';
@@ -857,6 +858,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           if(pyxisPose)world.updateFerryPassengers(world.people,world.walkerCount+world.residentPositions.length,elapsed,pyxisPose,hoveredPerson);
           updatePier14Visitors(world.people,world.seatStart,world.pier14Visitors,elapsed,hoveredPerson);
           if(courtyardSlot>=0)updateCourtyardVisitor(world.people,courtyardSlot,roadSeconds,courtyardOpen,hoveredPerson===courtyardSlot?1:0);
+          if(world.fremontPassengerSlot>=0)updateFremontPassenger(world.people,world.fremontPassengerSlot,expressEpochSeconds+roadSeconds,figureViewX,figureViewZ,hoveredPerson);
           if(world.foundrySlot>=0)updateFoundryVisitor(world.people,world.foundrySlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           world.people.flush();
         }
@@ -873,7 +875,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const patioSheltered=snowfall||rain>.35;
         if(motionChanged||callChanged||lastTransitMinute!==localMinutes||patioSheltered!==lastPatioSheltered){
           const expressSeconds=customEpoch===undefined?Date.now()/1000+expressWallOffset:expressEpochSeconds+elapsed;
-          world.transit?.update(elapsed,localMinutes,patioSheltered,ferryClock.date,platformTime,tramPose,passengerTime,expressSeconds,roadSeconds,mode==='bridge');
+          world.transit?.update(elapsed,localMinutes,patioSheltered,ferryClock.date,platformTime,tramPose,passengerTime,expressSeconds,roadSeconds,mode==='bridge',camera);
           lastTransitMinute=localMinutes;lastPatioSheltered=patioSheltered;
         }
         if(motionChanged||loadingChanged)world.updateTraffic(roadSeconds,loading);

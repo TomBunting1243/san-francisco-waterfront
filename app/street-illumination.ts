@@ -166,7 +166,7 @@ export function createStreetField(globes:number[],ferryPools:readonly FerryWalkP
   for(const h of waterfrontSignals){
     const p=signalLensCenter(h);stamp(p.x,p.y,p.z,.42,1+h.axis,h.heading);
   }
-  // Steuart's shelter pads are outside the signal footprints. Reuse their two
+  // The Fremont and Steuart shelters are outside the signal footprints. Reuse their two
   // empty channels locally: this preserves the boulevard spill above the roof
   // and lets the white shelter lamps cut off separately at their own height.
   for(const {x,y,z,radius,strength} of shelterPools)stamp(x,y,z,radius,2,undefined,true,strength);
@@ -254,8 +254,10 @@ const illumination=`
       float normalY=inverseTransformDirection(normal,viewMatrix).y;
       float facing=smoothstep(-.72,-.05,normalY)*(.47+.53*max(normalY,0.));
       vec3 shelterSpill=vec3(0.);
-      if(waterfrontLightPosition.z> -9.4 && waterfrontLightPosition.z< -8.0 &&
-         waterfrontLightPosition.x> -13.1 && waterfrontLightPosition.x< -2.4){
+      if((waterfrontLightPosition.z> -9.4 && waterfrontLightPosition.z< -8.0 &&
+         waterfrontLightPosition.x> -13.1 && waterfrontLightPosition.x< -2.4) ||
+         (waterfrontLightPosition.z> -33.2 && waterfrontLightPosition.z< -27.9 &&
+          waterfrontLightPosition.x> -24.9 && waterfrontLightPosition.x< -20.4)){
         float belowRoof=1.-smoothstep(field.g-.045,field.g+.001,waterfrontLightPosition.y);
         shelterSpill=vec3(.90,.85,.73)*field.b*belowRoof;
         field.gb=vec2(0.);
@@ -326,7 +328,7 @@ const cabIllumination=`
 /** One field lookup for nearby opaque surfaces. The same shader evaluates
  * current instance/batch coordinates for moving coats, cars and the tram. */
 export function createStreetIllumination(root:THREE.Group,globes:number[],water:THREE.Material,enableRides=false){
-  const field=createStreetField(globes,root.userData.ferryWalkPools,root.userData.shelterPools),night={value:0},wet={value:0},main={value:new THREE.Color()},cross={value:new THREE.Color()};
+  const field=createStreetField(globes,root.userData.ferryWalkPools,[...(root.userData.shelterPools??[]),...(root.userData.fremontShelterPools??[])]),night={value:0},wet={value:0},main={value:new THREE.Color()},cross={value:new THREE.Color()};
   const cabPosition={value:new THREE.Vector3()},cabDirection={value:new THREE.Vector3(0,0,-1)},cabIntensity={value:0};
   const lenses=signalLenses();root.add(lenses.mesh);
   const materials=new Set<THREE.MeshStandardMaterial>(),roadMaterials=new Set<THREE.Material>();

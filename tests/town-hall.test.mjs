@@ -95,3 +95,29 @@ test('Fremont has a slender capital over its center support and transom light on
     assert.equal(wash.getX(base.face.a),0);
   }
 });
+
+test('both Howard corner pier sconces project from wall-mounted dark housings with opposed lit lenses',()=>{
+  const {group,mesh}=model(),mid=.5+(213/7-1)/7;
+  const light=mesh.geometry.attributes.signLight,color=mesh.geometry.attributes.color;
+  const ray=(start,target)=>new T.Raycaster(start,target.clone().sub(start).normalize(),0,start.distanceTo(target)).intersectObject(mesh)[0];
+  const pigment=hit=>new T.Color().fromBufferAttribute(color,hit.face.a).getHexString();
+  for(const h of [3.53,9.06]){
+    const body=ray(at(mid,-.4,h),at(mid,.01,h));
+    assert.equal(pigment(body),'45413c');
+    assert.ok(Math.abs(body.distance/.06-(.4-.237))<.003);
+    assert.equal(light.getX(body.face.a),0);
+    for(const dir of [-1,1]){
+      const lens=ray(at(mid+.012,-.15,h+dir*.45),at(mid+.012,-.15,h));
+      assert.equal(pigment(lens),'c4ad8a');
+      assert.ok(lens.face.normal.y*dir>.99);
+      assert.ok(light.getX(lens.face.a)>.68&&light.getZ(lens.face.a)<.20);
+    }
+    // Side-on, just outside the wall, the mounting block fills the gap.
+    assert.equal(pigment(ray(at(mid+.2,-.01,h),at(mid,-.01,h))),'45413c');
+    for(const u of [mid+.12,mid+(213/7-1)/7]){
+      const wall=ray(at(u,-.4,h),at(u,.01,h));
+      assert.equal(pigment(wall),'a6634c');
+    }
+  }
+  assert.equal(group.children.length,1);
+});

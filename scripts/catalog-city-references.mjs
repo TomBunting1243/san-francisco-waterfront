@@ -119,6 +119,7 @@ const units={
  'south-beach':'buildings:building features docks:dock features roads:road features','steuart-junction':'curves:track curves',
  'survey-blocks':'buildings:building features outsideRoads:road segments','survey-shore':'piles:pile positions decks:deck outlines',
  'natoma-landings':'vertices:curb and paving vertices faces:paving and curb surface classes',
+ 'fremont-bus-plaza':'vertices:plaza mesh vertices faces:pavement and curb surface classes',
  'fremont-ginkgos':'$:Public Works ginkgo locations',
  'fremont-approach-curbs':'vertices:surveyed and fitted sidewalk mesh vertices','fremont-markings':'batches:paint colors','fremont-corner-curbs':'stations:pavement classes with corrected curb stations',
  'surveyed-shopfronts':'$:storefront records','transbay-crossings':'sites:crossing sites','tree-wells':'$:tree-well records',
@@ -154,6 +155,7 @@ const counts=types.map(t=>[t,[...sources.values()].filter(r=>sourceType(r)===t).
 const registry=fs.readFileSync(here('references/SURVEY-ASSETS.csv'),'utf8').trimEnd().split('\n');
 assert.equal(registry.shift(),'series,asset_id,stored_bytes,point_records,source_url');
 const assetHosts={'CLARION-FREMONT':'imperial.granicus.com','TJPA-SECTION':'www.tjpa.org','MTC-511':'511.org','COLLIERS-FREMONT':'listingsprod.blob.core.windows.net','FOUNDRY-SQUARE':['upload.wikimedia.org','studios.imgix.net'],'USGS-3DEP-2023':'s3-us-west-2.amazonaws.com','NAIP-2022':'gis.wildlife.ca.gov','SF-RGB8CM-2024':'tile.sf.gov','JAMESTOWN-WATERFRONT':'www.jamestownlp.com','NPS-ALCATRAZ':'www.nps.gov','WATERFRONT-PLAZA':'images.squarespace-cdn.com',
+  'FREMONT-BUS-PLAZA':['www.tjpa.org','www.sfmta.com','blogger.googleusercontent.com','data.sf.gov'],
   'MISSION-MARKET-SFMTA':['www.sfmta.com','ccsf.granicus.com'],
   'STEUART-HOTELS':['image-tc.galaxy.tf','commissions.sfplanning.org','anamikaojha.com'],
   'HOWARD-STEUART':['sfplanning.s3.amazonaws.com','www.som.com','www.sfmta.com'],

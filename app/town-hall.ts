@@ -76,6 +76,36 @@ function litPier(f:FacadePanels,at:Wall,a:number,b:number,illumination:Map<numbe
     }
   }
 }
+// JackPav's 2016 Howard view resolves two narrow housings on the first
+// pier. Their up/down lenses sit in the dark troughs of the existing wash.
+function pierSconce(f:FacadePanels,at:Wall,s:number,h:number,illumination:Map<number,number>){
+  const shell='#45413c',trim='#524c43';
+  // A short mounting block meets the brick and runs into the housing.
+  const mount=(x:number,y:number,d:number)=>at(s+x,h+y,d);
+  for(const side of [-1,1]){
+    const a=side*.048;
+    const points=[mount(a,-.113,0),mount(a,.113,0),mount(a,.113,.115),mount(a,-.113,.115)];
+    if(side<0)points.reverse();
+    f.quad(points[0],points[1],points[2],points[3],shell);
+  }
+  for(const side of [-1,1]){
+    const a=side*.113;
+    const points=[mount(-.048,a,0),mount(-.048,a,.115),mount(.048,a,.115),mount(.048,a,0)];
+    if(side<0)points.reverse();
+    f.quad(points[0],points[1],points[2],points[3],shell);
+  }
+  const ring=(i:number,y:number,r:number)=>at(s+r*Math.cos(i*Math.PI/4),h+y,.15+r*Math.sin(i*Math.PI/4));
+  for(let i=0;i<8;i++){
+    f.quad(ring(i,-.235,.087),ring(i,.235,.087),ring(i+1,.235,.087),ring(i+1,-.235,.087),shell);
+    for(const side of [-1,1]){
+      const a=side>0?i+1:i,b=side>0?i:i+1,y=side*.235;
+      f.quad(ring(a,y,.087),ring(b,y,.087),ring(b,y-side*.009,.066),ring(a,y-side*.009,.066),trim);
+      const start=f.positions.length/3;
+      f.triangle(ring(a,y-side*.009,.066),ring(b,y-side*.009,.066),at(s,h+y-side*.009,.15),'#c4ad8a');
+      for(let k=0;k<3;k++)illumination.set(start+k,.93);
+    }
+  }
+}
 // The restaurant-era short elevation had dark joinery, transom lights and
 // slender round supports. The same shopfront turned into the first Howard bay.
 function timberShopfront(f:FacadePanels,at:Wall,width:number,divisions:number,shortFace:boolean,illumination:Map<number,number>){
@@ -119,6 +149,9 @@ function frontage(f:FacadePanels,at:Wall,width:number,count:number,cornerAtStart
   panel(f,at,0,endPier,shopTop,14.61,brick);
   panel(f,at,width-endPier,width,cornerAtStart?0:shopTop,14.61,brick);
   for(let i=1;i<count;i++)litPier(f,at,margin+i*pitch-inner,margin+i*pitch+inner,illumination,cornerAtStart?0:shopTop);
+  if(cornerAtStart){
+    for(const height of [3.53,9.06])pierSconce(f,at,margin+pitch,height,illumination);
+  }
   const shopWidth=cornerAtStart?margin+pitch-inner:width;
   timberShopfront(f,at,shopWidth,cornerAtStart?3:7,!cornerAtStart,illumination);
   for(const [floor,lo,hi] of [[0,.56,4.2],[1,5.45,8.70],[2,9.75,13.18]]){
@@ -145,8 +178,10 @@ function frontage(f:FacadePanels,at:Wall,width:number,count:number,cornerAtStart
         for(let j=0;j<2;j++){
           const y=lo+j*rowHeight,l=x+.07,r=x+cell-.025,bottom=y+.07,top=y+rowHeight-.025;
           panel(f,at,l,r,bottom,top,floor?'#505653':'#464b46',inset);
-          panel(f,at,l,r,y,bottom,frame,inset);
-          panel(f,at,l,r,top,y+rowHeight,frame,inset);
+          // Adjacent sash strips touch at the meeting rail. One plane spans
+          // both strips without an invisible horizontal edge in the middle.
+          panel(f,at,l,r,j===0?y:y-.025,bottom,frame,inset);
+          if(j===1)panel(f,at,l,r,top,y+rowHeight,frame,inset);
           if((bay*7+floor*5+(cornerAtStart?0:2))%4===0){
             const [wx,wy,wz]=at((l+r)/2,(top+bottom)/2,inset+.018);
             windows.push({x:wx,y:wy,z:wz,ry,w:(r-l)*.06,h:(top-bottom)*.06});

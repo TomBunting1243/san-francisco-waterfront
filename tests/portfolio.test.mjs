@@ -234,7 +234,8 @@ test('ferry hulls and wakes share the waterfront mist bank and one weather-drive
     assert.match(shader.fragmentShader,/mix\(gl_FragColor.rgb,bayHorizon,distanceMist\)/);
     assert.doesNotMatch(shader.fragmentShader,/#include <fog_fragment>|float edgeHaze/);
   }
-  assert.equal(world.seatStart,world.walkerCount+world.residentPositions.length+4);
+  assert.equal(world.fremontPassengerSlot,world.walkerCount+world.residentPositions.length+4);
+  assert.equal(world.seatStart,world.fremontPassengerSlot+1);
   assert.equal(world.courtyardSlot,world.seatStart+world.pier14Visitors.length);
   assert.equal(world.foundrySlot,world.courtyardSlot+1);
   assert.equal(world.walkerHeads.count,world.foundrySlot+1);

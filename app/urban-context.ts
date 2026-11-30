@@ -2,6 +2,7 @@ import {addPier33Bulkhead,pier33SurveyPart} from './pier33-bulkhead.ts';
 import {addNorthQuayFront,northQuayFront} from './north-quay-bulkhead.ts';
 import {distantRoomsGLSL} from './distant-rooms.ts';
 import {urbanStreamBytes} from './urban-stream.ts';
+import {installOrderedArchitecture} from './ordered-architecture.ts';
 import {indexedNormals} from './packed-normals.ts';
 import * as THREE from 'three';
 import {Earcut} from 'three/src/extras/Earcut.js';
@@ -349,6 +350,9 @@ export function createUrbanContext():UrbanContext{
       if(!current.read(surface,deadline))return false;
       const mesh=new THREE.Mesh(surface.geometry(),material);
       mesh.name='Surveyed neighborhood roofs, facades and streets';mesh.matrixAutoUpdate=false;
+      // Survey tiles own static, opaque indices in source order. Coarse ranges
+      // discard offscreen streets and roofs in the passenger view.
+      installOrderedArchitecture(mesh,4096,1024);
       mesh.matrixWorld.copy(root.matrixWorld);root.add(mesh);
       pending.delete(current.tile);current=undefined;
       if(deadline!==Infinity&&performance.now()>=deadline)break;
