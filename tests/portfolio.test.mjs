@@ -249,7 +249,8 @@ test('ferry hulls and wakes share the waterfront mist bank and one weather-drive
   assert.equal(world.poetryGardenSlot,world.foundrySlot+1);
   assert.equal(world.cafeVisitorSlot,world.poetryGardenSlot+1);
   assert.equal(world.fremontCrossingStart,world.cafeVisitorSlot+1);
-  assert.equal(world.walkerHeads.count,world.fremontCrossingStart+2);
+  assert.equal(world.paystationSlot,world.fremontCrossingStart+2);
+  assert.equal(world.walkerHeads.count,world.paystationSlot+1);
   const pyxis=world.ferries[0],positions=pyxis.children[0].geometry.getAttribute('position');
   const version=positions.version;
   world.updatePyxisBoardingDoor(pyxis,1);
@@ -899,6 +900,9 @@ test('harbor pane draw IDs follow each clipped quad, preserving room data, tides
     o.rotation.set(i%13*.03,i*.07,0);o.scale.set(.1+i%3*.16,.2+i%4*.23,1.3);o.updateMatrix();
     source.setMatrixAt(i,o.matrix);source.setColorAt(i,color.setRGB((i%5)/5,(i%11)/11,(i%7)/7));
   }
+  // Distinct occupancy and colour IDs can share exactly the same glass plane.
+  o.position.set(0,2,0);o.rotation.set(0,0,0);o.scale.set(.4,.5,1);o.updateMatrix();
+  source.setMatrixAt(0,o.matrix);source.setMatrixAt(1,o.matrix);
   const original=source.instanceMatrix.array.slice(),hook=cullHarborInstances({getContext:()=>gl},root,source);
   const draw=root.getObjectByName('Visible waterfront windows');
   root.updateMatrixWorld(true);
@@ -906,29 +910,74 @@ test('harbor pane draw IDs follow each clipped quad, preserving room data, tides
   assert.deepEqual(draw.matricesTexture.image.data.slice(0,n*16),original);
   assert.deepEqual(draw.uniformsTexture.image.data.slice(0,n),glow);
   for(let i=0;i<n;i++)for(let c=0;c<3;c++)assert.equal(draw.colorsTexture.image.data[i*4+c],source.instanceColor.array[i*3+c]);
-  const camera=new THREE.PerspectiveCamera(42,1.5,.2,32),frustum=new THREE.Frustum(),matrix=new THREE.Matrix4();
+  let camera=new THREE.PerspectiveCamera(42,1.5,.2,32);
+  const frustum=new THREE.Frustum(),matrix=new THREE.Matrix4();
   const corners=(halfWidth,bottom,top)=>[[-halfWidth,bottom],[halfWidth,bottom],[-halfWidth,top],[halfWidth,top]].map(([x,y])=>new THREE.Vector3(x,y,0));
   const unlitCorners=corners(.5,-.5,.5),litCorners=corners(.533,-.554,.522);
   const worldCorners=unlitCorners.map(c=>c.clone());
-  function verify(){
+  const cellOrder=new Map();
+  for(let i=0;i<n;i++){
+    source.getMatrixAt(i,matrix);const m=matrix.elements;
+    const key=[Math.floor(m[12]/5),Math.floor(m[13]/4),Math.floor(m[14]/5)].join();
+    if(!cellOrder.has(key))cellOrder.set(key,[]);
+    cellOrder.get(key).push(i);
+  }
+  const ids=[...cellOrder.values()].flat();
+  function verify(frontOnly=true){
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const expected=[];
-    for(let i=0;i<n;i++){
+    for(const i of ids){
       source.getMatrixAt(i,matrix);matrix.premultiply(source.matrixWorld);
       (glow[i]>0?litCorners:unlitCorners).forEach((c,j)=>worldCorners[j].copy(c).applyMatrix4(matrix));
+      if(frontOnly){
+        const a=worldCorners[0],ab=worldCorners[1].clone().sub(a),ac=worldCorners[2].clone().sub(a);
+        const toward=camera.isPerspectiveCamera?camera.position.clone().sub(a):camera.getWorldDirection(new THREE.Vector3()).negate();
+        if(ab.cross(ac).dot(toward)*Math.sign(source.matrixWorld.determinant())<0)continue;
+      }
       if(frustum.planes.every(p=>worldCorners.some(c=>p.distanceToPoint(c)>=0)))expected.push(i);
     }
     draw.performFrustumCulling(camera);
-    assert.deepEqual([...draw.instanceIndex.array.slice(0,draw.count)].sort((a,b)=>a-b),expected);
+    assert.deepEqual([...draw.instanceIndex.array.slice(0,draw.count)],expected);
     const before=uploads;draw.performFrustumCulling(camera);assert.equal(uploads,before);
     return expected;
   }
+  camera.position.set(2,3,12);camera.lookAt(2,2,0);
+  const tied=verify();assert.ok(tied.includes(0)&&tied.indexOf(1)===tied.indexOf(0)+1);
   for(let i=0;i<10;i++){camera.position.set(Math.cos(i)*12,2+i*.35,Math.sin(i)*13);camera.lookAt(1,1,0);verify();}
-  const moving=verify()[0];source.getMatrixAt(moving,matrix);matrix.elements[13]+=14;source.setMatrixAt(moving,matrix);
+  const moving=verify().find(id=>id>1);source.getMatrixAt(moving,matrix);matrix.elements[13]+=14;source.setMatrixAt(moving,matrix);
   hook.updateTidalPane(moving);
   assert.ok(!verify().includes(moving));
   assert.equal(draw.matricesTexture.image.data[moving*16+13],source.instanceMatrix.array[moving*16+13]);
+  // A matrix edit can split a previously coplanar run. The unchanged
+  // coincident neighbour must remain visible while its reversed mate drops.
+  camera.position.set(2,3,12);camera.lookAt(2,2,0);
+  o.position.set(0,2,0);o.rotation.set(0,Math.PI,0);o.scale.set(.4,.5,1);o.updateMatrix();
+  source.setMatrixAt(1,o.matrix);hook.updateTidalPane(1);
+  const split=verify();assert.ok(split.includes(0)&&!split.includes(1));
+  camera=new THREE.OrthographicCamera(-9,9,7,-7,.1,55);
+  camera.position.set(13,8,9);camera.lookAt(0,1,0);
+  parent.scale.set(-1.5,.6,1.1);root.updateMatrixWorld(true);
+  const front=verify();
+  draw.material.side=THREE.DoubleSide;
+  const all=verify(false);
+  assert.ok(front.length>100&&all.length>front.length*1.5);
+  assert.deepEqual(all.filter(id=>front.includes(id)),front,'same order for coincident depth ties');
+  draw.material.side=THREE.BackSide;verify(false);
+  draw.material.side=THREE.FrontSide;draw.material.wireframe=true;verify(false);
+  draw.material.wireframe=false;draw.material=[mat];verify(false);
+  draw.material=mat;verify();
+  // Exercise the actual pre-draw hook with the same renderer frame number:
+  // the library caches by camera/frame, even if the scene override changes.
+  const scene=new THREE.Scene(),renderer={info:{render:{frame:7}}};
+  for(const method of ['patchMaterial','updateTextures','bindTextures'])draw[method]=()=>{};
+  draw.instanceIndex.update=()=>{};
+  scene.overrideMaterial=new THREE.MeshStandardMaterial({side:THREE.DoubleSide});
+  draw.onBeforeRender(renderer,scene,camera,draw.geometry,scene.overrideMaterial,null);
+  assert.deepEqual([...draw.instanceIndex.array.slice(0,draw.count)],all);
+  scene.overrideMaterial=null;
+  draw.onBeforeRender(renderer,scene,camera,draw.geometry,mat,null);
+  assert.deepEqual([...draw.instanceIndex.array.slice(0,draw.count)],front);
   hook.dispose();assert.equal(source.visible,true);assert.equal(source.parent,parent);assert.equal(draw.parent,null);
   assert.equal(source.geometry.getAttribute('windowGlow').array,glow);
 });

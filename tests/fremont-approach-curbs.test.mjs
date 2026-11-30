@@ -261,7 +261,7 @@ test('both Howard frontages carry the sidewalk from the Fremont corner to the Fi
 });
 
 
-test('the 405 ramp and the bend east on Howard have a single curb or shoulder over each former fold',()=>{
+test('the 405 ramp has a single shoulder over its former fold',()=>{
   // These heights are the previous *upper* surfaces. Some probes also
   // intersect the intentionally lower municipal road below its stone cap.
   const shoulder='c7c1b1',cap='d2cdc0';
@@ -270,19 +270,35 @@ test('the 405 ramp and the bend east on Howard have a single curb or shoulder ov
     assert.equal(hits.length,1,'single curb surface at '+[u,v]);
     return hits[0];
   }
-  for(const [u,v,y,color] of [
-    [43,310.55,.040346,shoulder],[454.1,290.31,.044232,shoulder],
-    [454.3,289.85,.043644,shoulder],[454.27,289.14,.044114,shoulder],
-    [455.55,289.32,.0407,cap],[454.8,289.78,.04198,shoulder],
-  ]){
-    const hit=top(u,v);
-    assert.equal(tone(hit),color);
-    assert.ok(Math.abs(hit.point.y-y)<.00001);
-  }
+  assert.ok(Math.abs(top(43,310.55).point.y-.040346)<.00001);
   // Either side of the join behind the 405 ramp, about 2.3 mm apart.
   // The faulty join had a 6.6 mm jump here and a 12.5 mm jump at its end.
   const a=top(41.525,311.779),b=top(41.533,311.793);
   assert.ok(Math.abs(a.point.y-b.point.y)<.000035);
+});
+
+test('the south Howard paystation has one road-facing curb and continuous sidewalk behind it',()=>{
+  for(const u of [445.03,452.1,459.7,460.37,461.2,475.3,488.1,493.98,494.02,496.3]){
+    const origin=point(u,270,.0355),direction=point(u,306,.0355).sub(origin);
+    const faces=new T.Raycaster(origin,direction.clone().normalize(),0,direction.length())
+      .intersectObjects(meshes).filter(h=>Math.abs(h.face.normal.y)<.55);
+    assert.equal(faces.length,1,'one exposed vertical curb at '+u);
+  }
+  // Five former fold probes straddle the cap and its road-side gutter.
+  for(const [u,v,color] of [[454.1,290.31,'d2cdc0'],[454.3,289.85,'d2cdc0'],
+    [454.27,289.14,'92928a'],[455.55,289.32,'92928a'],[454.8,289.78,'d2cdc0']]){
+    const hits=sample(u,v).filter(h=>tone(h)!=='899692');
+    assert.equal(hits.length,1);
+    assert.equal(tone(hits[0]),color);
+  }
+  // Cross the original municipal profile from the driving lane to the kiosk.
+  for(const [v,y] of [[285,.031],[288,.031705],[290.5,.040644],[292.3,.04272],[295.1,.045079]]){
+    assert.ok(Math.abs(sample(475.3,v)[0].point.y-y)<.000025);
+  }
+  for(const [u,v] of [[475,293.6],[493.98,293.47],[494.02,293.47],[496.3,293.30]]){
+    const hit=sample(u,v)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-.045)<.00012,'continuous back of walk at '+[u,v]);
+  }
 });
 
 test('the 405 walk and shoulder close the oblique camera rays behind the warning strip',async()=>{

@@ -182,6 +182,77 @@ function arcadeGuard(f:FacadePanels,glazing:FacadePanels){
     f.quad(point(b,.30,top(b)-.045),point(a,.30,top(a)-.045),point(a,.30,top(a)),point(b,.30,top(b)),'#77847e');
   }
 }
+// JLL retail plan p4. Paired swing symbols at y352, 288 and 223 (1050px
+// plate), registered to the Fremont exterior pier row and 6.10m column grid.
+// Heights and leaf finish are fitted to the p10 oblique exterior view.
+function howardShopDoors(f:FacadePanels,g:FacadePanels,w:Wall,rooms:OfficeGlass){
+  const face=-.25,leaf=-.74,head=2.32,ceiling=4.12;
+  function window(l:number,r:number){
+    panel(f,w,l,r,0,.44,'#838c87',face);
+    const panes=Math.ceil((r-l)/2.1);
+    for(let i=0;i<panes;i++){
+      const a=l+(r-l)*i/panes,b=l+(r-l)*(i+1)/panes;
+      panel(f,w,a,a+.065,.44,ceiling,metal,face);
+      panel(g,w,a+.065,b,.44,3.36,'#91aba8',face);
+      panel(f,w,a+.065,b,3.36,3.44,metal,face);
+      panel(g,w,a+.065,b,3.44,ceiling,'#91aba8',face);
+    }
+  }
+  // JLL p4 shows the three separate suites, through the full depth of
+  // Suite 1 and through the front rooms of 2A/2B to their first partition.
+  // Only Suite 1 has interior photos (p5): bare concrete, white walls,
+  // a short stair and exposed ceiling with broad suspended linear lamps.
+  // The food-service counters and evening levels in 2A/2B are generic fits.
+  for(const [unit,t,minT,maxT,depth] of [[1,33.15,29.85,41.1,25.8],[2,27.05,23.75,29.85,12.3],[3,20.95,16.4,23.75,6.65]]){
+    const x=41.1-t,l=x-.98,r=x+.98,a=41.1-maxT,b=41.1-minT;
+    window(a,l);window(r,b);
+    panel(f,w,l,r,head,head+.085,metal,face);
+    panel(g,w,l,r,head+.085,ceiling,'#91aba8',face);
+    for(const [u,v] of [[l,l+.065],[x-.038,x+.038],[r-.065,r]])panel(f,w,u,v,.13,head,metal,leaf);
+    panel(f,w,l,r,0,.13,steel,leaf);
+    for(const [u,v] of [[l+.065,x-.038],[x+.038,r-.065]])panel(g,w,u,v,.13,head,'#a1b6b2',leaf);
+    // Two projecting metal pulls: broad enough to see against the room.
+    for(const q of [x-.17,x+.17]){
+      panel(f,w,q-.022,q+.022,.82,1.29,'#b9bfba',leaf+.065);
+      f.quad(w(q-.022,1.29,leaf+.065),w(q+.022,1.29,leaf+.065),w(q+.022,1.29,leaf),w(q-.022,1.29,leaf),steel);
+    }
+    f.quad(w(l,head,leaf),w(r,head,leaf),w(r,head,face),w(l,head,face),'#b6bbb5');
+    f.quad(w(l,0,face),w(l,0,leaf),w(l,head,leaf),w(l,head,face),metal);
+    f.quad(w(r,0,leaf),w(r,0,face),w(r,head,face),w(r,head,leaf),metal);
+    const late=unit===1?.04:.16;
+    rooms.surface([w(a,0,face),w(b,0,face),w(b,0,-depth),w(a,0,-depth)],
+      unit===1?'#898984':'#a59d8c',[.023,.035,.008,.006],late,.30);
+    rooms.surface([w(a,ceiling,-depth),w(b,ceiling,-depth),w(b,ceiling,face),w(a,ceiling,face)],
+      unit===1?'#6f7370':'#b5b5a9',[.012,.015,.055,.032],late,.30);
+    rooms.surface([w(a,0,-depth),w(b,0,-depth),w(b,ceiling,-depth),w(a,ceiling,-depth)],
+      '#c5c0b3',[.015,.012,.070,.032],late,.25);
+    // The two street-visible faces of each shared partition are separated
+    // by wall thickness. End the caps on their own side of the room.
+    for(const [q,near,far] of [[a+.015,face,-depth],[b-.015,-depth,face]]){
+      rooms.surface([w(q,0,near),w(q,0,far),w(q,ceiling,far),w(q,ceiling,near)],
+        '#c3beb2',[.045,.020,.055,.14],late,.30);
+    }
+    if(unit===1){
+      for(let i=0;i<6;i++){
+        const front=-4.55-i*.30,back=front-.30,height=(i+1)*.155;
+        panel(f,w,x-.89,x+.93,i*.155,height,'#767976',front);
+        f.quad(w(x-.89,height,front),w(x+.93,height,front),w(x+.93,height,back),w(x-.89,height,back),'#a3a399');
+      }
+    }else{
+      const u=a+.55,v=x-.36,d=unit===2?-3.55:-2.65,h=1.02;
+      rooms.surface([w(u,0,d),w(v,0,d),w(v,h,d),w(u,h,d)],'#898875',[.018,.021,.085,.095],late,.25);
+      rooms.surface([w(u,h,d),w(v,h,d),w(v,h,d-.72),w(u,h,d-.72)],'#c4beb0',[.13,.10,.05,.06],late,.22);
+      f.quad(w(v,0,d),w(v,0,d-.72),w(v,h,d-.72),w(v,h,d),'#8b8979');
+      f.quad(w(u,0,d-.72),w(u,0,d),w(u,h,d),w(u,h,d-.72),'#8b8979');
+    }
+    for(const d of (unit===1?[-3,-5.7,-8.4]:[-2.8])){
+      const y=3.55,u=x-1.18,v=x+1.18;
+      panel(f,w,u,v,y,y+.08,'#858781',d);
+      rooms.surface([w(u,y,d-.19),w(v,y,d-.19),w(v,y,d),w(u,y,d)],
+        '#e1ddd0',[.26,.24,.24,.26],late,.24);
+    }
+  }
+}
 function frontage(f:FacadePanels,w:Wall,width:number,bays:number,isFremont:boolean,rooms:OfficeGlass){
   const step=isFremont?pitch:width/bays;
   for(let i=0;i<bays;i++){
@@ -193,7 +264,7 @@ function frontage(f:FacadePanels,w:Wall,width:number,bays:number,isFremont:boole
     const r=cornerReturn?b-2.70:b;
     if(r<=a)continue;
     // The wraparound corner suite and the Fremont arcade have real interiors.
-    const opaqueEnd=isFremont?(inArcade?a:r):Math.min(r,41.1-16.4);
+    const opaqueEnd=isFremont&&!inArcade?r:a;
     const cell=(opaqueEnd-a)/3;
     for(let k=0;k<3&&cell>0;k++){
       const l=a+k*cell,t=l+cell,sill=.44;
@@ -466,6 +537,7 @@ export function add215Fremont(building:{id:number},root:THREE.Group,windows:Pane
   // open retail arcade. Use the actual arcade pitch on both levels.
   arcadePiers(f);
   const guards=new FacadePanels();
+  howardShopDoors(f,guards,howard,rooms);
   arcadeDeck(f);
   const [insideStart,insideEnd]=retailArcade(f,guards,rooms);
   arcadeGuard(f,guards);

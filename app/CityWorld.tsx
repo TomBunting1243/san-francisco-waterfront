@@ -25,6 +25,7 @@ import { harborStars, starVisibility } from './sky';
 import {updateFremontHallPassenger} from './fremont-hall-passenger';
 import {updateFremontPassenger} from './fremont-plaza-passengers';
 import {updateArcadeVisitor} from './fremont-arcade-visitor';
+import {updateHowardPaystationVisitor} from './howard-paystation-visitor';
 import {updateFremontCrossingWalkers} from './fremont-crossing-walkers';
 import {updateFoundryCafeVisitor} from './foundry-cafe-visitor';
 import {updateFoundryVisitor} from './foundry-visitor';
@@ -307,6 +308,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       const howardStart=howardBealeWalkerStart(figureRegion);
       const howardEnd=howardStart<0?-1:howardStart+howardBealeWalkerCount;
       let previousHowardAttendance=-1,previousLoading=false,previousVisitorHour=-1;
+      let paystationSunday=false,previousPaystationSunday=false;
       const {courtyardSlot}=world;
       let courtyardWasOpen=false,lastCourtyardTime=NaN;
       const rearSlots=world.residentPositions.flatMap((p,i)=>p.rearShopper?[world.walkerCount+i]:[]);
@@ -714,6 +716,9 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           expressWallOffset=civilSeconds-localNow.getTime()/1000;
           if(!serviceInitialized||serviceSelection!==selection.minutes||ferryClock.date!==harbor.clock.date){
             Object.assign(ferryClock,harbor.clock);
+            // harbor.clock.date is the selected San Francisco civil date,
+            // even when a custom evening hour falls on the next UTC date.
+            paystationSunday=new Date(harbor.clock.date+'T00:00:00Z').getUTCDay()===0;
             expressEpochSeconds=civilSeconds-elapsed;
             // Timetable playback advances one service minute per six seconds of scene time.
             ferryClock.minutes-=elapsed/6;serviceSelection=selection.minutes;serviceInitialized=true;
@@ -827,7 +832,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const howardAttendance=howardBealeAttendance(lighting.hours);
         const howardChanged=howardAttendance!==previousHowardAttendance;
         previousHowardAttendance=howardAttendance;
-        const visitorHourChanged=world.foundrySlot>=0&&previousVisitorHour!==lighting.hours;
+        const visitorHourChanged=world.foundrySlot>=0&&(previousVisitorHour!==lighting.hours||previousPaystationSunday!==paystationSunday);
+        previousPaystationSunday=paystationSunday;
         previousVisitorHour=lighting.hours;
         const courtyardOpen=courtyardSlot>=0&&courtyardVisitorOpen(ferryClock.weekend,(civilEpoch/1000+expressWallOffset)/60);
         const courtyardChanged=courtyardOpen!==courtyardWasOpen||(courtyardOpen&&roadSeconds!==lastCourtyardTime);
@@ -885,6 +891,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
             world.updateFremontDoor(open);
           }
           if(world.fremontCrossingStart>=0)updateFremontCrossingWalkers(world.people,world.fremontCrossingStart,roadSeconds,figureViewX,figureViewZ,hoveredPerson);
+          if(world.paystationSlot>=0)updateHowardPaystationVisitor(world.people,world.paystationSlot,roadSeconds,lighting.hours,
+            figureViewX,figureViewZ,hoveredPerson,paystationSunday);
           if(world.arcadeVisitorSlot>=0)updateArcadeVisitor(world.people,world.arcadeVisitorSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.foundrySlot>=0)updateFoundryVisitor(world.people,world.foundrySlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.cafeVisitorSlot>=0)updateFoundryCafeVisitor(world.people,world.cafeVisitorSlot,world.cafeStaffSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);

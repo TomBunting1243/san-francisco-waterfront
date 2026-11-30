@@ -38,7 +38,7 @@ test('public corner roof terrace steps up to the eighth floor with rear services
 test('one replacement owns the correct OSM parcel and registers emitting glass only on the street elevations',()=>{
   const {root,mesh,panes}=model();
   assert.equal(add215Fremont({id:192883917},root,panes),false);
-  assert.equal(root.children.length,2);assert.equal(root.children[1].name,fremontGuardGlassName);assert.ok(mesh.geometry.index.count/3<3200&&panes.length>15);
+  assert.equal(root.children.length,2);assert.equal(root.children[1].name,fremontGuardGlassName);assert.ok(mesh.geometry.index.count/3<3225&&panes.length>15);
   for(const p of panes){
     const n=new T.Vector3(Math.sin(p.ry),0,Math.cos(p.ry)),pt=new T.Vector3(p.x,p.y,p.z);
     const hit=sample(mesh,pt.clone().addScaledVector(n,.001),pt.clone().addScaledVector(n,-.005));
@@ -52,8 +52,8 @@ test('the t251 passenger sees the office ceiling bands behind the sash and diago
   const eye=new T.Vector3().copy(driverPose('bridge',251).eye),hit=(s,t,h)=>sample(root,eye,point(s,t,h));
   assert.ok(rooms.geometry.hasAttribute('facadeGrid')&&!mesh.geometry.hasAttribute('facadeGrid'));
   const g=rooms.geometry,grid=g.attributes.facadeGrid;
-  assert.ok(grid.count<2250&&grid.count===g.attributes.position.count);
-  assert.ok(mesh.geometry.index.count/3+g.index.count/3<4300);
+  assert.ok(grid.count<2345&&grid.count===g.attributes.position.count);
+  assert.ok(mesh.geometry.index.count/3+g.index.count/3<4380);
   const office=hit(2.85,.12,7.88);
   assert.equal(office.object,rooms);
   assert.ok(office.point.distanceTo(point(2.85,.12,7.88))<.00001);
@@ -112,7 +112,7 @@ test('the photographed office receiver uses a dusk-to-late schedule in the exist
 test('215 has a longitudinal stair inside the first pier, a raised porch and see-through framed guards',()=>{
   const {root,mesh}=model(),guard=root.getObjectByName(fremontGuardGlassName);
   assert.ok(guard.material.transparent&&!guard.material.depthWrite&&guard.material.opacity<.25);
-  assert.equal(guard.geometry.index.count/3,154,'guard and shop glazing share one batch');
+  assert.equal(guard.geometry.index.count/3,220,'guard, shop windows and six Howard door leaves share one batch');
   const floor=s=>sample(mesh,point(s,1.35,2.5),point(s,1.35,-1));
   for(const [s,h] of [[5,0],[6.2,.15],[6.5,.30],[6.9,.45],[7.2,.60],[7.55,.75],[36.9,0]]){
     const hit=floor(s);assert.ok(hit&&Math.abs(hit.point.y-point(s,1.35,h).y)<1e-5,[s,h]);
@@ -347,4 +347,59 @@ test('seven Fremont arcade pier casings follow the plan width depth and common p
     assert.equal(color(side)==='858d89',h===1.045);
     assert.equal(mesh.geometry.attributes.roadExposure.getX(f.face.a),5);
   }
+});
+
+test('three Howard retail units have paired glazed doors with flush thresholds behind the public walk',async()=>{
+  const {mesh,root}=model(),glazing=root.getObjectByName(fremontGuardGlassName);
+  for(const t of [20.95,27.05,33.15]){
+    for(const offset of [-.45,.45]){
+      const o=point(-4,t+offset,1.55),hit=sample(root,o,point(1,t+offset,1.55));
+      assert.equal(hit?.object===glazing,true,'glazed leaf at '+(t+offset));
+      assert.ok(hit.point.distanceTo(point(.74,t+offset,1.55))<.00005);
+      const back=sample(mesh,o,point(4,t+offset,1.55));
+      const depth=t<22?6.65:t<30?12.3:25.8;
+      assert.ok(back.point.distanceTo(point(depth,t+offset,1.55))<.00005);
+    }
+    for(const s of [.15,.48,.70]){
+      const floor=sample(mesh,point(s,t,1),point(s,t,-1));
+      assert.ok(floor.face.normal.y>.99&&Math.abs(floor.point.y-.045)<.00001);
+    }
+    const stile=sample(mesh,point(-3,t,1.6),point(2,t,1.6));
+    assert.ok(stile.point.distanceTo(point(.74,t,1.6))<.00005);
+    const sill=sample(mesh,point(-3,t+1.3,.2),point(2,t+1.3,.2));
+    assert.ok(sill.point.distanceTo(point(.25,t+1.3,.2))<.00005);
+  }
+  const {driverPose}=await import('../app/driver-rides.ts');
+  const eye=new T.Vector3().copy(driverPose('bridge',258).eye),target=point(.74,21.4,1.55);
+  const passenger=sample(root,eye,target);
+  assert.equal(passenger?.object===glazing,true);
+  assert.ok(passenger.point.distanceTo(target)<.00001);
+});
+
+test('the Howard suite study eye sees through the leaves to a separate lit wall and service counter',()=>{
+  const {mesh,root}=model(),rooms=mesh.getObjectByName('215 Fremont / occupied office glazing');
+  const glass=root.getObjectByName(fremontGuardGlassName),eye=point(-6,18,1.55);
+  const doorway=point(.74,21.4,1.55),pane=sample(root,eye,doorway),wall=sample(mesh,eye,doorway);
+  assert.equal(pane.object,glass);assert.equal(wall.object,rooms);
+  assert.ok(wall.distance-pane.distance>3*.06,'the oblique study ray enters the room');
+  const grid=rooms.geometry.getAttribute('facadeGrid');
+  assert.ok(grid.getX(wall.face.a)>.01&&grid.getY(wall.face.a)<.2);
+  const counter=point(2.65,22.45,.83);
+  const front=sample(mesh,eye,counter);
+  assert.ok(front.point.distanceTo(counter)<.00005&&front.object===rooms);
+  // Side windows also give a view into each room. The pull stands proud
+  // of the closed glass where a hand reaches it from the threshold.
+  for(const t of [20.95,27.05,33.15]){
+    const o=point(-4,t+1.3,1.48);
+    assert.equal(sample(root,o,point(0,t+1.3,1.48)).object,glass);
+    assert.ok(sample(mesh,o,point(1,t+1.3,1.48)).distance>6*.06);
+    const pull=sample(root,point(-2,t+.17,1.05),point(1,t+.17,1.05));
+    assert.equal(pull.object,mesh);
+    assert.ok(pull.point.distanceTo(point(.675,t+.17,1.05))<.00005);
+  }
+  // The photographed empty Suite 1 retains its stair at the plan position.
+  const step=sample(mesh,point(5.31,33.15,2.7),point(5.31,33.15,0));
+  assert.ok(step.point.distanceTo(point(5.31,33.15,.465))<.00005&&step.face.normal.y>.99);
+  const strip=sample(rooms,point(3.08,33.15,2.0),point(3.08,33.15,4.2));
+  assert.ok(strip.face.normal.y<-.99&&grid.getX(strip.face.a)>.2&&grid.getY(strip.face.a)<.05);
 });

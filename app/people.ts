@@ -164,6 +164,8 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
   const up=new THREE.Vector3(0,1,0), right=new THREE.Vector3(), toward=new THREE.Vector3();
   const knee=new THREE.Vector3(),hip=new THREE.Vector3(), foot=new THREE.Vector3(), midpoint=new THREE.Vector3(), offset=new THREE.Vector3();
   const viewer=new THREE.Vector2(Infinity,Infinity);
+  const shoulderPoint=new THREE.Vector3(),wrist=new THREE.Vector3(),armAxis=new THREE.Vector3();
+  const sleeveAcross=new THREE.Vector3(),paperNormal=new THREE.Vector3(),sleeveFrame=new THREE.Matrix4();
   function setViewer(x:number,z:number){viewer.set(x,z);}
   const hidden=new Uint8Array(count),collapsed=new THREE.Matrix4().makeScale(0,0,0);
   function hide(i:number){
@@ -176,7 +178,7 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
       if(hasSeat(i))legs.setMatrixAt(thighIndex(i,side),collapsed);
     }
   }
-  function update(i:number,x:number,z:number,t:number,direction:number,ground=0,wave=0,standing=false,bearing=direction>0?0:Math.PI,routeSample?:RouteSample,seat?:{amount:number;height:number;footReach:number;pace:number},crouch=0){
+  function update(i:number,x:number,z:number,t:number,direction:number,ground=0,wave=0,standing=false,bearing=direction>0?0:Math.PI,routeSample?:RouteSample,seat?:{amount:number;height:number;footReach:number;pace:number},crouch=0,touch?:{x:number;y:number;z:number;amount:number}){
     hidden[i]=0;
     const cadence=5.55+(i%4)*.23, phase=t*cadence+i*2.1, sway=Math.sin(phase);
     const style=i%cast.length, person=cast[style], adultHeight=1.65+(i%4)*.085;
@@ -267,6 +269,28 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
       const gesturing=side===1?wave:0, pocket=style===3||style===4;
       const shoulderX=sign*.036, wristX=shoulderX+sign*(pocket?.002:.022)+(standing?0:-footZ*.53)+gesturing*.121+rest*.055;
       const wristY=shoulder-(pocket?.083:.125)+rest*.012+gesturing*(.19+.016*Math.sin(t*7));
+      if(side===1&&touch&&touch.amount>0){
+        // Keep the hand on the physical control as the viewer moves. The
+        // sleeve can turn in depth while retaining the paper figure's width.
+        const amount=THREE.MathUtils.clamp(touch.amount,0,1);
+        shoulderPoint.set(x,base+shoulder*size,z).addScaledVector(right,shoulderX*paperWidth*size).addScaledVector(toward,.024*size);
+        wrist.set(x,base+wristY*size,z).addScaledVector(right,wristX*paperWidth*size).addScaledVector(toward,.024*size);
+        wrist.lerp(touch,amount);
+        armAxis.subVectors(shoulderPoint,wrist);
+        const length=armAxis.length();
+        if(length>1e-6){
+          armAxis.multiplyScalar(1/length);
+          sleeveAcross.crossVectors(armAxis,toward);
+          if(sleeveAcross.lengthSq()<1e-8)sleeveAcross.crossVectors(armAxis,up);
+          sleeveAcross.normalize();paperNormal.crossVectors(sleeveAcross,armAxis);
+          transform.position.copy(shoulderPoint).lerp(wrist,.5);
+          transform.quaternion.setFromRotationMatrix(sleeveFrame.makeBasis(sleeveAcross,armAxis,paperNormal));
+          transform.scale.set(.96*paperWidth*size,length,size);transform.updateMatrix();sleeves.setMatrixAt(index,transform.matrix);
+        }else sleeves.setMatrixAt(index,collapsed);
+        const handSize=.90*Math.max(gesturing,amount);
+        place(hands,i,wrist.x,wrist.y,wrist.z,handSize*paperWidth,handSize,-.24);
+        continue;
+      }
       reach(sleeves,index,shoulderX,shoulder,wristX,wristY,side?.024:-.024,side?.96:.9);
       if(side===1)pose(hands,i,wristX*paperWidth,wristY-.005+gesturing*.020,.026,gesturing*.90,gesturing*.90,-.24);
     }

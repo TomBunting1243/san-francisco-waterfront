@@ -119,6 +119,56 @@ def south_howard_wall(u):
 def south_fremont_wall(v):
     return 30 - 3 * (v - 312) / 581
 
+# End the corner's own straight profile just before it meets municipal
+# face 3812709, leaving space to match the actual cut section of that face.
+# Its buffered back edge is a sidewalk boundary, not another curb.
+howard_join_u = 445
+def interpolate_u(a, b, u):
+    fraction = (u-a[0])/(b[0]-a[0])
+    return (u, a[1]+fraction*(b[1]-a[1]), a[2]+fraction*(b[2]-a[2]))
+
+def finish_howard_walk(start, end, limit, sidewalk):
+    # Mirror the road, face, stone cap and apron from curb-survey.ts at
+    # the packed end station. All offsets are normal to the municipal line.
+    path = next(path for source, _, path in read('curb-survey')['lines'] if source == 3812709)
+    def municipal_section(row):
+        x, z, nx, nz, raised = row
+        top = .0315+raised*.1524*.06
+        return [(u, h, v) for offset,h in [( .037,.032),(.0023,.0315),(0,top),(-.011,top),(-.031,.0451)]
+                for u,v in [uv([x+offset*nx,z+offset*nz])]]
+    city = municipal_section(path[-1])
+    city_next = municipal_section(path[-2])
+    # First section is the cross-section the corner actually emitted at
+    # its clip, including the slight angle of its sidewalk-side boundary.
+    corner = [interpolate_u(a,b,howard_join_u) for a,b in zip(start,end)]
+    corner = [corner[0], *corner]
+    for i,material in enumerate(['gutter','face','cap','shoulder']):
+        a,b = corner[i:i+2]
+        c,d = city[i:i+2]
+        emit([a,b,d],material,True if material=='face' else None)
+        emit([a,d,c],material,True if material=='face' else None)
+    # The municipal strip owns the remainder through the paystation. Only
+    # pave behind it; ease the 1.7 mm shoulder-to-sidewalk offset inward.
+    last = interpolate_u(city[-1],city_next[-1],limit)
+    for a,b in zip([corner[-1],city[-1]],[city[-1],last]):
+        left,right = a,b
+        for y in [max(a[2],b[2])+7,311]:
+            upper_left,upper_right=(a[0],.045,y),(b[0],.045,y)
+            emit([left,right,upper_right],'walk')
+            emit([left,upper_right,upper_left],'walk')
+            left,right=upper_left,upper_right
+    # Immediately beyond the packed seam the original rounded sidewalk
+    # misses the municipal apron by 6–8 mm. Bridge up to the next actual
+    # curb station; the existing level slab owns the rest of the sidewalk.
+    seam = []
+    for u,h,v in [last,city_next[-1]]:
+        section = LineString([(u,v-.25),(u,v+.25)])
+        edge = sidewalk.boundary.intersection(section)
+        seam.append(((u,h,v), (edge.x,.045,edge.y)))
+    (a,b),(c,d) = seam
+    emit([a,c,d],'walk')
+    emit([a,d,b],'walk')
+
 for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165, 494)]:
     clip = box(lo, 285, hi, 790.5)
     for k in ['sidewalk' + str(wi), 'curb' + str(ci)]:
@@ -214,7 +264,13 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
     last_station = axis.project(Point(188.5, 336))
     covered = []
     level_joins = []
-    for start, end in zip(stations, stations[1:]):
+    profile_stations = stations
+    if side == 'east':
+        join = axis.intersection(LineString([(howard_join_u,285),(howard_join_u,301)]))
+        seat = axis.project(join)
+        profile_stations = [seat, *[station for station in stations if station > seat]]
+        finish_howard_walk(section(seat),section(profile_stations[1]),hi,unary_union(world["sidewalk"+str(wi)]))
+    for start, end in zip(profile_stations, profile_stations[1:]):
         first_section, last_section = (section(start), section(end))
         # Winding gives outward-facing vertical road side for each side's travel.
         for tri in [[first_section[0], last_section[1], last_section[0]], [first_section[0], first_section[1], last_section[1]]]:
@@ -234,6 +290,8 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
                 if foot.area < 1e-05:
                     continue
                 r = foot.intersection(outer)
+                if side == 'east' and start == profile_stations[0]:
+                    r = r.intersection(box(lo,285,howard_join_u,790.5))
                 # A later normal can fold back across several short stations.
                 # Clip against every previously owned footprint on this curb.
                 if covered:
@@ -300,6 +358,8 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
                     fill(tri.difference(east_panels), plane, 'shoulder')
         covered.append(interior)
     flat = outer.difference(unary_union(covered))
+    if side == 'east':
+        flat = flat.intersection(box(lo,285,howard_join_u,790.5))
     # A narrow scored joint separates real concrete panels across the approach sidewalk.
     joints = unary_union([box(lo, v - 0.1, hi, v + 0.1) for v in range(334, 791, 22)])
     # Remove paving scores within the planting plots.

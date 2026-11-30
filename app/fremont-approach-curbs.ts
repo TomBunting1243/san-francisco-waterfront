@@ -1,8 +1,9 @@
+import {appendHowardPaystation} from './howard-paystation.ts';
 import paving from '../public/data/fremont-approach-curbs.json' with {type:'json'};
 
 type Point=[number,number,number];
-type Tile={vertices(points:Point[],color:string):number;indices:number[];roadClass:number};
-const tint:Record<string,string>={face:'#aeaa9f',cap:'#d2cdc0',soil:'#665b48',shoulder:'#c7c1b1',warning:'#c0a16b',northWarning:'#c0a16b',joint:'#aca89c',walk:'#c7c3b7'};
+type Tile={quad(a:Point,b:Point,c:Point,d:Point,color:string):void;vertices(points:Point[],color:string):number;indices:number[];roadClass:number};
+const tint:Record<string,string>={gutter:'#92928a',face:'#aeaa9f',cap:'#d2cdc0',soil:'#665b48',shoulder:'#c7c1b1',warning:'#c0a16b',northWarning:'#c0a16b',joint:'#aca89c',walk:'#c7c3b7'};
 const remainder:Record<string,number[][][][]>=paving.remainder;
 
 // Both northern returns and the two southern approach strips have roadward faces.
@@ -54,5 +55,6 @@ export function addFremontApproachCurbs(tile:Tile,warningTile:Tile){
     const first=target.vertices(vertices,tint[surface]);
     for(const id of faces)target.indices.push(first+local.get(id)!);
   }
+  tile.roadClass=5;appendHowardPaystation(tile);
   tile.roadClass=prior;return warningUV;
 }
