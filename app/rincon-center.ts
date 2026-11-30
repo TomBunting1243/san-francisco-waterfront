@@ -13,6 +13,46 @@ const stone='#c8c7ba',light='#d9d7c8',reveal='#a2a198',trim='#969d97',dark='#465
 const glazing=['#677d83','#829494','#53696f','#75857f','#8e9990'];
 const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.74});
 
+// OCII A100.1 / JLL leasing plate p.7. Metres from the surveyed Spear/Howard
+// corner, along Howard toward Steuart (s), and into the block toward Mission (d).
+const cornerX=-24.799,cornerZ=-12.060;
+const edgeLen=Math.hypot(.166,1.223),eastX=.166/edgeLen,eastZ=1.223/edgeLen;
+function arcadeMap(s:number,d:number):Plan {
+  return [cornerX+scale*(eastX*s+eastZ*d),cornerZ+scale*(eastZ*s-eastX*d)];
+}
+function arcadeMetres([x,z]:number[]):Plan {
+  return [((x-cornerX)*eastX+(z-cornerZ)*eastZ)/scale,
+    ((x-cornerX)*eastZ-(z-cornerZ)*eastX)/scale];
+}
+const suiteWidth=24, backingDepth=9.25, spearBacking=3.35, suiteDepth=23.1;
+// The field record fixes the doors and structure. Interior furniture, fixture
+// spacing, output and warm/cool balance are a restrained fit for an unbranded
+// occupied space, without a measured lighting plan or tenant identification.
+type Lamp={s:number;d:number;h:number;power:number;cool:number};
+const arcadeLamps:Lamp[]=[
+  ...[4.55,9.65,13.7,20.55].map((s,i)=>({s,d:2.65,h:2.21,power:.82,cool:i%2?.53:.12})),
+  ...[2,6.9,11.4,16.4,22.2].map((s,i)=>({s,d:7.55,h:2.17,power:1.05,cool:i%3===2?.80:.09})),
+  ...[12.6,18.5,21.9].map((d,i)=>({s:1.75,d,h:2.17,power:.92,cool:i===0?.75:.19})),
+];
+
+
+// Only the 0–3 m parent extrusion crosses the planned arcade. The registered
+// overhanging upper part and every other frontage retain their original ring.
+export function rinconGroundFloorFootprint<T extends Building>(building:T):T {
+  if(building.id!==32862406)return building;
+  const points=building.p,corner=points.findIndex(([x,z])=>x===cornerX&&z===cornerZ);
+  if(corner<0)return building;
+  let start=corner;
+  while(start>0&&arcadeMetres(points[start])[0]<suiteWidth)start--;
+  const a=arcadeMetres(points[start]),b=arcadeMetres(points[start+1]);
+  const side=arcadeMetres(points[corner+1]);
+  const depthAtStart=a[1]+(b[1]-a[1])*(suiteWidth-a[0])/(b[0]-a[0]);
+  const spearAtEnd=side[0]*suiteDepth/side[1];
+  return {...building,p:[...points.slice(0,start+1),arcadeMap(suiteWidth,depthAtStart),
+    arcadeMap(suiteWidth,backingDepth),arcadeMap(spearBacking,backingDepth),arcadeMap(spearBacking,suiteDepth),
+    arcadeMap(spearAtEnd,suiteDepth),...points.slice(corner+1)]};
+}
+
 // OCII resolution 39-2020 A100.1, the 2024 SF orthophoto and the owner's
 // Courtyard at Rincon Center brochure (cover). U runs from Steuart to Spear;
 // V runs from the courtyard through the office atrium towards Howard.
@@ -23,14 +63,47 @@ export function addRinconCenter(building:Building,root:THREE.Group,windows:Windo
   const ring=building.p.map(local);
   if(ring[0][0]===ring.at(-1)![0]&&ring[0][1]===ring.at(-1)![1])ring.pop();
   const positions:number[]=[],colors:number[]=[],indices:number[]=[],palette=new Map<string,THREE.Color>();
+  const irradiance:number[]=[];
+  let inArcade=false,emitter:readonly [number,number]|undefined;
+  function receive(p:Vertex,n:Vertex){
+    const [x,z]=world(p[0],p[2]),[s,d]=arcadeMetres([x,z]);
+    const h=p[1]/scale,length=Math.hypot(...n);
+    const nx=(n[0]*ux+n[2]*vx)/length,nz=(n[0]*uz+n[2]*vz)/length;
+    const ns=nx*eastX+nz*eastZ,nd=nx*eastZ-nz*eastX,ny=n[1]/length;
+    let flux=0,coolFlux=0;
+    for(const light of arcadeLamps){
+      const ds=light.s-s,dd=light.d-d,dh=light.h-h,r2=ds*ds+dd*dd+dh*dh;
+      const diffuse=Math.max(0,(ds*ns+dd*nd+dh*ny)/Math.sqrt(r2+.01));
+      // Shielded downlights. Light on the ceiling comes back up from the
+      // floor, and on the pier backs from the adjoining shopfront.
+      const bounce=.09+.17*Math.max(0,-ny)+.07*Math.max(0,nd);
+      const power=light.power*(diffuse*.75+bounce)/(1+.55*r2);
+      flux+=power;coolFlux+=power*light.cool;
+    }
+    irradiance.push(emitter?.[0]??flux, d<5.4?.85:.42,-12,emitter?.[1]??coolFlux/Math.max(.0001,flux));
+  }
   function face(points:Vertex[],tone:string,normal:Vertex){
+    if(inArcade&&points.length>3){
+      for(let i=1;i+1<points.length;i++)face([points[0],points[i],points[i+1]],tone,normal);
+      return;
+    }
+    if(inArcade&&!emitter){
+      // Sufficient samples across broad slabs for the separate fixture pools.
+      const edges=points.map((p,i)=>Math.hypot(...p.map((v,j)=>v-points[(i+1)%3][j])));
+      const edge=edges.indexOf(Math.max(...edges));
+      if(edges[edge]>2.35*scale){
+        const p=points[edge],q=points[(edge+1)%3],r=points[(edge+2)%3];
+        const mid:Vertex=[(p[0]+q[0])/2,(p[1]+q[1])/2,(p[2]+q[2])/2];
+        face([p,mid,r],tone,normal);face([mid,q,r],tone,normal);return;
+      }
+    }
     let ink=palette.get(tone);if(!ink){ink=new THREE.Color(tone);palette.set(tone,ink);}
     const [a,b,c]=points;
     const ab=b.map((p,i)=>p-a[i]),ac=c.map((p,i)=>p-a[i]);
     // The U,V projection reflects the local frame into the map, reversing winding.
     const reverse=(ab[1]*ac[2]-ab[2]*ac[1])*normal[0]+(ab[2]*ac[0]-ab[0]*ac[2])*normal[1]+(ab[0]*ac[1]-ab[1]*ac[0])*normal[2]>0;
     const first=positions.length/3;
-    for(const [u,y,v] of points){const [x,z]=world(u,v);positions.push(x,grade+y,z);colors.push(ink.r,ink.g,ink.b);}
+    for(const [u,y,v] of points){const [x,z]=world(u,v);positions.push(x,grade+y,z);colors.push(ink.r,ink.g,ink.b);if(inArcade)receive([u,y,v],normal);}
     for(let k=1;k+1<points.length;k++)indices.push(first,first+(reverse?k+1:k),first+(reverse?k:k+1));
   }
   function lid(p:Plan[],height:number,color:string){
@@ -163,9 +236,140 @@ export function addRinconCenter(building:Building,root:THREE.Group,windows:Windo
     box(u,v,w,d,roof,roof+h,'#a1a49a','#b3b6a9');
     for(let j=0;j<3;j++)box(u-w*.25+j*w*.25,v,.007,d*.8,roof+h,roof+h+.002,trim);
   }
-  const geometry=new THREE.BufferGeometry();geometry.setIndex(indices);
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();geometry.userData.paintVertices=true;
-  const mesh=new THREE.Mesh(geometry,material);mesh.name='Rincon Center II podium and courtyard galleries';mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);
+  function finish(name:string){
+    const geometry=new THREE.BufferGeometry();geometry.setIndex(indices.slice());
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();
+    geometry.userData.paintVertices=true;
+    const mesh=new THREE.Mesh(geometry,material);mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;
+    positions.length=colors.length=indices.length=0;
+    return mesh;
+  }
+  const podium=finish('Rincon Center II podium and courtyard galleries');root.add(podium);
+  inArcade=true;
+  // B14 faces the public Howard walk behind three groups of masonry supports.
+  // The plan's 275 ft site width scales the wall to 5.4 m from the outside
+  // property line. Door pairs, pilasters and the broad middle column follow
+  // A100.1. Glazing subdivisions, finish and head heights are visual fits.
+  const cornerPoint=(s:number,d:number,y:number):Vertex=>{
+    const [u,v]=local(arcadeMap(s,d));return [u,y,v];
+  };
+  const outer=cornerPoint(0,0,0),along=cornerPoint(1,0,0),inside=cornerPoint(0,1,0);
+  const howardNormal:Vertex=[outer[0]-inside[0],0,outer[2]-inside[2]];
+  const spearNormal:Vertex=[outer[0]-along[0],0,outer[2]-along[2]];
+  const soffit=.18-grade; // Underside of the mapped overhanging corner part.
+  function howardPanel(s:number,t:number,d:number,lo:number,hi:number,color:string){
+    face([cornerPoint(s,d,lo),cornerPoint(t,d,lo),cornerPoint(t,d,hi),cornerPoint(s,d,hi)],color,howardNormal);
+  }
+  function jamb(s:number,front:number,back:number,lo:number,hi:number,spearward:boolean,color:string){
+    const normal:Vertex=spearward?spearNormal:[-spearNormal[0],0,-spearNormal[2]];
+    face([cornerPoint(s,front,lo),cornerPoint(s,back,lo),cornerPoint(s,back,hi),cornerPoint(s,front,hi)],color,normal);
+  }
+  // The inboard edge is the two existing municipal walk polygons (230,233).
+  // Exact shared map vertices avoid overlapping sidewalk triangles at the join.
+  const fromMap=(x:number,z:number)=>arcadeMetres([x,z]);
+  const startSeam=fromMap(-24.986,-11.991),farSeam=fromMap(-24.629,-9.737);
+  const seamAtEnd=startSeam[1]+(farSeam[1]-startSeam[1])*(suiteWidth-startSeam[0])/(farSeam[0]-startSeam[0]);
+  const windowDepth=5.37;
+  const floor:Plan[]=[[0,0],fromMap(-24.793,-12.019),fromMap(-24.924,-12),startSeam,
+    [suiteWidth,seamAtEnd],[suiteWidth,backingDepth],[0,backingDepth]];
+  lid(floor.map(([s,d])=>local(arcadeMap(s,d))),0,'#c5bfae');
+  // The municipal walk on Spear changes bearing at the edge of its tile.
+  const tileJoin=fromMap(-24,-12.169),tileEnd=fromMap(-21.059,-12.573);
+  const sidewalkS=(d:number)=>d<=tileJoin[1]?d*tileJoin[0]/tileJoin[1]:
+    tileJoin[0]+(d-tileJoin[1])*(tileEnd[0]-tileJoin[0])/(tileEnd[1]-tileJoin[1]);
+  const spearWalk:Plan[]=[[sidewalkS(5.37),5.37],tileJoin,[sidewalkS(suiteDepth),suiteDepth],
+    [spearBacking,suiteDepth],[spearBacking,backingDepth],[0,backingDepth],[0,5.37]];
+  lid(spearWalk.map(([s,d])=>local(arcadeMap(s,d))),0,'#c5bfae');
+
+  // One pair on Spear is centered 18.5 m from the Howard column line.
+  const spearDoorLeft=17.53,spearDoorRight=19.48;
+  for(const [l,r] of [[windowDepth,spearDoorLeft],[spearDoorRight,suiteDepth]]){
+    jamb(.08,l,r,1.97*scale,soffit,true,'#899994');
+    const n=Math.ceil((r-l)/1.8);
+    for(let i=0;i<n;i++){
+      const d=l+i*(r-l)/n;
+      jamb(.045,d,d+.065,0,soffit,true,trim);
+    }
+    jamb(.042,l,r,0,.12*scale,true,reveal);
+    jamb(.040,l,r,1.90*scale,1.965*scale,true,trim);
+  }
+  for(const d of [spearDoorLeft,spearDoorRight])
+    face([cornerPoint(.08,d,0),cornerPoint(.54,d,0),cornerPoint(.54,d,soffit),cornerPoint(.08,d,soffit)],
+      trim,d===spearDoorRight?howardNormal:[-howardNormal[0],0,-howardNormal[2]]);
+  jamb(.54,spearDoorLeft,spearDoorRight,1.97*scale,soffit,true,'#708584');
+  jamb(.54,spearDoorLeft,spearDoorRight,0,.12*scale,true,trim);
+  jamb(.51,18.47,18.54,0,soffit,true,trim);
+  jamb(.51,spearDoorLeft,spearDoorRight,1.90*scale,1.97*scale,true,trim);
+  for(const d of [18.39,18.62])jamb(.49,d,d+.036,.84*scale,1.12*scale,true,light);
+  const doors=[[3.53,5.54],[12.71,14.70]];
+  const piers=[[0,1.72],[7.52,10.94],[16.78,18.35]];
+  for(const [l,r] of piers){
+    const ring:Plan[]=[[l,0],[r,0],[r,1.59],[l,1.59]];
+    prism(ring.map(([s,d])=>local(arcadeMap(s,d))),0,soffit,stone);
+  }
+  // Clear lower panes leave sightlines through the door stiles to the interior.
+  const glass='#7b8d8d',bronze='#515957',faceDepth=5.37,doorDepth=6.11;
+  const transom=1.90*scale;
+  function shop(l:number,r:number){
+    const n=Math.max(1,Math.round((r-l)/1.7));
+    howardPanel(l,r,faceDepth,transom+.067*scale,soffit,glass);
+    for(let i=0;i<=n;i++){
+      const at=l+(r-l)*i/n;
+      howardPanel(Math.max(l,at-.035),Math.min(r,at+.035),faceDepth-.035,0,soffit,bronze);
+    }
+    howardPanel(l,r,faceDepth-.036,0,.12*scale,reveal);
+    howardPanel(l,r,faceDepth-.037,transom,transom+.065*scale,bronze);
+  }
+  let startBay=0;
+  for(const [l,r] of doors){
+    shop(startBay,l);
+    jamb(l,faceDepth,doorDepth,0,soffit,false,trim);
+    jamb(r,faceDepth,doorDepth,0,soffit,true,trim);
+    howardPanel(l,r,doorDepth,transom+.07*scale,soffit,'#768b89');
+    howardPanel(l,r,doorDepth,0,.12*scale,trim);
+    for(const s of [l+.05,(l+r)/2,r-.05])howardPanel(s-.032,s+.032,doorDepth-.035,0,transom,bronze);
+    for(const s of [(l+r)/2-.12,(l+r)/2+.12])howardPanel(s-.018,s+.018,doorDepth-.06,.84*scale,1.12*scale,light);
+    howardPanel(l,r,doorDepth-.035,transom,transom+.07*scale,trim);
+    startBay=r;
+  }
+  shop(startBay,suiteWidth);
+
+  // Actual depth rather than simulated reflections. The window fronts retain
+  // their transoms and metalwork, with unobstructed sightlines to the room.
+  function ceiling(l:number,r:number,f:number,b:number,y:number,color:string){
+    face([cornerPoint(l,f,y),cornerPoint(r,f,y),cornerPoint(r,b,y),cornerPoint(l,b,y)],color,[0,-1,0]);
+  }
+  function furnishing(l:number,r:number,f:number,b:number,lo:number,hi:number,color:string,top=color){
+    prism([[l,f],[r,f],[r,b],[l,b]].map(([s,d])=>local(arcadeMap(s,d))),lo*scale,hi*scale,color,top);
+  }
+  const innerDepth=backingDepth-.07,innerS=spearBacking-.07;
+  howardPanel(innerS,suiteWidth,innerDepth,0,soffit,'#bbad97');
+  jamb(innerS,innerDepth,suiteDepth,0,soffit,true,'#b0aa99');
+  jamb(suiteWidth,faceDepth,innerDepth,0,soffit,true,'#b5ad9a');
+  // Short veneered wall panels and simple furnishings read through glass in
+  // daylight. The 2024 plan lists a retail shell, so no tenant signs are used.
+  for(const s of [5.7,10.2,18.6]){
+    howardPanel(s,s+2.75,innerDepth-.065,.40*scale,1.87*scale,'#977957');
+    howardPanel(s+.22,s+2.54,innerDepth-.08,1.02*scale,1.65*scale,'#bbc0aa');
+    furnishing(s+.2,s+2.45,7.8,8.42,.75,.84,'#866e56','#c4b098');
+    for(const leg of [s+.39,s+2.15])furnishing(leg,leg+.09,7.93,8.30,0,.75,'#5b6060');
+  }
+  furnishing(1.64,2.78,15.3,17.23,0,.79,'#9b8971','#c9bda8');
+  for(const d of [11.1,15,20.4])jamb(innerS-.055,d,d+1.4,.69*scale,1.70*scale,true,'#858f83');
+  const ceilingY=soffit-.0016;
+  ceiling(0,suiteWidth,0,innerDepth,ceilingY,'#bcb9af');
+  ceiling(0,innerS,innerDepth,suiteDepth,ceilingY,'#b5b8ac');
+  for(const lamp of arcadeLamps){
+    const width=lamp.d<4?.52:1.10,depth=lamp.d<4?.16:.23;
+    ceiling(lamp.s-width/2-.04,lamp.s+width/2+.04,lamp.d-depth/2-.04,lamp.d+depth/2+.04,
+      ceilingY-.0006,'#676f6a');
+    emitter=[1.8,lamp.cool];
+    ceiling(lamp.s-width/2,lamp.s+width/2,lamp.d-depth/2,lamp.d+depth/2,ceilingY-.00085,'#ebe5d3');
+    emitter=undefined;
+  }
+  const arcade=finish('Rincon Center / Howard and Spear arcade');
+  arcade.geometry.setAttribute('facadeGrid',new THREE.Float32BufferAttribute(irradiance,4));
+  podium.add(arcade);
   return true;
 }

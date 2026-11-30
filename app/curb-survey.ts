@@ -187,6 +187,39 @@ export function addSurveyCurbs(mesh:MeshFactory){
   }
   const apronCuts:Record<string,{warning:boolean;points:number[][]}[]>=data.bealeAprons;
   for(const [source,median,path] of curbRuns){
+    if(source===3821228){
+      // The Howard/Spear ramp widens behind the first flare and narrows
+      // again on Spear. At these stations a per-segment offset opened a
+      // slit when viewed along the grade; offsets also missed both walks.
+      // Use the rear edges of the same two polygons the city renderer draws.
+      const howardWalk=howardPaving.sidewalk[233][0][0];
+      const spearWalk=data.overrides.sidewalk[230][0][0];
+      const rear=[...howardWalk.slice(12,18).reverse(),...spearWalk.slice(3,20)]
+        .map(([x,z]):Vec=>[x,.045,z]);
+      const lip=path.map(p=>curbSection(p,median,.031)[3]);
+      const rearAtStation=[0,1,6,7,8,9,10,11,12,14,15,20,20,21,22];
+      for(let i=1;i<lip.length;i++){
+        const from=rearAtStation[i-1],to=rearAtStation[i];
+        if(i===2||i===11){
+          // Fan the transverse edge into the adjacent low ramp section.
+          // Anchoring it to the lip at the very same station would create
+          // a nearly vertical facet along the full width of the flare.
+          const anchor=i===2?lip[i]:lip[i-1];
+          const cross=i===2?from:to-1;
+          triangle(anchor,rear[cross],rear[cross+1],'#c9c5b3');
+          triangle(lip[i-1],lip[i],rear[i===2?from:to],'#c9c5b3');
+          // The short surveyed notches on the Spear edge are concave.
+          const inside=[anchor,...(i===2?rear.slice(from+1,to+1):rear.slice(from,to))];
+          for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(inside.map(p=>new THREE.Vector2(p[0],p[2])),[]))
+            triangle(inside[a],inside[b],inside[c],'#c9c5b3');
+          continue;
+        }
+        const back=rear.slice(from,to+1).reverse();
+        const section=[lip[i-1],lip[i],...back];
+        for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(section.map(p=>new THREE.Vector2(p[0],p[2])),[]))
+          triangle(section[a],section[b],section[c],'#c9c5b3');
+      }
+    }
     if(source===3827191){
       // Keep the measured curb, gutter and lip. Partition the shoulder
       // at its flares and share its back edge with the public footway.
@@ -235,7 +268,7 @@ export function addSurveyCurbs(mesh:MeshFactory){
         continue;
       }
       for(let j=0;j<4;j++){
-        if((source===-202402||source===3827191)&&j===3)continue;
+        if((source===-202402||source===3827191||source===3821228)&&j===3)continue;
         if((source===3803776||source===3800838)&&howardWaterfrontCurb(source,j,a[j],b[j],b[j+1],a[j+1],triangle))continue;
         if(source===3833285&&j===3){
           const outside=(data.ferryRefugeAprons as Record<string,number[][][]>)[i-1];

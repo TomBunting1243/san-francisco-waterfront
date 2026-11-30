@@ -895,6 +895,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           if(world.fremontCrossingStart>=0)updateFremontCrossingWalkers(world.people,world.fremontCrossingStart,roadSeconds,figureViewX,figureViewZ,hoveredPerson);
           if(world.paystationSlot>=0)updateHowardPaystationVisitor(world.people,world.paystationSlot,roadSeconds,lighting.hours,
             figureViewX,figureViewZ,hoveredPerson,paystationSunday);
+          world.updateFolgerLobby(roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           world.updateEastCutVisitors(roadSeconds,lighting.hours,patioSheltered,figureViewX,figureViewZ,hoveredPerson);
           if(world.parkTowerSlot>=0)updateParkTowerPlazaVisitor(world.people,world.parkTowerSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.arcadeVisitorSlot>=0)updateArcadeVisitor(world.people,world.arcadeVisitorSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import curb from '../public/data/curb-survey.json' with {type:'json'};
 import plaza from '../public/data/plaza-survey.json' with {type:'json'};
 import {addSurveyCurbs,curbFaceHeight,curbRuns,gutterTop,harryBridgesGround,marketAxis,medianTop,westMarketGround} from '../app/curb-survey.ts';
+import {addSurveyBlocks} from '../app/survey-blocks.ts';
 import {createMarketPaving} from '../app/market-paving.ts';
 import {createLandscape} from '../app/landscape.ts';
 import {trackCenterlines} from '../app/streets.ts';
@@ -182,6 +183,44 @@ test('the palm at Don Chee and trees on the graded Market entrance meet the fini
         const angle=i*Math.PI/12,r=.014;
         assert.ok(Math.abs(down(ground,tree.x+r*Math.cos(angle),tree.z+r*Math.sin(angle),.15)-base)<.0012,'full palm trunk on planting side');
       }
+    }
+  }
+});
+
+test('the Howard/Spear ramp meets both walks across the low passenger sightline',()=>{
+  const objects=[];
+  addSurveyBlocks((g,c,x,y,z)=>{
+    const m=new THREE.Mesh(g,material);m.position.set(x,y,z);m.updateMatrixWorld();objects.push(m);return m;
+  });
+  const camera=new THREE.PerspectiveCamera(52,1200/704,.013,1800);
+  camera.position.set(-25.46,.143,-11.99);camera.lookAt(-24.41,.150,-11.38);camera.updateMatrixWorld();
+  const ray=new THREE.Raycaster();
+  function surfaceAtPixel(x,y){
+    ray.setFromCamera(new THREE.Vector2((x+.5)/600-1,1-(y+.5)/352),camera);
+    const hits=ray.intersectObjects(objects,false).filter(h=>h.point.y>.03&&h.point.y<.05);
+    assert.equal(hits.length,1,`one contiguous surface at pixel ${x},${y}`);
+    return hits[0];
+  }
+  // The inner edge of sidewalk 233 and its ramp used to separate here.
+  for(const [x,y] of [[266,594],[270,598],[285,613],[301,630],[323,652],[343,673],[361,692]]){
+    const hit=surfaceAtPixel(x,y);
+    assert.match(hit.object.name,/Surveyed curb faces/);
+    assert.ok(hit.point.y>.04&&hit.point.y<.045&&hit.face.normal.y>.95);
+  }
+  // The two charcoal lines themselves are existing score lines at V=-102
+  // and V=-101. Each pixel stays on exactly one full-height slab.
+  for(const [x,y,v] of [[320,511,-102],[350,593,-102],[387,694,-102],[472,492,-101],[533,530,-101],[564,551,-101]]){
+    const hit=surfaceAtPixel(x,y),uv=hit.object.geometry.getAttribute('walkPanel');
+    assert.ok(uv&&Math.abs(hit.point.y-.045)<1e-6);
+    const coord=[hit.face.a,hit.face.b,hit.face.c].reduce((sum,index,i)=>sum+uv.getY(index)*hit.barycoord.getComponent(i),0);
+    assert.ok(Math.abs(coord-v)<.012);
+  }
+  // Source 3821228 wraps the corner into Spear. Probe the shared edge at
+  // both flares in plan, moving from sidewalk onto the newly graded shoulder.
+  for(const [x,z,dx,dz] of [[-25.1885,-11.95,-.145,-.989],[-25.135,-12.111,-.93,.37]]){
+    for(const offset of [-.001,-.0001,.0001,.001]){
+      const y=down(objects,x+dx*offset,z+dz*offset);
+      assert.ok(y!==undefined&&Math.abs(y-.045)<.00035,JSON.stringify([x,z,offset,y]));
     }
   }
 });

@@ -63,12 +63,32 @@ export function installOrderedArchitecture(mesh:THREE.Mesh,minimum=40000,facesPe
     }
     end=stop;
   }
-  function visit(n:Node,mask:number){
+  function classify(n:Node,mask:number){
     const {min,max}=n.bounds;
     for(let i=0;i<6;i++)if(mask&(1<<i)){
       const {normal:{x,y,z},constant}=f.planes[i];
-      if(x*(x>=0?max.x:min.x)+y*(y>=0?max.y:min.y)+z*(z>=0?max.z:min.z)+constant<0)return;
+      if(x*(x>=0?max.x:min.x)+y*(y>=0?max.y:min.y)+z*(z>=0?max.z:min.z)+constant<0)return -1;
       if(x*(x>=0?min.x:max.x)+y*(y>=0?min.y:max.y)+z*(z>=0?min.z:max.z)+constant>=0)mask&=~(1<<i);
+    }
+    return mask;
+  }
+  function visibleEdge(n:Node,mask:number,back:boolean):number{
+    mask=classify(n,mask);
+    if(mask<0)return -1;
+    if(!mask||!n.left||!n.right)return back?n.end:n.start;
+    const first=visibleEdge(back?n.right:n.left,mask,back);
+    return first<0?visibleEdge(back?n.left:n.right,mask,back):first;
+  }
+  function visit(n:Node,mask:number){
+    mask=classify(n,mask);
+    if(mask<0)return;
+    // An interval this short cannot contain a qualifying internal gap
+    // between visible leaves. Its first and last visible indices still
+    // participate in gaps that extend across neighboring subtrees.
+    if(mask&&n.left&&n.right&&n.end-n.start<=gapMinimum){
+      const start=visibleEdge(n,mask,false);
+      if(start>=0)admit(start,visibleEdge(n,mask,true));
+      return;
     }
     if(mask&&n.left&&n.right){visit(n.left,mask);visit(n.right,mask);}
     else admit(n.start,n.end);

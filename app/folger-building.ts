@@ -1,10 +1,31 @@
 import * as THREE from 'three';
-import {footprintGeometry} from './sf-map.ts';
+import {footprintGeometry,sfMap} from './sf-map.ts';
 
 type Building={id:number;p:number[][]};
 type Pane={x:number;y:number;z:number;ry:number;w:number;h:number};
 type P=[number,number,number];
 const main=192305909,warehouse=192305907;
+export const folgerGlassName='Folger · Howard entrance and display glazing';
+const threshold=.045,graniteTop=threshold+4*.3048*.06;
+const howardFace=sfMap.buildings.find(b=>b.id===main)!.p;
+const hx=howardFace[3][0]-howardFace[0][0],hz=howardFace[3][1]-howardFace[0][1],length=Math.hypot(hx,hz);
+export function folgerHowardPoint(along:number,out:number,h=0):P{
+  return [howardFace[0][0]+.06*(along*hx-out*hz)/length,threshold+.06*h,
+    howardFace[0][1]+.06*(along*hz+out*hx)/length];
+}
+export const folgerDoorName='Folger · Howard lobby entrance leaf';
+const leafAngle=(fraction:number)=>-THREE.MathUtils.clamp(fraction,0,1)*78*Math.PI/180;
+const leafWidth=.054,leafDepth=-.070,pullX=leafWidth-.0075,pullZ=.0028;
+export function setFolgerDoorOpen(holder:THREE.Object3D,fraction:number){
+  holder.children[0].rotation.y=leafAngle(fraction);
+}
+export function folgerPullPoint(fraction:number):P{
+  const angle=leafAngle(fraction);
+  return folgerHowardPoint((length/2-leafWidth+pullX*Math.cos(angle)+pullZ*Math.sin(angle))/.06,
+    (leafDepth-pullX*Math.sin(angle)+pullZ*Math.cos(angle))/.06,.061/.06);
+}
+const entranceGlass=new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.19,roughness:.27,depthWrite:false,side:THREE.DoubleSide});
+entranceGlass.forceSinglePass=true;
 const brick='#a26957',rust='#915b4d',lightBrick='#bb8167',granite='#c6bda9',glass='#405653',iron='#3e4948';
 const materials=new Map<string,THREE.MeshStandardMaterial>();
 function material(color:string){
@@ -12,6 +33,7 @@ function material(color:string){
   return materials.get(color)!;
 }
 const cube=new THREE.BoxGeometry(1,1,1);
+const masonryMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.89});
 function box(g:THREE.Group,name:string,c:string,x:number,y:number,z:number,w:number,h:number,d:number){
   const m=new THREE.Mesh(cube,material(c));m.name=name;m.position.set(x,y,z);m.scale.set(w,h,d);g.add(m);return m;
 }
@@ -28,13 +50,33 @@ class Masonry{
   rect(l:number,r:number,b:number,t:number,z:number,c:string){
     this.quad([l,b,z],[r,b,z],[r,t,z],[l,t,z],c);
   }
-  build(g:THREE.Group){
+  cuboid(l:number,r:number,b:number,t:number,rear:number,front:number,tint:string){
+    const corners:P[]=[[l,b,front],[r,b,front],[r,t,front],[l,t,front]];
+    this.rect(l,r,b,t,front,tint);
+    this.quad([r,b,rear],[l,b,rear],[l,t,rear],[r,t,rear],tint);
+    for(const [i,a] of corners.entries()){
+      const q=corners[(i+1)%4];
+      this.quad(a,[a[0],a[1],rear],[q[0],q[1],rear],q,tint);
+    }
+  }
+  build(g:THREE.Group,paint=masonryMaterial){
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(this.positions,3));
     geometry.setAttribute('color',new THREE.Float32BufferAttribute(this.colors,3));
     geometry.setIndex(this.indices);geometry.computeVertexNormals();
-    const m=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.89}));
-    m.name='Brick arches, spandrels and opening reveals';g.add(m);
+    const m=new THREE.Mesh(geometry,paint);
+    m.name='Brick arches, spandrels and opening reveals';g.add(m);return m;
+  }
+}
+class Practical extends Masonry{
+  grid:number[]=[];
+  panel(a:P,b:P,c:P,d:P,color:string,low:number,high=low,late=.48){
+    this.quad(a,b,c,d,color);
+    for(const power of [low,low,high,high])this.grid.push(power,late,-12,-.13);
+  }
+  finish(g:THREE.Group){
+    const m=this.build(g);m.name='Folger · arched overlights and recessed lobby';
+    m.geometry.setAttribute('facadeGrid',new THREE.Float32BufferAttribute(this.grid,4));
   }
 }
 function street(root:THREE.Group,name:string,a:number[],b:number[]){
@@ -49,22 +91,29 @@ function balcony(g:THREE.Group,x:number,y:number,w:number){
   box(g,'Historic iron fire balcony',iron,x,y,.056,w,.008,.083);
   for(const h of [.024,.053])box(g,'Balcony rail',iron,x,y+h,.095,w,.004,.004);
   for(let k=0;k<7;k++)box(g,'Baluster',iron,x+w*(k/6-.5),y+.027,.095,.0035,.052,.0035);
-  for(const side of [-1,1])box(g,'Balcony return',iron,x+side*w/2,y+.052,.055,.004,.004,.082);
+  for(const side of [-1,1]){
+    box(g,'Balcony return',iron,x+side*w/2,y+.052,.055,.004,.004,.082);
+    const brace=box(g,'Balcony bracket',iron,x+side*w*.36,y-.021,.048,.004,Math.hypot(.041,.073),.005);
+    brace.rotation.x=Math.atan2(.073,.041);
+  }
 }
 
 // The opening is real: glass sits behind a reveal. Wedge-shaped brick voussoirs
 // follow the segmental lower heads and the semicircular fifth-floor heads.
 function opening(wall:Masonry,g:THREE.Group,out:Pane[],x:number,bottom:number,spring:number,rise:number,half:number,
-  l:number,r:number,top:number,z:number,door:boolean){
+  l:number,r:number,top:number,z:number,door:boolean,archedLight?:Practical,sideBottom=bottom){
   const paneZ=z-.023,glazing=door?'#414e49':glass;
-  wall.rect(l,x-half,bottom,top,z,brick);wall.rect(x+half,r,bottom,top,z,brick);
+  wall.rect(l,x-half,sideBottom,top,z,brick);wall.rect(x+half,r,sideBottom,top,z,brick);
   const count=rise>.001?12:1;
   for(let j=0;j<count;j++){
     const u=-1+2*j/count,v=-1+2*(j+1)/count;
     const a=x+u*half,b=x+v*half;
     const ya=spring+rise*Math.sqrt(Math.max(0,1-u*u)),yb=spring+rise*Math.sqrt(Math.max(0,1-v*v));
     wall.quad([a,ya,z],[b,yb,z],[b,top,z],[a,top,z],brick);
-    wall.quad([a,bottom,paneZ],[b,bottom,paneZ],[b,yb,paneZ],[a,ya,paneZ],glazing);
+    if(archedLight){
+      wall.rect(a,b,bottom,spring,paneZ,glazing);
+      archedLight.panel([a,spring,paneZ],[b,spring,paneZ],[b,yb,paneZ],[a,ya,paneZ],'#858270',.19,.43,.62);
+    }else wall.quad([a,bottom,paneZ],[b,bottom,paneZ],[b,yb,paneZ],[a,ya,paneZ],glazing);
     wall.quad([a,ya,z],[a,ya,paneZ],[b,yb,paneZ],[b,yb,z],rust);
     if(rise>.001){
       const thickness=rise>.055?.042:.029;
@@ -75,40 +124,209 @@ function opening(wall:Masonry,g:THREE.Group,out:Pane[],x:number,bottom:number,sp
   }
   for(const side of [-1,1]){
     const sx=x+side*half;
-    wall.quad([sx,bottom,z],[sx,spring,z],[sx,spring,paneZ],[sx,bottom,paneZ],rust);
+    const corners:P[]=[[sx,bottom,z],[sx,spring,z],[sx,spring,paneZ],[sx,bottom,paneZ]];
+    if(side<0)corners.reverse();
+    wall.quad(corners[0],corners[1],corners[2],corners[3],rust);
   }
-  box(g,'Paired mullion',iron,x,(bottom+spring+rise)/2,paneZ+.003,.005,spring+rise-bottom,.004);
-  box(g,'Transom',iron,x,spring-(door?.032:.042),paneZ+.004,half*2,.005,.005);
+  if(archedLight){
+    // The JLL corner photograph shows a narrower round sash rising out of
+    // the horizontal rail, with its two stiles continuing to the sill.
+    const radius=half*.59,bar=.0035,front=paneZ+.009;
+    for(const side of [-1,1]){
+      const cx=x+side*radius;
+      wall.rect(cx-bar/2,cx+bar/2,bottom,spring,front,iron);
+    }
+    const onArc=(angle:number,r:number):P=>[x+Math.cos(angle)*r,spring+Math.sin(angle)*r,front];
+    for(let k=0;k<12;k++){
+      const a=k*Math.PI/12,b=(k+1)*Math.PI/12;
+      wall.quad(onArc(a,radius-bar/2),onArc(a,radius+bar/2),onArc(b,radius+bar/2),onArc(b,radius-bar/2),iron);
+    }
+  }
+  const centerHead=archedLight?spring:spring+rise;
+  box(g,'Paired mullion',iron,x,(bottom+centerHead)/2,paneZ+.003,.005,centerHead-bottom,.004);
+  box(g,'Transom',iron,x,archedLight?spring:spring-(door?.032:.042),archedLight?paneZ+.009:paneZ+.004,half*2,.005,.005);
   box(g,'Terra-cotta window sill','#ac785e',x,bottom-.002,z+.002,half*2+.009,.010,.014);
   for(const side of [-1,1])light(out,g,x+side*half*.47,(bottom+spring)/2,paneZ+.007,half*.78,(spring-bottom)*.76);
 }
 
-function factoryElevation(g:THREE.Group,out:Pane[],width:number,howard:boolean){
-  const bays=howard?9:6,step=width/bays,wall=new Masonry();
+function lobbyLeaf(g:THREE.Group,x:number,h:number){
+  const holder=new THREE.Group(),hinge=new THREE.Group();holder.name=folgerDoorName;
+  holder.position.set(x-leafWidth,threshold,leafDepth);holder.add(hinge);g.add(holder);
+  const z=0,stile=.0017,frame=new Masonry(),glassPane=new Masonry(),tint='#41443b';
+  for(const [l,r] of [[0,stile],[leafWidth-stile,leafWidth]])frame.cuboid(l,r,.004,h,-.0015,.0015,tint);
+  frame.cuboid(0,leafWidth,0,.004,-.0015,.0015,tint);frame.cuboid(0,leafWidth,h,h+.003,-.0015,.0015,tint);
+  for(const y of [.052,.070])frame.cuboid(pullX-.0009,pullX+.0009,y-.0009,y+.0009,0,pullZ-.001,'#968873');
+  frame.cuboid(pullX-.001,pullX+.001,.0505,.0715,pullZ-.001,pullZ+.001,'#968873');
+  const inner=pullZ-.0051;
+  for(const y of [.052,.070])frame.cuboid(pullX-.0009,pullX+.0009,y-.0009,y+.0009,inner+.001,0,'#968873');
+  frame.cuboid(pullX-.001,pullX+.001,.0505,.0715,inner-.001,inner+.001,'#968873');
+  glassPane.rect(stile,leafWidth-stile,.004,h,z,'#97a6a0');
+  const glassMesh=glassPane.build(hinge,entranceGlass);glassMesh.name='Lobby door glass';
+  const opaque=frame.build(hinge);opaque.name='Lobby door frame';
+  const pull=new THREE.Object3D();pull.name='Howard door pull';pull.position.set(pullX,.061,pullZ);hinge.add(pull);
+}
+// Section 7 of the National Register nomination locates the three central
+// Howard entries and gives a four-foot granite base with six brick courses
+// per band. The USF photograph shows display glass down to the sidewalk
+// between those bases; the reveal and vestibule depths are photographic fits.
+function howardOpening(wall:Masonry,clear:Masonry,lit:Practical,g:THREE.Group,i:number,step:number,z:number){
+  const x=(i+.5)*step,l=i*step,r=l+step,half=.346*step,a=x-half,b=x+half;
+  const entry=i>=3&&i<=5,door=z-(entry?.060:.035),back=-.202;
+  const base=graniteTop,head=.298,rise=.030,top=.377,frame='#41443b';
+  for(const [left,right,jamb] of [[l,a,1],[b,r,-1]]){
+    // Polished granite has a projecting foot and two shallow courses at
+    // its upper edge. Continue all three surfaces down the opening return.
+    for(const [lo,hi,front,tone] of [[.029,base-.012,z+.002,'#c3bba8'],
+      [base-.012,base-.006,z+.004,'#d1c9b7'],[base-.006,base,z+.006,'#c6bda8']] as const){
+      wall.rect(left,right,lo,hi,front,tone);
+      const edge=jamb===1?right:left;
+      const side:P[]=[[edge,lo,front],[edge,hi,front],[edge,hi,door],[edge,lo,door]];
+      if(jamb===1)side.reverse();
+      wall.quad(side[0],side[1],side[2],side[3],tone);
+      if(hi===base)wall.quad([left,hi,front],[right,hi,front],[right,hi,z],[left,hi,z],tone);
+      else wall.quad([left,hi,front],[left,hi,front+.002],[right,hi,front+.002],[right,hi,front],tone);
+    }
+    // The cut brick between each band is inset rather than a dark decal.
+    for(let lo=base;lo<top;lo+=.028){
+      const hi=Math.min(top,lo+.026),end=Math.min(top,lo+.028);
+      wall.rect(left,right,lo,hi,z,brick);
+      if(hi<end){
+        wall.rect(left,right,hi,end,z-.0012,rust);
+        wall.quad([left,hi,z],[right,hi,z],[right,hi,z-.0012],[left,hi,z-.0012],lightBrick);
+        wall.quad([left,end,z-.0012],[right,end,z-.0012],[right,end,z],[left,end,z],rust);
+      }
+    }
+    const edge=jamb===1?right:left;
+    const side:P[]=[[edge,base,z],[edge,head,z],[edge,head,door],[edge,base,door]];
+    if(jamb===1)side.reverse();
+    wall.quad(side[0],side[1],side[2],side[3],rust);
+  }
+  const transom=threshold+.06*2.42,glassBottom=threshold+.004;
+  const leaves=entry?[a,x-.054,x,x+.054,b]:[a,x,b];
+  for(let k=1;k<leaves.length;k++){
+    const left=leaves[k-1],right=leaves[k],stile=.0017;
+    if(i===4&&k===2){lobbyLeaf(g,x,transom-threshold-.003);continue;}
+    clear.rect(left+stile,right-stile,glassBottom,transom,door,'#97a6a0');
+    wall.rect(left,left+stile,glassBottom,transom,door,frame);
+    wall.rect(right-stile,right,glassBottom,transom,door,frame);
+    wall.rect(left,right,threshold,glassBottom,door,frame);
+  }
+  wall.rect(a,b,transom,transom+.004,door,frame);
+  for(const [left,right] of [[a,x-.0017],[x+.0017,b]])clear.rect(left,right,transom+.004,head,door,'#95a29a');
+  wall.rect(x-.0017,x+.0017,transom+.004,head,door,frame);
+  if(entry){
+    for(const side of (i===4?[1]:[-1,1])){
+      const u=x+side*.0075;
+      for(const h of [.052,.070])wall.cuboid(u-.0009,u+.0009,threshold+h-.0009,threshold+h+.0009,door,door+.0018,'#968873');
+      wall.cuboid(u-.001,u+.001,threshold+.0505,threshold+.0715,door+.0018,door+.0038,'#968873');
+    }
+  }
+  // Construct the segmental head as a band of individual radial blocks.
+  // Each block replaces its patch of wall, including the reveal underneath.
+  const lifts=(t:number)=>head+rise*Math.sqrt(Math.max(0,1-t*t));
+  for(let j=0;j<14;j++){
+    const u=-1+2*j/14,v=-1+2*(j+1)/14,px=x+u*half,qx=x+v*half;
+    const h=lifts(u),k=lifts(v),outer=.022;
+    const outside=(t:number)=>x+t*half+.012*t*Math.sqrt(Math.max(0,1-t*t));
+    const left=outside(u),right=outside(v),joint=.045;
+    wall.quad([left,h+outer,z],[right,k+outer,z],[right,top,z],[left,top,z],brick);
+    const q=THREE.MathUtils.lerp(px,qx,joint),w=THREE.MathUtils.lerp(left,right,joint),jh=THREE.MathUtils.lerp(h,k,joint);
+    wall.quad([px,h,z],[q,jh,z],[w,jh+outer,z],[left,h+outer,z],'#895e50');
+    wall.quad([q,jh,z],[qx,k,z],[right,k+outer,z],[w,jh+outer,z],['#ab7158','#b17a61','#a77059'][j%3]);
+    wall.quad([px,h,door],[qx,k,door],[qx,k,z],[px,h,z],rust);
+    clear.quad([px,head,door],[qx,head,door],[qx,k,door],[px,h,door],'#9aa69d');
+  }
+  // Continuous reveals stop at the sheet glass. Beyond it, depth and the
+  // warm ceiling reflected in the USF photo come from the room itself.
+  // The registered municipal sidewalk reaches exactly 0.25 m behind the
+  // wall line. Join its back edge at the same elevation.
+  wall.quad([a,threshold,-.015],[b,threshold,-.015],[b,threshold,back],[a,threshold,back],'#a59c86');
+  const ceil=.335;
+  lit.panel([a,ceil,back],[b,ceil,back],[b,ceil,door],[a,ceil,door],'#c8b99b',entry?.18:.09,entry?.37:.19);
+  lit.panel([a,threshold,back],[b,threshold,back],[b,ceil,back],[a,ceil,back],'#9e9580',.035,entry?.23:.13);
+  for(const [edge,other] of [[a,b],[b,a]]){
+    const side:P[]=[[edge,threshold,door],[edge,ceil,door],[edge,ceil,back],[edge,threshold,back]];
+    if(edge<other)side.reverse();
+    lit.panel(side[0],side[1],side[2],side[3],'#aa9c82',.047,entry?.15:.105);
+  }
+  if(entry){
+    const dz=(back+door)/2;
+    lit.panel([x-.035,ceil-.002,dz-.005],[x+.035,ceil-.002,dz-.005],
+      [x+.035,ceil-.002,dz+.005],[x-.035,ceil-.002,dz+.005],'#d6c8a9',.57,.57,.40);
+  }
+}
+
+// Both public walls share a miter at each change of depth. The JLL photo
+// locates the courses; projection and clay tones are fitted to its relief.
+function cornerCourses(wall:Masonry,end:number,inward:number,span:number,miter:number){
+  const base=.003,top=1.421;
+  const point=(offset:number,y:number,z:number):P=>[end+inward*offset,y,z];
+  const line=(y:number,z:number,width:number):[P,P]=>[point(-miter*z,y,z),point(width,y,z)];
+  const quad=(a:P,b:P,c:P,d:P,color:string)=>{
+    if(inward>0)wall.quad(a,b,c,d,color);else wall.quad(b,a,d,c,color);
+  };
+  for(let i=0,lo=.377;lo<top;i++,lo=.377+i*.0345){
+    const hi=Math.min(top,lo+.030),next=Math.min(top,lo+.0345);
+    const width=i%2?span:span*.76,front=base+.0045;
+    const [a,b]=line(lo,front,width),[d,c]=line(hi,front,width);
+    quad(a,b,c,d,['#b37a69','#b07765','#ac7262'][i%3]);
+    quad(b,point(width,lo,base),point(width,hi,base),c,rust);
+    const [al,bl]=line(lo,base,width),[dt,ct]=line(hi,base,width);
+    quad(al,bl,b,a,rust);quad(d,c,ct,dt,lightBrick);
+    if(width<span)quad(bl,point(span,lo,base),point(span,hi,base),ct,brick);
+    if(hi<next){
+      const [gl,gr]=line(hi,base,span),[gt,gu]=line(next,base,span);
+      quad(gl,gr,gu,gt,rust);
+    }
+  }
+}
+function factoryElevation(g:THREE.Group,out:Pane[],width:number,howard:boolean,miter:number){
+  const bays=howard?9:6,step=width/bays,wall=new Masonry(),clear=new Masonry(),lit=new Practical();
   for(let i=0;i<bays;i++){
     const x=(i+.5)*step,l=i*step,r=(i+1)*step,half=step*.346;
     const recessed=howard?i>=3&&i<=5:i<3,z=recessed?-.010:.003;
     const entry=howard?i>=3&&i<=5:i<3;
-    wall.rect(l,x-half,.03,.095,z+.003,granite);
-    wall.rect(x+half,r,.03,.095,z+.003,granite);
-    if(!entry)wall.rect(x-half,x+half,.03,.095,z,granite);
+    if(howard)howardOpening(wall,clear,lit,g,i,step,z);
+    else{
+      for(const [left,right] of [[l,x-half],[x+half,r]]){
+        wall.rect(left,right,.029,graniteTop-.012,z+.002,'#c3bba8');
+        wall.rect(left,right,graniteTop-.012,graniteTop-.006,z+.004,'#d1c9b7');
+        wall.rect(left,right,graniteTop-.006,graniteTop,z+.006,'#c6bda8');
+      }
+      if(!entry)wall.rect(x-half,x+half,.03,.095,z,granite);
+    }
+    // Close the perpendicular brick face where the group of three bays
+    // steps back. The contrast at this return is visible along the street.
+    if(howard&&(i===3||i===6)){
+      const sides:P[]=[[l,.029,.003],[l,1.44,.003],[l,1.44,-.010],[l,.029,-.010]];
+      if(i===3)sides.reverse();
+      wall.quad(sides[0],sides[1],sides[2],sides[3],brick);
+    }
     const levels=[[.095,.298,.030,.377],[.405,.567,.014,.614],[.637,.804,0,.862],[.882,1.048,0,1.095],[1.109,1.259,half,1.44]];
+    const corner=howard?i===0:i===bays-1,span=step*.145;
+    if(corner)cornerCourses(wall,howard?l:r,howard?1:-1,span,miter);
     let last=entry?.03:.095;
     for(const [floor,[base,spring,rise,top]] of levels.entries()){
+      if(howard&&floor===0){last=top;continue;}
       const threshold=floor===0&&entry?.03:base;
-      wall.rect(l,r,last,threshold,z,brick);
-      opening(wall,g,out,x,threshold,spring,rise,half,l,r,top,z,entry&&floor===0);last=top;
+      const trim=corner&&floor>0,cl=trim&&howard?l+span:l,cr=trim&&!howard?r-span:r;
+      wall.rect(cl,cr,last,threshold,z,brick);
+      opening(wall,g,out,x,threshold,spring,rise,half,cl,cr,top,z,entry&&floor===0,floor===4?lit:undefined,!howard&&floor===0?graniteTop:threshold);last=top;
     }
     // Rusticated banding returns at corners and around the three recessed bays.
-    for(let y=.114;y<1.38;y+=.0345){
+    for(let y=howard?.390:.114;y<1.38;y+=.0345){
       const q=step*(Math.round(y/.0345)%2?.16:.115);
-      wall.rect(l,l+q,y,y+.0024,z+.0025,rust);
-      wall.rect(r-q,r,y,y+.0024,z+.0025,rust);
+      if(!corner||!howard||y<.377)wall.rect(l,l+q,y,y+.0024,z+.0025,rust);
+      if(!corner||howard||y<.377)wall.rect(r-q,r,y,y+.0024,z+.0025,rust);
     }
     if(i===(howard?4:2))for(const y of [.395,.622,.873,1.104])balcony(g,x,y,step*1.01);
   }
   wall.rect(0,width,1.439,1.501,0,brick);
   wall.build(g);
+  lit.finish(g);
+  if(howard){
+    const m=clear.build(g,entranceGlass);m.name=folgerGlassName;
+  }
   for(const [y,h,d,c] of [[.374,.020,.031,'#b67e60'],[.618,.014,.027,'#af765c'],[1.421,.016,.032,rust],[1.470,.020,.050,lightBrick],[1.501,.020,.060,'#b98067']] as const)
     box(g,'Terra-cotta stringcourse',c,width/2,y,.002,width+.018,h,d);
   for(let i=0;i<bays*4;i++)box(g,'Corbelled cornice tooth',rust,(i+.5)*width/(bays*4),1.447,.007,.023,.041,.032);
@@ -131,11 +349,18 @@ export function addFolgerBuilding(b:Building,root:THREE.Group,windows:Pane[]){
     const [a,c]=edge,dx=p[c][0]-p[a][0],dz=p[c][1]-p[a][1],len=Math.hypot(dx,dz);
     for(const k of edge){core[k][0]+=dz/len*.042;core[k][1]-=dx/len*.042;}
   }
-  slab(part,'Brick party walls',core,.029,top-.012,brick);
+  if(factory){
+    const lower=core.map(q=>q.slice());
+    for(const k of [0,3]){lower[k][0]+=hz/length*.183;lower[k][1]-=hx/length*.183;}
+    slab(part,'Recessed ground-floor core',lower,.029,.374,brick);
+    slab(part,'Brick party walls',core,.374,top-.012,brick);
+  }else slab(part,'Brick party walls',core,.029,top-.012,brick);
   slab(part,'Flat roofing',p,top-.012,top,'#9a9890');
   if(factory){
     const howard=street(part,'Nine Howard Street bays',p[0],p[3]),spear=street(part,'Six Spear Street bays',p[1],p[0]);
-    factoryElevation(howard.g,windows,howard.width,true);factoryElevation(spear.g,windows,spear.width,false);
+    const cornerAngle=howard.g.rotation.y-spear.g.rotation.y;
+    const miter=Math.abs(Math.tan(cornerAngle/2));
+    factoryElevation(howard.g,windows,howard.width,true,miter);factoryElevation(spear.g,windows,spear.width,false,miter);
     for(const side of [[p[2],p[1]],[p[3],p[2]]]){
       const rear=street(part,'Rear roof perimeter',side[0],side[1]);
       box(rear.g,'Brick parapet',rust,rear.width/2,1.480,0,rear.width,.045,.026);

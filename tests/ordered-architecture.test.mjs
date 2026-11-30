@@ -89,3 +89,27 @@ test('a supplemental draw failure restores the full raycast range',()=>{
   assert.throws(()=>m.onAfterRender(r,s,c,geo,mat,null),/lost frame/);
   assert.deepEqual(geo.drawRange,{start:0,count:Infinity});
 });
+
+test('subtree endpoints preserve exact draw ranges across mixed visible leaves and qualifying gaps',()=>{
+  const leaves=1470,perLeaf=64;
+  const visible=[[0,20],[146,147],[275,278],[417,435],[748,780],[1200,1204],[1330,1470]];
+  const p=[],ids=new Uint32Array(leaves*perLeaf*3);
+  for(const x of [0,15,-15])p.push(x-.2,0,0,x+.2,0,0,x,.6,0);
+  for(let leaf=0;leaf<leaves;leaf++){
+    // Alternating sides keep many union bounds in the frustum even when
+    // none of their children intersect it. A single visible leaf may
+    // then determine the end of a long gap across subtree boundaries.
+    const base=visible.some(([a,b])=>leaf>=a&&leaf<b)?0:leaf%2?3:6;
+    for(let j=0;j<perLeaf*3;j++)ids[leaf*perLeaf*3+j]=base+j%3;
+  }
+  const geo=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(p,3));
+  geo.setIndex(new T.BufferAttribute(ids,1));
+  const m=new T.Mesh(geo,new T.MeshBasicMaterial()),scene=new T.Scene(),c=camera(0);
+  installOrderedArchitecture(m);
+  const result=[];
+  const record=()=>result.push([geo.drawRange.start,geo.drawRange.start+geo.drawRange.count].map(i=>i/(perLeaf*3)));
+  const renderer={renderBufferDirect:record};
+  m.onBeforeRender(renderer,scene,c,geo,m.material,null);record();m.onAfterRender(renderer,scene,c,geo,m.material,null);
+  assert.deepEqual(result,[[0,278],[417,435],[748,780],[1200,1470]]);
+  assert.deepEqual(geo.drawRange,{start:0,count:Infinity});
+});

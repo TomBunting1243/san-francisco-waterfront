@@ -15,12 +15,12 @@ test('the Folger factory and its lower warehouse occupy their adjacent parcels a
   assert.equal(addFolgerBuilding({...factory,id:0},root,lit),false);
   root.updateMatrixWorld(true);
   const howard=root.getObjectByName('Nine Howard Street bays'),spear=root.getObjectByName('Six Spear Street bays'),storage=root.getObjectByName('Spear Street warehouse front');
-  assert.equal(howard.getObjectsByProperty('name','Paired mullion').length,45);
+  assert.equal(howard.getObjectsByProperty('name','Paired mullion').length,36);
   assert.equal(spear.getObjectsByProperty('name','Paired mullion').length,30);
   assert.equal(storage.getObjectsByProperty('name','Paired mullion').length,4);
   assert.equal(howard.getObjectsByProperty('name','Historic iron fire balcony').length,4);
-  assert.equal(lit.length,158);
-  const meshes=[];root.traverse(o=>{if(o.isMesh)meshes.push(o);});
+  assert.equal(lit.length,140);
+  const meshes=[];root.traverse(o=>{if(o.isMesh&&!o.material.transparent)meshes.push(o);});
   const baked=bakeBlocks(meshes,new THREE.MeshStandardMaterial({vertexColors:true}));
   const ray=new THREE.Raycaster();
   function surface(face,x,y){
@@ -37,7 +37,7 @@ test('the Folger factory and its lower warehouse occupy their adjacent parcels a
   assert.ok(glazed.z<masonry.z-.019&&glazed.color<masonry.color*.5);
   const archCrown=surface(howard,bay-.017,1.324),archHaunch=surface(howard,bay+step*.30,1.324);
   assert.ok(archCrown.z<archHaunch.z-.012,'The arched head must admit glazing at its center');
-  assert.ok(surface(howard,step*4.5-.02,.064).color<masonry.color*.5,'Recessed street entrance opens at sidewalk level');
+  assert.ok(surface(howard,step*4.5-.0075,.106).z<-.06,'The lobby pull is inside the brick doorway');
   const factoryRoof=new THREE.Box3().setFromObject(root.children[0].getObjectByName('Flat roofing')).max.y;
   const lowerRoof=new THREE.Box3().setFromObject(root.children[1].getObjectByName('Flat roofing')).max.y;
   const raisedRoof=new THREE.Box3().setFromObject(storage.getObjectByName('Warehouse roof coping')).max.y;
@@ -59,4 +59,109 @@ test('an upper Howard Street bay has a clear line of sight from the elevated wat
   const chunks=world.architectureChunks.filter(o=>ray.ray.intersectsBox(new THREE.Box3().setFromObject(o)));
   const hit=ray.intersectObjects(chunks,false)[0];
   assert.ok(hit&&hit.point.distanceTo(target)<.075);
+});
+
+test('the three Howard entry leaves and the six displays sit within their own segmental arches, with visible solid rooms behind glass',async()=>{
+  const {folgerGlassName,folgerHowardPoint}=await import('../app/folger-building.ts');
+  const root=new THREE.Group(),factory=sfMap.buildings.find(b=>b.id===192305909);addFolgerBuilding(factory,root,[]);root.updateMatrixWorld(true);
+  const face=root.getObjectByName('Nine Howard Street bays'),glass=root.getObjectByName(folgerGlassName),practical=face.getObjectByName('Folger · arched overlights and recessed lobby');
+  const w=Math.hypot(factory.p[3][0]-factory.p[0][0],factory.p[3][1]-factory.p[0][1]),step=w/9;
+  const at=(x,y,z)=>face.localToWorld(new THREE.Vector3(x,y,z));
+  const ray=(a,b,object=root)=>new THREE.Raycaster(a,b.clone().sub(a).normalize()).intersectObject(object)[0];
+  assert.ok(glass.material.transparent&&!glass.material.depthWrite);
+  for(let i=0;i<9;i++){
+    const x=(i+.5)*step,entry=i>=3&&i<=5,z=entry?-.070:-.032;
+    const outside=at(x+.042,.12,.25),pane=at(x+.042,.12,z),first=ray(outside,pane);
+    assert.ok(first.object===glass&&first.point.distanceTo(pane)<.00001);
+    const inner=ray(at(x+.042,.12,z-.0005),at(x+.042,.12,-1));
+    assert.ok(inner.object===practical&&inner.point.distanceTo(at(x+.042,.12,-.202))<.00001);
+    const side=x-step*.346,front=entry?-.010:.003;
+    const reveal=ray(at(side+.03,.15,(front+z)/2),at(side,.15,(front+z)/2));
+    assert.ok(reveal.point.distanceTo(at(side,.15,(front+z)/2))<.00001);
+    const sill=ray(at(x+step*.46,.11,.2),at(x+step*.46,.11,-.1));
+    assert.ok(Math.abs(face.worldToLocal(sill.point.clone()).z-(front+.004))<.00001);
+  }
+  const upper=ray(at(step*.5-.02,1.292,.2),at(step*.5-.02,1.292,-.08)),grid=practical.geometry.attributes.facadeGrid;
+  assert.ok(upper.object===practical&&grid.getZ(upper.face.a)===-12&&grid.getX(upper.face.a)>.18);
+  const center=w/2,ceiling=ray(at(center,.22,-.136),at(center,.35,-.136));
+  assert.ok(ceiling.object===practical&&ceiling.face.normal.y<-.99&&grid.getX(ceiling.face.a)>.50);
+  // Sight through the outer recess toward the opposite jamb at an oblique
+  // angle. The front face must actually turn into its recessed opening.
+  const revealPoint=at(center+step*.346,.155,-.039);
+  const jamb=ray(at(center,.155,.159),revealPoint);
+  assert.ok(jamb.point.distanceTo(revealPoint)<.00001);
+  assert.ok(at(center,.045,0).distanceTo(new THREE.Vector3(...folgerHowardPoint(center/.06,0)))<.000001);
+});
+
+test('the cloned center lobby leaf opens away from the room, with the pull attached and the threshold unobstructed',async()=>{
+  const {folgerDoorName,folgerPullPoint,setFolgerDoorOpen}=await import('../app/folger-building.ts');
+  const root=new THREE.Group(),b=sfMap.buildings.find(b=>b.id===192305909);addFolgerBuilding(b,root,[]);root.updateMatrixWorld(true);
+  const face=root.getObjectByName('Nine Howard Street bays'),door=root.getObjectByName(folgerDoorName),clone=root.clone(),copy=clone.getObjectByName(folgerDoorName);
+  const x=Math.hypot(b.p[0][0]-b.p[3][0],b.p[0][1]-b.p[3][1])/2-.025;
+  const local=(y,z)=>face.localToWorld(new THREE.Vector3(x,y,z));
+  const direction=local(.12,-1).sub(local(.12,0)).normalize();
+  const ray=new THREE.Raycaster(local(.12,.1),direction,0,.31);
+  for(const f of [0,.23,.67,1,.5,0]){
+    setFolgerDoorOpen(copy,f);clone.updateMatrixWorld(true);
+    const pull=copy.getObjectByName('Howard door pull').getWorldPosition(new THREE.Vector3());
+    assert.ok(pull.distanceTo(new THREE.Vector3(...folgerPullPoint(f)))<.00001);
+    assert.equal(door.children[0].rotation.y,0);
+    const hit=ray.intersectObject(clone)[0];
+    if(f===0)assert.equal(hit.object.name,'Lobby door glass');
+    if(f===1)assert.equal(hit.object.name,'Folger · arched overlights and recessed lobby');
+  }
+  const floor=new THREE.Raycaster(local(.11,-.083),new THREE.Vector3(0,-1,0),0,.08).intersectObject(root)[0];
+  assert.ok(Math.abs(floor.point.y-.045)<.00001&&floor.face.normal.y>.99);
+});
+
+test('the raised corner courses meet at their miter and the fifth-floor inner arch stands in front of the overlight on both streets',()=>{
+  const root=new THREE.Group(),b=sfMap.buildings.find(q=>q.id===192305909);
+  addFolgerBuilding(b,root,[]);root.updateMatrixWorld(true);
+  const howard=root.getObjectByName('Nine Howard Street bays'),spear=root.getObjectByName('Six Spear Street bays');
+  const width=(a,c)=>Math.hypot(b.p[a][0]-b.p[c][0],b.p[a][1]-b.p[c][1]);
+  const hits=[];
+  for(const [face,w,n,sign] of [[howard,width(0,3),9,1],[spear,width(1,0),6,-1]]){
+    const step=w/n,end=sign===1?0:w;
+    const p=(x,y,z)=>face.localToWorld(new THREE.Vector3(x,y,z));
+    const inward=new THREE.Vector3(0,0,-1).transformDirection(face.matrixWorld);
+    const sample=(x,y)=>new THREE.Raycaster(p(x,y,.10),inward,0,.15).intersectObject(face)[0];
+    const depth=hit=>face.worldToLocal(hit.point.clone()).z;
+    for(const i of [1,13,26]){
+      const lo=.377+i*.0345;
+      assert.ok(Math.abs(depth(sample(end+sign*.016,lo+.018))-.0075)<1e-6);
+      assert.ok(Math.abs(depth(sample(end+sign*.016,lo+.032))-.003)<1e-6);
+    }
+    const mesh=face.getObjectByName('Brick arches, spandrels and opening reveals');
+    const pos=mesh.geometry.attributes.position,lo=.377+13*.0345;
+    const point=new THREE.Vector3();
+    for(let i=0;i<pos.count;i++){
+      point.fromBufferAttribute(pos,i);
+      if(Math.abs(point.y-lo)<1e-6&&Math.abs(point.z-.0075)<1e-6&&(point.x-end)*sign<0){
+        hits.push(face.localToWorld(point.clone()));break;
+      }
+    }
+    const center=end+sign*step*.5,r=step*.346*.59,a=Math.PI/3;
+    const sash=sample(center+r*Math.cos(a),1.259+r*Math.sin(a));
+    assert.ok(Math.abs(depth(sash)-(-.011))<1e-6);
+    const pane=sample(center+r*Math.cos(a),1.259+r*Math.sin(a)+.008);
+    assert.equal(pane.object.name,'Folger · arched overlights and recessed lobby');
+    assert.ok(depth(sash)>depth(pane)+.008);
+  }
+  assert.equal(hits.length,2);
+  assert.ok(hits[0].distanceTo(hits[1])<1e-6);
+});
+
+test('the brass pull is reachable from the inside of the moving glass at each visitor touch',async()=>{
+  const {folgerDoorName,setFolgerDoorOpen}=await import('../app/folger-building.ts');
+  const scene=new THREE.Group(),b=sfMap.buildings.find(q=>q.id===192305909);addFolgerBuilding(b,scene,[]);
+  const door=scene.getObjectByName(folgerDoorName),hinge=door.children[0],outer=door.getObjectByName('Howard door pull');
+  for(const f of [0,.4,1]){
+    setFolgerDoorOpen(door,f);scene.updateMatrixWorld(true);
+    const inner=outer.position.clone();inner.z-=.0051;
+    const start=inner.clone();start.z-=.02;
+    const ray=new THREE.Raycaster(hinge.localToWorld(start),new THREE.Vector3(0,0,1).transformDirection(hinge.matrixWorld));
+    const hit=ray.intersectObject(hinge)[0];
+    assert.equal(hit.object.name,'Lobby door frame');
+    assert.ok(Math.abs(hit.point.distanceTo(hinge.localToWorld(inner))-.001)<1e-6);
+  }
 });
