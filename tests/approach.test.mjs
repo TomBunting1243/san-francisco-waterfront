@@ -13,6 +13,8 @@ import {billboardSites} from '../app/billboard-sites.ts';
 import {bayReliefPosition} from '../app/bay-relief.ts';
 import {bakeBlocks} from '../app/city-blocks.ts';
 import {bridgeLayout} from '../app/bridge-layout.ts';
+import {driverPose} from '../app/driver-rides.ts';
+import {placePassenger} from '../app/ride-interior.ts';
 
 function addMesh(geometry,color,x,y,z,parent){
   const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({color}));
@@ -93,6 +95,76 @@ test('four approach traffic batches seat both axles on the supported freeway sla
   const piers=root.children[0].children.filter(o=>o.name==='Concrete pier');
   assert.ok(piers.length>100);
   assert.ok(piers.every(o=>o.scale.y>.09&&Number.isFinite(o.position.y)));
+});
+
+test('the Skyway traffic bounds survive lane wraps and cull all four batches from the Fremont windshield',()=>{
+  const root=new THREE.Group(),update=buildApproachRoad(addMesh,root);
+  root.updateMatrixWorld(true);
+  const batches=root.getObjectsByProperty('isInstancedMesh',true);
+  assert.equal(batches.length,4);
+  const matrix=new THREE.Matrix4(),car=new THREE.Sphere();
+  for(const t of [0,3.71,113.7,251,409,10303.24]){
+    update(t);
+    for(const batch of batches){
+      assert.equal(batch.frustumCulled,true);
+      for(let i=0;i<batch.count;i++){
+        batch.getMatrixAt(i,matrix);car.copy(batch.geometry.boundingSphere).applyMatrix4(matrix);
+        assert.ok(car.center.distanceTo(batch.boundingSphere.center)+car.radius<=batch.boundingSphere.radius);
+      }
+    }
+  }
+  const frustum=c=>{
+    c.updateMatrixWorld();
+    return new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
+  };
+  const camera=new THREE.PerspectiveCamera(52,1200/704,.013,1800);
+  const {eye,look}=driverPose('bridge',251);
+  camera.position.set(eye.x,eye.y,eye.z);camera.lookAt(look.x,look.y,look.z);placePassenger(camera,'sedan');
+  camera.rotateY(-8*Math.PI/180);camera.rotateX(-.035);
+  const windshield=frustum(camera);
+  assert.ok(batches.every(batch=>!windshield.intersectsObject(batch)));
+  update(251);
+  const lightCamera=new THREE.OrthographicCamera(-.4,.4,.4,-.4,.01,100);
+  for(const batch of batches){
+    batch.getMatrixAt(0,matrix);car.copy(batch.geometry.boundingSphere).applyMatrix4(matrix);
+    for(const c of [camera,lightCamera]){
+      c.position.copy(car.center).add(new THREE.Vector3(0,3,1));c.lookAt(car.center);
+      const visible=frustum(c);
+      assert.ok(visible.intersectsSphere(car)&&visible.intersectsObject(batch));
+    }
+  }
+});
+
+test('offscreen Skyway traffic skips matrix writes and catches up on paused reentry, raycasts and shadow requests',()=>{
+  const root=new THREE.Group(),update=buildApproachRoad(addMesh,root);
+  root.updateMatrixWorld(true);
+  const streams=root.getObjectsByProperty('isInstancedMesh',true);
+  const matrices=()=>streams.map(m=>m.instanceMatrix.array.slice());
+  const versions=()=>streams.map(m=>m.instanceMatrix.version);
+  update(27.25);const expected=matrices();
+  const marker=new THREE.Matrix4();
+  streams[0].getMatrixAt(0,marker);
+  const target=streams[0].geometry.boundingSphere.center.clone().applyMatrix4(marker);
+  update(0);const initial=matrices(),unchanged=versions();
+  const camera=new THREE.PerspectiveCamera(52,1200/704,.013,1800);
+  const {eye,look}=driverPose('bridge',251);
+  camera.position.set(eye.x,eye.y,eye.z);camera.lookAt(look.x,look.y,look.z);
+  placePassenger(camera,'sedan');camera.rotateY(-8*Math.PI/180);camera.rotateX(-.035);
+  const hidden=camera.clone();
+  for(const t of [251,14000,0,27.25])update(t,camera);
+  assert.deepEqual(versions(),unchanged);assert.deepEqual(matrices(),initial);
+  camera.lookAt(target);update(27.25,camera);
+  assert.deepEqual(matrices(),expected);
+  const resumed=versions();assert.deepEqual(resumed,unchanged.map(v=>v+1));
+  update(27.25,camera);assert.deepEqual(versions(),resumed);
+  update(0);update(27.25,hidden);
+  const beforeRay=versions();
+  const ray=new THREE.Raycaster(target.clone().add(new THREE.Vector3(0,1,0)),new THREE.Vector3(0,-1,0),0,2);
+  assert.ok(ray.intersectObject(streams[0]).some(hit=>hit.instanceId===0));
+  assert.deepEqual(matrices(),expected);
+  assert.deepEqual(versions(),beforeRay.map(v=>v+1));
+  update(0);streams[0].castShadow=true;update(27.25,hidden);
+  assert.deepEqual(matrices(),expected);
 });
 
 test('each display is installed at the recorded land site with its own bearing and grounded maintenance rack',()=>{

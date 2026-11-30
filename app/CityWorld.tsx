@@ -879,8 +879,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           lastTransitMinute=localMinutes;lastPatioSheltered=patioSheltered;
         }
         if(motionChanged||loadingChanged)world.updateTraffic(roadSeconds,loading);
+        world.updateApproach(roadSeconds,camera);
         if(motionChanged){
-        world.updateApproach(mode==='bridge'?rideSeconds:elapsed);
         if(world.fireboat){const fireboatPose=world.fireboat.update(elapsed,tideOffset);host.dataset.fireboat=fireboatPose.phase;}
         world.sailboats.forEach((boat,i)=>{const p=sailingPose(elapsed,i,tideOffset);boat.position.set(p.x,p.y,p.z);boat.rotation.set(p.heel,p.heading,0,'YXZ');});
         world.ferries.forEach((boat,i)=>{

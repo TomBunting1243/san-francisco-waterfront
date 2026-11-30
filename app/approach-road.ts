@@ -345,7 +345,15 @@ export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group) {
     }
   }
   const paint=streetVehicleMaterial(),matrix=new THREE.Object3D();
-  const count=15;
+  const count=15,vehicleScale=.25;
+  // approachPose interpolates inside these pavement triangles. Enclose all
+  // their corners so lane changes, grades and route wraps share one bound.
+  const roadBox=new THREE.Box3(),corner=new THREE.Vector3();
+  for(const rows of mainPavement)for(const row of rows){
+    for(const edge of [row.left,row.right])
+      roadBox.expandByPoint(corner.set(edge[0],edge[1]-streetVehicleTreadHeight,edge[2]));
+  }
+  const roadSphere=roadBox.getBoundingSphere(new THREE.Sphere());
   const streams=Array.from({length:4},(_,body)=>{
     const car=createStreetVehicle(body,paint,true);
     const geometry=(car.children[0] as THREE.Mesh).geometry;
@@ -353,12 +361,17 @@ export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group) {
     instances.name='Skyway traffic';
     instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     instances.receiveShadow=true;
-    instances.frustumCulled=false;
+    geometry.computeBoundingSphere();
+    const bodySphere=geometry.boundingSphere!;
+    instances.boundingSphere=roadSphere.clone();
+    instances.boundingSphere.radius+=vehicleScale*(bodySphere.center.length()+bodySphere.radius);
     group.add(instances);
     return instances;
   });
-  matrix.scale.setScalar(.25);
-  const update=(elapsed:number)=>{
+  matrix.scale.setScalar(vehicleScale);
+  let requestedTime=0,appliedTime=NaN;
+  function applyPoses(elapsed:number){
+    if(elapsed===appliedTime)return;
     for(const [body,instances] of streams.entries()){
       for(let i=0;i<count;i++){
         const index=i*streams.length+body;
@@ -373,7 +386,34 @@ export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group) {
       }
       instances.instanceMatrix.needsUpdate=true;
     }
-  };
+    appliedTime=elapsed;
+  }
+  const frustum=new THREE.Frustum(),clip=new THREE.Matrix4(),rayBounds=new THREE.Sphere();
+  // The four identity-transform streams share this group's local road frame.
+  const fleetBounds=roadSphere.clone();
+  for(const stream of streams){
+    fleetBounds.radius=Math.max(fleetBounds.radius,stream.boundingSphere!.radius);
+    const raycast=stream.raycast;
+    stream.raycast=function(ray,hits){
+      if(requestedTime!==appliedTime){
+        if(!ray.ray.intersectsSphere(rayBounds.copy(this.boundingSphere!).applyMatrix4(this.matrixWorld)))return;
+        applyPoses(requestedTime);
+      }
+      raycast.call(this,ray,hits);
+    };
+  }
+  const needsIndependentView=(stream:THREE.InstancedMesh)=>stream.castShadow||!stream.frustumCulled;
+  function update(elapsed:number,camera?:THREE.Camera){
+    requestedTime=elapsed;
+    if(elapsed===appliedTime)return;
+    if(camera&&!streams.some(needsIndependentView)){
+      camera.updateWorldMatrix(true,false);group.updateWorldMatrix(true,false);
+      clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.matrixWorld);
+      frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+      if(!frustum.intersectsSphere(fleetBounds))return;
+    }
+    applyPoses(elapsed);
+  }
   update(0);
   return update;
 }
