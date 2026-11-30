@@ -66,7 +66,7 @@ function contactMaterial(cast:{value:THREE.Vector3}){
 }
 
 /** Painted miniature pedestrians with view-facing contours and world-space foot contact. */
-export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCount,courtPlayers:readonly number[]=[]){
+export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCount,courtPlayers:readonly number[]=[],additionalSeats:readonly number[]=[]){
   const group=new THREE.Group();
   const paper=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:1,side:THREE.DoubleSide});
   paper.userData.paintedPedestrian=true;
@@ -91,7 +91,7 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
   const legs=batch('Contour trousers',cutout([
     [-.018,.50],[.024,.50],[.022,.24],[.016,.03],[.014,-.19],[.012,-.48],
     [-.011,-.50],[-.018,-.30],[-.020,-.01],[-.023,.20],
-  ],2),(count+seatedCount)*2);
+  ],2),(count+seatedCount+additionalSeats.length)*2);
   const shoes=batch('Shoes',cutout([
     [-.029,.008],[-.021,.017],[.008,.012],[.034,.001],[.037,-.008],
     [.029,-.017],[-.026,-.017],[-.031,-.009],
@@ -140,8 +140,13 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
 
   const trainingKit=new Uint8Array(count);
   for(const slot of courtPlayers)trainingKit[slot]=1;
-  const hasSeat=(i:number)=>i>=seatedStart&&i<seatedStart+seatedCount;
-  const thighIndex=(i:number,side:number)=>(count+i-seatedStart)*2+side;
+  // Store thigh instances only for people who can sit. Existing walkers keep
+  // their cast index when a new indoor seat is added to the end of the batch.
+  const seatIndex=new Int32Array(count).fill(-1);
+  for(let i=0;i<seatedCount;i++)seatIndex[seatedStart+i]=i;
+  additionalSeats.forEach((slot,i)=>{seatIndex[slot]=seatedCount+i;});
+  const hasSeat=(i:number)=>seatIndex[i]>=0;
+  const thighIndex=(i:number,side:number)=>(count+seatIndex[i])*2+side;
   for(let i=0;i<count;i++){
     const person=cast[i%cast.length];
     const coat=trainingKit[i]?(i%2?'#97bca9':'#c67759'):i%6===0?accents[Math.floor(i/6)%accents.length]:person.coat;

@@ -69,7 +69,7 @@ test('seeking the courtyard visitor preserves every other reserved pedestrian sl
   assert.equal(city.eastCutVisitorSlot,city.parkTowerSlot+1);
   assert.equal(city.eastCutPlayerStart,city.eastCutVisitorSlot+1);
   assert.equal(city.folgerVisitorSlot,city.eastCutPlayerStart+2);
-  const cast=city.folgerVisitorSlot+1,seated=city.pier14Visitors.length+4;
+  const cast=city.spearLoungeSlot+1,seated=city.pier14Visitors.length+5;
   assert.equal(city.walkerHeads.count,cast);
   assert.equal(people.group.getObjectByName('Contour trousers').count,2*(cast+seated));
   assert.ok(people.isHidden(city.foundrySlot)&&people.isHidden(city.poetryGardenSlot));
@@ -98,6 +98,8 @@ test('seeking the courtyard visitor preserves every other reserved pedestrian sl
     assert.equal(vignette.eastCutVisitorSlot,-1);
     assert.equal(vignette.eastCutPlayerStart,-1);
     assert.equal(vignette.courtyardSlot,-1);
-    assert.equal(vignette.walkerHeads.count,vignette.seatStart+vignette.pier14Visitors.length);
+    const baseCount=vignette.seatStart+vignette.pier14Visitors.length;
+    assert.equal(vignette.spearLoungeSlot,region==='street'?baseCount:-1);
+    assert.equal(vignette.walkerHeads.count,baseCount+Number(region==='street'));
   }
 });

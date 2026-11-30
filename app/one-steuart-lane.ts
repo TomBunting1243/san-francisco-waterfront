@@ -3,6 +3,10 @@ import {FacadePanels,type FacadePoint} from './facade-panels.ts';
 
 type Window={x:number;y:number;z:number;ry:number;w:number;h:number};
 type Rect=readonly [west:number,north:number,east:number,south:number];
+export const oneSteuartGlassName='One Steuart Lane · Howard terrace guard';
+const guardGlass=new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.18,roughness:.25,
+  depthWrite:false,side:THREE.DoubleSide});
+guardGlass.forceSinglePass=true;
 const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.50});
 const stone='#d7cbb5',cutStone='#b8ae9b',frame='#797970',ground=.045;
 const scale=.06,unit=scale/7; // the Howard 2024 plate has seven pixels per metre
@@ -19,9 +23,68 @@ function plan(floor:number):Rect{
   if(floor<18)return [2785,312,3060,550];
   return [2785,330,3059,549];
 }
+// A1.01 dimensions the upper Howard property line at 140 feet. Relative to
+// its west end the parking, service and restaurant entries are about 4, 10
+// and 37 m east. Nelson's 2021 photograph confirms the broad vehicle opening,
+// covered drive and vertically ribbed stone between the ground-level bays.
+function howardPodium(shell:FacadePanels){
+  const west=2752,north=312,span=(3086-west)/7;
+  const at=(s:number,h:number,inside=0)=>point(west+s*7,north+inside*7,h);
+  const wall=(l:number,r:number,b:number,t:number,d:number,tint:string)=>
+    shell.quad(at(l,b,d),at(l,t,d),at(r,t,d),at(r,b,d),tint);
+  const head=4.17;
+  wall(0,span,head,4.41,0,stone); // continues into the upper 24 cm slab edge
+  // Back of the surveyed sidewalk cap, including its short turn at Steuart.
+  // Clip the apron at that edge instead of laying another cap over the walk.
+  const edgeWest=[2749.1955,303.2646],edgeEast=[3078.1510,301.5836];
+  const westV=edgeWest[1]+(edgeEast[1]-edgeWest[1])*(west-edgeWest[0])/(edgeEast[0]-edgeWest[0]);
+  const eastU=edgeEast[0]+(3078.3057-edgeEast[0])*(north-edgeEast[1])/(317.5403-edgeEast[1]);
+  shell.quad(point(west,westV,0),point(west,north,0),point(eastU,north,0),point(edgeEast[0],edgeEast[1],0),'#afa99a');
+
+  function pier(l:number,r:number){
+    // The flutes have a real recessed back and two returns. Keep wide gaps
+    // between ribs so the projected pattern resolves from across Howard.
+    const count=Math.max(1,Math.round((r-l)/.32)),pitch=(r-l)/count;
+    for(let i=0;i<count;i++){
+      const a=l+i*pitch,b=a+pitch*.72,c=l+(i+1)*pitch,cut=.065;
+      wall(a,b,-.25,head,0,stone);wall(b,c,-.25,head,cut,cutStone);
+      shell.quad(at(b,-.25,0),at(b,head,0),at(b,head,cut),at(b,-.25,cut),cutStone);
+      shell.quad(at(c,-.25,cut),at(c,head,cut),at(c,head,0),at(c,-.25,0),stone);
+    }
+  }
+  const openings=[
+    [.60,7.90,'drive'],[9.28,10.72,'service'],[12.20,14.45,'display'],[16.0,20.8,'display'],
+    [21.68,23.95,'display'],[24.72,29.5,'display'],[30.4,35.25,'display'],
+    [36.08,38.02,'restaurant'],[38.88,43.10,'display'],[44.0,46.46,'display']
+  ] as const;
+  let last=0;
+  for(const [l,r,type] of openings){
+    pier(last,l);last=r;
+    const drive=type==='drive',service=type==='service',entry=service||type==='restaurant';
+    const depth=drive?8:entry?.9:.50,backH=drive?-.16:0;
+    // The photograph obscures the threshold. Match the level pavement seam,
+    // then fit a shallow two percent fall into the covered vehicle opening.
+    shell.quad(at(l,0),at(l,backH,depth),at(r,backH,depth),at(r,0),drive?'#87847b':'#aea798');
+    shell.quad(at(l,0),at(l,head),at(l,head,depth),at(l,backH,depth),drive?'#a49f90':cutStone);
+    shell.quad(at(r,backH,depth),at(r,head,depth),at(r,head),at(r,0),drive?'#a49f90':cutStone);
+    wall(l,r,backH,head,depth,drive?'#3a3c39':service?'#736f64':'#53676b');
+    shell.quad(at(l,head),at(r,head),at(r,head,depth),at(l,head,depth),drive?'#7c7971':cutStone);
+    if(drive)continue;
+    const mid=(l+r)/2;
+    wall(l,r,2.43,2.50,depth-.04,frame);
+    if(!service)wall(mid-.032,mid+.032,0,head,depth-.045,frame);
+    if(entry){
+      for(const center of service?[r-.15]:[mid-.10,mid+.10])
+        wall(center-.014,center+.014,.91,1.22,depth-.085,'#b7b4a7');
+      wall(l,r,0,.085,depth-.035,frame);
+    }
+  }
+  pier(last,span);
+}
 export function addOneSteuartLane(b:{id:number},root:THREE.Group,windows:Window[]){
   if(b.id!==667097308)return false;
-  const shell=new FacadePanels();
+  const shell=new FacadePanels(),guard=new FacadePanels();
+  howardPodium(shell);
   function corners([w,n,e,s]:Rect){return [[w,n],[e,n],[e,s],[w,s]];}
   function slab(r:Rect,y:number,thickness:number,top=stone,slot?:number){
     const [w,n,e,s]=r;
@@ -52,6 +115,7 @@ export function addOneSteuartLane(b:{id:number},root:THREE.Group,windows:Window[
     // A setback exposes the last slab. At a terrace level its outer guard is an
     // open metal cap; the room wall and its night pane physically recede together.
     for(let face=0;face<4;face++){
+      if(floor===0&&face===0)continue;
       const [u,v]=p[face],[u1,v1]=p[(face+1)%4],length=Math.hypot(u1-u,v1-v);
       const tu=(u1-u)/length,tv=(v1-v)/length;
       const at=(s:number,y:number,d=0)=>point(u+s*tu+d*tv,v+s*tv-d*tu,y);
@@ -68,45 +132,50 @@ export function addOneSteuartLane(b:{id:number},root:THREE.Group,windows:Window[
       for(let k=0;k<bays;k++){
         const a=k*pitch,end=a+pitch;
         if(floor===0){
-          // Actual garage is towards the inland end on Howard. The lobby fronts
-          // the Steuart Lane cul-de-sac, looking toward the Embarcadero.
-          const garage=face===0&&k<2,door=face===1&&(k===5||k===6);
-          const back=garage?-24:door?-10:-3.5;
-          const start=garage?0:door?5*pitch:a,finish=garage?2*pitch:door?7*pitch:end;
-          if((garage||door)&&a!==start)continue;
+          // The residential entrance fronts the Steuart Lane cul-de-sac.
+          const door=face===1&&(k===5||k===6);
+          const back=door?-10:-3.5;
+          const start=door?5*pitch:a,finish=door?7*pitch:end;
+          if(door&&a!==start)continue;
           const col=3.1,l=start+col,h=finish-col;
           wall(start,l,-.75,head,0,stone);wall(h,finish,-.75,head,0,stone);
           reveals(l,h,head,back);
-          wall(l,h,-.75,head,back,garage?'#373b3c':door?'#784e40':'#4e6064');
-          if(!garage){
-            const mid=(l+h)/2;wall(mid-.37,mid+.37,0,head,back+.21,frame);
-            if(door){
-              for(let j=0;j<12;j++)for(let i=0;i<6;i++){
-                const s=l+(h-l)*(.12+i*.15),y=.56+j*.29;
-                wall(s,s+.85,y,y+.11,back+.26,'#b1a490');
-              }
-              // Open overhead metal grille, with a clear view through the bars.
-              for(let j=0;j<21;j++){
-                const s=start+(finish-start)*j/21;
-                soffit(s,s+.55,head-.10,13,back,'#726e63');
-                shell.quad(at(s,head-.09,back),at(s+.55,head-.09,back),at(s+.55,head-.09,13),at(s,head-.09,13),'#817e71');
-              }
-              wall(start,finish,head-.18,head-.07,13,frame);
-            }else{
-              for(let j=1;j<=2;j++)wall(start+j*.9,start+j*.9+.27,0,head,.13,'#918980');
+          wall(l,h,-.75,head,back,door?'#784e40':'#4e6064');
+          const mid=(l+h)/2;wall(mid-.37,mid+.37,0,head,back+.21,frame);
+          if(door){
+            for(let j=0;j<12;j++)for(let i=0;i<6;i++){
+              const s=l+(h-l)*(.12+i*.15),y=.56+j*.29;
+              wall(s,s+.85,y,y+.11,back+.26,'#b1a490');
             }
+            // Open overhead metal grille, with a clear view through the bars.
+            for(let j=0;j<21;j++){
+              const s=start+(finish-start)*j/21;
+              soffit(s,s+.55,head-.10,13,back,'#726e63');
+              shell.quad(at(s,head-.09,back),at(s+.55,head-.09,back),at(s+.55,head-.09,13),at(s,head-.09,13),'#817e71');
+            }
+            wall(start,finish,head-.18,head-.07,13,frame);
+          }else{
+            for(let j=1;j<=2;j++)wall(start+j*.9,start+j*.9+.27,0,head,.13,'#918980');
           }
           continue;
         }
         const cove=face===1&&k===joint;
-        const wrap=sky&&(face===1||face===0&&k>=bays-4||face===2&&k<4);
+        const loadingTerrace=floor===1&&face===0&&k<7;
+        const wrap=loadingTerrace||sky&&(face===1||face===0&&k>=bays-4||face===2&&k<4);
         const back=wrap?-14:cove?-10:-1.4;
         const pier=wrap||cove?.7:2.15;
         const l=a+pier,h=end-.5;
         wall(a,l,lo,head,back+1.15,wrap||cove?frame:stone);
         wall(l,end,lo,head,back,glass[(k*5+Math.floor(k/2)+floor*3+face)%glass.length]);
         if(wrap||cove){
-          if(k===0||cove||face===0&&k===bays-4)reveals(a,end,head,back);
+          if(loadingTerrace){
+            if(k===0)shell.quad(at(a,lo),at(a,head),at(a,head,back),at(a,lo,back),cutStone);
+            if(k===6)shell.quad(at(end,lo,back),at(end,head,back),at(end,head),at(end,lo),cutStone);
+            // Separate the clear guard from the room glass two metres back.
+            wall(a,end,lo,lo+.085,-.35,'#9a9c91');
+            const left=a+.38,right=end-.035;
+            guard.quad(at(left,lo+.085,-.38),at(left,lo+.95,-.38),at(right,lo+.95,-.38),at(right,lo+.085,-.38),'#9eb7b6');
+          }else if(k===0||cove||face===0&&k===bays-4)reveals(a,end,head,back);
           wall(a,end,lo+.95,lo+1.0,-.35,'#818e8e');
           wall(a,a+.35,lo,lo+1,-.35,'#788486');
         }
@@ -125,5 +194,6 @@ export function addOneSteuartLane(b:{id:number},root:THREE.Group,windows:Window[
     shell.quad(vertex(i,67.25),vertex(i,70.75),vertex(j,70.75),vertex(j,67.25),'#aaa99c');
   }
   slab(plant,70.95,.20,'#c3c0b2');
-  const mesh=shell.mesh(material);mesh.name='One Steuart Lane';root.add(mesh);return true;
+  const mesh=shell.mesh(material);mesh.name='One Steuart Lane';root.add(mesh);
+  const panels=guard.mesh(guardGlass);panels.name=oneSteuartGlassName;root.add(panels);return true;
 }

@@ -224,3 +224,41 @@ test('the Howard/Spear ramp meets both walks across the low passenger sightline'
     }
   }
 });
+
+test('both wheel tracks cross the 26-foot Howard curb cut on a single continuous surface, between two flares',()=>{
+  const world=createLandscape();world.root.updateMatrixWorld(true);
+  const point=(u,v)=>new THREE.Vector3(-27.00800104+.0012973094*u-.0084729829*v,.066,-33.37263659+.0084728164*u+.001296584*v);
+  const down=new THREE.Vector3(0,-1,0),bounds=new THREE.Box3();
+  for(const u of [2746,2817])for(const v of [288,361])bounds.expandByPoint(point(u,v));
+  bounds.min.y=.02;
+  const blocks=world.architectureChunks.filter(m=>bounds.intersectsBox(new THREE.Box3().setFromObject(m)));
+  const hits=(u,v)=>new THREE.Raycaster(point(u,v),down,0,.046).intersectObjects(blocks,false);
+  const center=2752+4.25*7,half=26*.3048*7/2;
+  for(const tire of [center-.85*7,center+.85*7]){
+    const samples=[289.1,291.7,294.13,...Array.from({length:15},(_,i)=>294.73+i*.093),
+      296.29,296.91,297.86,298.97,300.28,301.47,302.69,303.01,303.37,304.8,309.23,311.97,312.08,312.87,319.1,335.4,360.7];
+    let prior;
+    for(const v of samples){
+      const faces=hits(tire,v);
+      assert.equal(faces.length,1,`wheel contact at ${tire},${v}`);
+      const y=faces[0].point.y;
+      if(prior){
+        const run=(v-prior.v)*.06/7;
+        assert.ok(Math.abs(y-prior.y)<.6*run+.00005,`discontinuous wheel step at ${v}`);
+        if(v<311.9)assert.ok(y>=prior.y-.000003,`reverse grade at ${v}`);
+      }
+      prior={v,y};
+    }
+    assert.ok(Math.abs(hits(tire,291.7)[0].point.y-.031)<1e-6);
+    assert.ok(Math.abs(hits(tire,304.7)[0].point.y-.045)<1e-6);
+    assert.ok(Math.abs(hits(tire,339.7)[0].point.y-(.045-.02*(339.7-312)/7*.06))<1e-5);
+  }
+  for(const side of [-1,1]){
+    const h=(meters)=>hits(center+side*(half+meters*7),295.8)[0].point.y;
+    assert.ok(h(-.15)<.034);
+    assert.ok(h(.30)>h(-.15)+.002&&h(.30)<h(.80)-.002);
+    assert.ok(Math.abs(h(.80)-(gutterTop+curbFaceHeight))<.00001);
+    // Both transition wings share the original street edge as well.
+    for(const v of [293.6,295.1,296.7,298.7,301.2])assert.equal(hits(center+side*(half+.30*7),v).length,1);
+  }
+});

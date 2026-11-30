@@ -142,6 +142,53 @@ function steuartRoadEdge(ring:number[][]){
   });
   return [...ring.slice(0,40),...stations,...ring.slice(40)];
 }
+// Planning case 2011.1122XVCUA p8 specifies a 26 ft curb cut to the 24 ft
+// two-way door. The municipal curb 3792668 and the registered sidewalk 234
+// locate the two edges; the lip height and 0.6 m end flares are fitted.
+const steuartU=(x:number,z:number)=>(.0012965840*(x+27.00800104)+.0084729829*(z+33.37263659))/
+  (.0012973094*.0012965840+.0084729829*.0084728164);
+function onSteuartSection(a:number[],b:number[],u:number){
+  const left=steuartU(a[0],a[1]),right=steuartU(b[0],b[1]);
+  const t=(u-left)/(right-left);
+  return [a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
+}
+const garageCurb=curbRuns.find(([id])=>id===3792668)![2];
+const garageSidewalk=howardPaving.sidewalk[234][0][0];
+const garageStreet=portal.pavement.street[81][0][0];
+const curbStart=curbSection(garageCurb[0],0,.031),curbEnd=curbSection(garageCurb[1],0,.031);
+const garageCenter=2752+4.25*7,halfCut=26*.3048*7/2,flare=.6*7;
+function existingGarageSection(u:number){
+  return curbStart.map(([x,y,z],j):Vec=>{
+    const end=curbEnd[j],p=onSteuartSection([x,z],[end[0],end[2]],u);
+    return [p[0],y,p[1]];
+  });
+}
+const garageSections=[-halfCut-flare,-halfCut,halfCut,halfCut+flare].map((offset,i)=>{
+  const u=garageCenter+offset,low=i===1||i===2;
+  const profile=existingGarageSection(u);
+  // Folsom's surveyed replacement of street 81 reaches this block too.
+  // Begin exactly at its edge; a gutter extension would overlap the asphalt.
+  const asphalt=onSteuartSection(garageStreet[30],garageStreet[31],u),lip=profile[2];
+  profile[0]=[asphalt[0],.031,asphalt[1]];
+  profile[1]=[asphalt[0]+(lip[0]-asphalt[0])*.30,gutterTop,asphalt[1]+(lip[2]-asphalt[1])*.30];
+  const cap=onSteuartSection(garageSidewalk[187],garageSidewalk[188],u);
+  const back=onSteuartSection(garageSidewalk[0],garageSidewalk[1],u);
+  // Keep the last 6 cm level where the separate level garage forecourt joins.
+  const rear=steuartPlate(u,steuartV(back[0],back[1])-.42);
+  profile[4]=[cap[0],.045,cap[1]];profile.push([rear[0],.045,rear[1]]);
+  if(low){
+    profile[2][1]=.0321;
+    const lip=profile[2],run=Math.hypot(rear[0]-lip[0],rear[1]-lip[2]);
+    for(const j of [3,4])profile[j][1]=lip[1]+(.045-lip[1])*Math.hypot(profile[j][0]-lip[0],profile[j][2]-lip[2])/run;
+  }
+  return profile;
+});
+function garageWalkRemainder(registered:number[][][][]){
+  const [first,...other]=registered,[ring,...holes]=first;
+  const west=garageSections[0],east=garageSections[3];
+  const flat=(v:Vec)=>[v[0],v[2]];
+  return [[[...ring.slice(0,188),flat(east[4]),flat(east[5]),flat(west[5]),flat(west[4]),...ring.slice(188)],...holes],...other];
+};
 export function replacementPavement(kind:string,index:number,original:number[][][]):number[][][][]{
   const landingCuts=westCityLanding.cuts as Record<string,Record<string,number[][][][]>>;
   if(landingCuts[kind]?.[index])return landingCuts[kind][index];
@@ -149,6 +196,7 @@ export function replacementPavement(kind:string,index:number,original:number[][]
     const [ring,...holes]=original;return [[steuartRoadEdge(ring),...holes]];
   }
   const registered=howardPaving[kind]?.[index];
+  if(kind==='sidewalk'&&index===234)return garageWalkRemainder(registered);
   if(registered)return registered;
   const overrides=data.overrides as Record<string,Record<string,number[][][][]>>;
   const adjusted=fremontStations[kind]?.[index];
@@ -247,6 +295,21 @@ export function addSurveyCurbs(mesh:MeshFactory){
       const start=path[i-1],end=path[i];
       const back=Math.min(start[4],end[4])<1?.157:.031;
       const a=curbSection(start,median,back),b=curbSection(end,median,back);
+      if(source===3792668&&i===1){
+        const outside=halfCut+flare+.65;
+        const sections=[a,existingGarageSection(garageCenter+outside),...[...garageSections].reverse(),
+          existingGarageSection(garageCenter-outside),b];
+        for(let k=1;k<sections.length;k++){
+          const p=sections[k-1],q=sections[k],count=Math.min(p.length,q.length)-1;
+          for(let j=0;j<count;j++){
+            const tint=['#92928a','#a39f90','#d1cbb9','#c9c5b3','#c4bdac'][j];
+            const nx=j===1?start[2]:0,ny=j===1?.02:1,nz=j===1?start[3]:0;
+            triangle(p[j],q[j],q[j+1],tint,nx,ny,nz);
+            triangle(p[j],q[j+1],p[j+1],tint,nx,ny,nz);
+          }
+        }
+        continue;
+      }
       if(source===3796715&&i===15){
         // Replace the four original curb faces, retaining both end profiles
         // and their old sidewalk-side boundary. The leveled strip, tree wells

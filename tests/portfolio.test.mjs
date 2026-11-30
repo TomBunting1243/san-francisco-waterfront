@@ -251,7 +251,8 @@ test('ferry hulls and wakes share the waterfront mist bank and one weather-drive
   assert.equal(world.fremontCrossingStart,world.cafeVisitorSlot+1);
   assert.equal(world.paystationSlot,world.fremontCrossingStart+2);
   assert.equal(world.parkTowerSlot,world.paystationSlot+1);
-  assert.equal(world.walkerHeads.count,world.folgerVisitorSlot+1);
+  assert.equal(world.spearLoungeSlot,world.folgerVisitorSlot+1);
+  assert.equal(world.walkerHeads.count,world.spearLoungeSlot+1);
   assert.ok(world.root.getObjectByName('Folger · Howard lobby entrance leaf')?.children[0]);
   assert.ok(world.root.getObjectByName('The Crossing · woven sports nets')?.material.transparent);
   const parkDoorGlass=world.root.getObjectByName('Park Tower / Howard entrance glass');
@@ -278,6 +279,17 @@ test('regional city views reuse geometry and exclude most of the full city',asyn
   for(let i=0;i<fullWindows.count;i++){fullWindows.getMatrixAt(i,sourceMatrix);byTransform.set(sourceMatrix.elements.join(','),originalGlow[i]);}
   for(const variant of ['street','plaza']){
     const view=createCityVignette(variant);
+    for(const name of ['201 Spear / entrance glazing and canopy','One Steuart Lane · Howard terrace guard']){
+      const original=full.root.getObjectByName(name),copy=view.root.getObjectByName(name);
+      assert.ok(original?.isMesh && original.material.transparent && !original.material.depthWrite,name);
+      if(variant==='street'){
+        assert.ok(copy?.material.transparent && copy.material.forceSinglePass,name);
+        assert.equal(copy.geometry,original.geometry);
+        assert.notEqual(copy.material,original.material);
+        original.updateWorldMatrix(true,false);copy.updateWorldMatrix(true,false);
+        assert.deepEqual(copy.matrixWorld.elements,original.matrixWorld.elements);
+      }else assert.equal(copy,undefined);
+    }
     assert.ok(view.architectureChunks.length<full.architectureChunks.length/3);
     let tidalCopies=0;
     for(const chunk of view.architectureChunks){
