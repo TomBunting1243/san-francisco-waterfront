@@ -5,7 +5,7 @@ import {FontLoader} from 'three/addons/loaders/FontLoader.js';
 import fontData from '../app/harbor-font.json' with {type:'json'};
 import data from '../public/data/approach-soma.json' with {type:'json'};
 import {shuffleBillboardAds,anthropicCopy,buildApproachBillboards,spaceXCopy,palantirCopy,palantirLines} from '../app/approach-billboards.ts';
-import {approachDistance,approachGround,approachLengths,approachPose,buildApproachRoad,fremontExitDistance,westboundExitPose} from '../app/approach-road.ts';
+import {approachDistance,approachGround,approachLengths,approachPose,buildApproachRoad,fremontFork,fremontExitDistance,westboundExitPose} from '../app/approach-road.ts';
 import sharp from 'sharp';
 import {extraBillboardAds,renderBillboardEdition,billboardCaptions} from '../app/billboard-editions.ts';
 import {waterfrontKioskSites} from '../app/waterfront-kiosk-sites.ts';
@@ -44,18 +44,68 @@ test('the Fremont exit has yellow on the driver’s left and white on the right 
   buildApproachRoad(addMesh,root);root.updateMatrixWorld(true);
   const surfaces=root.children[0].children.filter(m=>m.isMesh&&!m.isInstancedMesh);
   const down=new THREE.Vector3(0,-1,0);
-  // On this two-lane section the sedan travels in the right-hand lane.
-  // Derive right from forward travel, independently of how the stripes are built.
-  for(const fraction of [.60,.70,.75]){
-    const s=fraction*fremontExitDistance,p=westboundExitPose(s);
-    const ahead=westboundExitPose(s+.01),behind=westboundExitPose(s-.01);
-    const right=new THREE.Vector3(behind.z-ahead.z,0,ahead.x-behind.x).normalize();
-    for(const [offset,expected] of [[-.316,'c4ab72'],[.100,'d8d8c3']]){
-      const from=new THREE.Vector3(p.x,p.y+.08,p.z).addScaledVector(right,offset);
-      const [hit]=new THREE.Raycaster(from,down,0,.16).intersectObjects(surfaces,false);
-      assert.ok(hit?.object.geometry.userData.roadPaint,'paint on the visible ramp surface at '+[fraction,offset]);
+  // The earlier two-lane section has constant width. At the bend the
+  // surveyed lines diverge, about 0.59 m inboard of the lidar cap centres.
+  const samples=[
+    [.60*fremontExitDistance,-.316,.100],
+    [fremontFork+475*.06,(-4.43+.59-1.8)*.06,(7.35-.59-1.8)*.06],
+    [fremontFork+550*.06,(-6.53+.59-1.8)*.06,(12.33-.59-1.8)*.06],
+  ];
+  for(const [s,left,right] of samples){
+    const p=westboundExitPose(s);
+    const normal=new THREE.Vector3(Math.sin(p.heading),0,Math.cos(p.heading));
+    for(const [offset,expected] of [[left,'c4ab72'],[right,'d8d8c3']]){
+      const from=new THREE.Vector3(p.x,p.y+.14,p.z).addScaledVector(normal,offset);
+      const [hit]=new THREE.Raycaster(from,down,0,.28).intersectObjects(surfaces,false);
+      assert.ok(hit?.object.geometry.userData.roadPaint,'paint on the visible ramp surface at '+[s,offset]);
       assert.equal(hit.object.material.color.getHexString(),expected);
     }
+  }
+});
+
+test('the descending Fremont pavement and two cap noses match the lidar cross sections',()=>{
+  const root=new THREE.Group();
+  buildApproachRoad(addMesh,root);root.updateMatrixWorld(true);
+  const surfaces=root.children[0].children.filter(m=>m.isMesh&&!m.isInstancedMesh);
+  const asphalt=surfaces.filter(m=>m.material.color.getHexString()==='738587');
+  const concrete=surfaces.filter(m=>m.material.color.getHexString()==='a6aba1');
+  const down=new THREE.Vector3(0,-1,0);
+  // Probe in the frozen survey frame, independent of later lane corrections.
+  for(const [s,left,right,lz,rz,x,z,h] of [
+    [475,-4.43,7.35,21.730,21.005,-38.6776631,-45.1918133,-.7302563],
+    [550,-6.53,12.33,19.471,18.893,-37.0571478,-41.2084437,-1.4220840],
+    [640,-7.07,12.19,14.074,14.104,-36.2766434,-35.8649311,-1.4192481],
+    [685,-7.16,11.97,9.304,9.381,-35.8814498,-33.1927991,-1.4081598],
+  ]){
+    const p=westboundExitPose(fremontFork+s*.06);
+    const bank=(rz-lz)/(right-left);
+    function hit(meshes,t){
+      const off=(t-1.8)*.06;
+      const from=new THREE.Vector3(x+Math.sin(h)*off,p.y+.16,z+Math.cos(h)*off);
+      return new THREE.Raycaster(from,down,0,.35).intersectObjects(meshes,false)[0]?.point.y;
+    }
+    for(const [t,h] of [[left,lz],[right,rz]]){
+      const expected=.031+(h-8.145)*.06;
+      assert.ok(Math.abs(hit(asphalt,t)-expected)<.003,'road at '+[s,t]);
+      assert.ok(Math.abs(hit(concrete,t)-expected-.80*.06)<.003,'cap at '+[s,t]);
+    }
+    const laneOffset=1.8+((p.x-x)*Math.sin(h)+(p.z-z)*Math.cos(h))/.06;
+    assert.ok(Math.abs(p.y-(.031+(lz+bank*(laneOffset-left)-8.145)*.06))<.002);
+  }
+  const faces=surfaces.filter(m=>m.name==='Fremont parapet end');
+  assert.equal(faces.length,2);
+  for(const [i,[x,z,h,t]] of [[-35.7795756,-32.5039831,-1.4053014,-7.16],
+    [-35.7628892,-32.3911599,-1.4048333,11.86]].entries()){
+    faces[i].geometry.computeBoundingBox();
+    const center=faces[i].geometry.boundingBox.getCenter(new THREE.Vector3());
+    assert.ok(Math.hypot(center.x-x-Math.sin(h)*(t-1.8)*.06,
+      center.z-z-Math.cos(h)*(t-1.8)*.06)<.012);
+  }
+  for(let s=450;s<699;s+=.7){
+    const p=westboundExitPose(fremontFork+s*.06);
+    const ray=new THREE.Raycaster(new THREE.Vector3(p.x,p.y+.04,p.z),down,0,.08);
+    const road=ray.intersectObjects(asphalt,false)[0];
+    assert.ok(road&&Math.abs(p.y-road.point.y)<.003,'tire support at '+s);
   }
 });
 

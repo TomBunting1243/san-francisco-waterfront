@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import survey from '../public/data/fremont-markings.json' with {type:'json'};
+import {addFremontExitLanding} from './fremont-exit-landing.ts';
 import {setPackedNormals} from './packed-normals.ts';
 
 type Surface=(geometry:THREE.BufferGeometry,color:string,x:number,y:number,z:number)=>THREE.Mesh;
@@ -15,4 +16,5 @@ export function addFremontMarkings(mesh:Surface){
     patch.userData.roadExposure=1;
     patch.name='Fremont and Howard pavement · '+ink;
   }
+  addFremontExitLanding(mesh);
 }

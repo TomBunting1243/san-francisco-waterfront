@@ -65,10 +65,20 @@ test('the city and street vignette preserve the combined glass draw and the brid
     const results=world.root.getObjectsByProperty('name',howardGlassName);assert.equal(results.length,1);
     const glass=results[0];assert.ok(glass.material.transparent&&!glass.material.depthWrite);
     assert.equal(glass.material.forceSinglePass,true);
-    for(const [t,aim] of [[263.4,[-28.86548,.125,-27.76]],[266.2,[-28.86,.12,-27.68]],[267.9,[-28.83,.124,-26.535]]]){
-      const eye=driverPose('bridge',t).eye,o=new T.Vector3(eye.x,eye.y,eye.z),d=new T.Vector3(...aim).sub(o).normalize();
+    // Register the three existing passenger observations by position on Howard.
+    // The approach length and elapsed time change when an upstream turn moves.
+    for(const [x,z,aim] of [[-28.54066,-28.86432,[-28.86548,.125,-27.76]],
+      [-28.30739,-27.34041,[-28.86,.12,-27.68]],[-28.16800,-26.42954,[-28.83,.124,-26.535]]]){
+      let lo=250,hi=280;
+      for(let i=0;i<24;i++){
+        const t=(lo+hi)/2;
+        if(driverPose('bridge',t).eye.z<z)lo=t;else hi=t;
+      }
+      const eye=driverPose('bridge',(lo+hi)/2).eye;
+      assert.ok(Math.hypot(eye.x-x,eye.z-z)<.002,'same surveyed passenger position');
+      const o=new T.Vector3(eye.x,eye.y,eye.z),d=new T.Vector3(...aim).sub(o).normalize();
       const target=new T.Raycaster(o,d,0,3),panes=target.intersectObject(glass),solid=target.intersectObjects(world.architectureChunks,false)[0];
-      assert.ok(panes.length>0&&solid&&solid.distance>panes[0].distance,'unobstructed transparent pane from passenger eye at '+t);
+      assert.ok(panes.length>0&&solid&&solid.distance>panes[0].distance,'unobstructed transparent pane from passenger eye at '+[x,z]);
     }
   }
 });

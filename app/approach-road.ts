@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {fremontTurnLane} from './fremont-turn-lane.ts';
 import { approachLampStart, approachLampSpacing } from './authored-road-light.ts';
 import data from '../public/data/approach-soma.json' with {type:'json'};
 import { bayReliefGround } from './bay-relief.ts';
@@ -56,7 +57,7 @@ function axis(knots:Knot[],grade:Grade,branch=false,firstHeading?:number){
     const heading=a.heading+Math.atan2(Math.sin(b.heading-a.heading),Math.cos(b.heading-a.heading))*u;
     const lanes=lerp(a.lanes,b.lanes,u),nominal=lanes*laneWidth*.5+.051;
     const width=branch?nominal:lerp(.607,nominal,smoothstep(s,0,4));
-    return {x,y:grade(s,z),z,heading,width,lanes};
+    return {x,y:grade(s,z),z,heading,width,lanes,bank:0,shift:0};
   }
   return {sample,knots,length};
 }
@@ -100,17 +101,68 @@ const ramps=data.ramps.map(road=>{
   return {ramp,joinDistance:highwayStart?0:length};
 });
 
-const fremont=ramps[data.ramps.indexOf(fremontRoad)].ramp;
+// USGS 3DEP CA_SanFrancisco_1_B23. Metres along the original ramp axis,
+// lateral cap centres (left/right), then adjacent pavement elevations (NAVD88).
+const rampSections=[
+  [475,-4.43,7.35,21.730,21.005],[490,-4.43,7.54,21.290,20.521],
+  [505,-4.70,8.30,20.790,20.076],[520,-6.05,10.45,20.384,19.630],
+  [535,-6.55,11.64,19.877,19.186],[550,-6.53,12.33,19.471,18.893],
+  [565,-6.56,12.55,19.033,18.644],[580,-6.67,12.54,18.552,18.331],
+  [595,-6.87,12.37,17.947,17.918],[610,-6.96,12.27,16.969,16.997],
+  [625,-7.00,12.20,15.718,15.718],[640,-7.07,12.19,14.074,14.104],
+  [655,-7.16,12.21,12.483,12.502],[670,-7.16,12.09,10.844,10.951],
+  [685,-7.16,11.97,9.304,9.381],[695,-7.16,11.89,8.305,8.472],
+  [699,-7.16,11.86,8.145,8.145],
+];
+const metres=.06, measuredStart=475*metres, deckEnd=699*metres, parapetWidth=.047;
+const fremontRoute=ramps[data.ramps.indexOf(fremontRoad)];
+const originalFremont=fremontRoute.ramp;
+const landingGrade=.031,landingDatum=8.145;
+function measuredFremont(s:number){
+  const raw=originalFremont.sample(s);
+  if(s<=430*metres)return raw;
+  const station=Math.min(s,deckEnd)/metres;
+  const i=rampSections.findIndex(r=>r[0]>=station-1e-8);
+  const a=rampSections[Math.max(0,i-1)],b=rampSections[i];
+  const u=a===b?0:(station-a[0])/(b[0]-a[0]);
+  const left=lerp(a[1],b[1],u),right=lerp(a[2],b[2],u);
+  const leftY=lerp(a[3],b[3],u),rightY=lerp(a[4],b[4],u);
+  const mix=smoothstep(s,430*metres,measuredStart),shift=mix*(left+right)*metres/2;
+  // Extend the first measured three-percent grade into the upstream blend,
+  // avoiding a level shelf before the first surveyed cross section.
+  const approachRise=Math.max(0,475-station)*.0308;
+  const y=landingGrade+((leftY+rightY)/2+approachRise-landingDatum)*metres;
+  return {...raw,x:raw.x+Math.sin(raw.heading)*shift,z:raw.z+Math.cos(raw.heading)*shift,
+    y:lerp(raw.y,y,mix),bank:mix*(rightY-leftY)/(right-left),shift,
+    width:lerp(raw.width,(right-left)*metres/2+parapetWidth/2,mix)};
+}
+const fremont={...originalFremont,sample:measuredFremont,knots:[...originalFremont.knots,
+  ...[430, ...rampSections.map(r=>r[0]),696.6,698.5].map(m=>{
+    const s=m*metres,{x,z,lanes}=measuredFremont(s);return {s,x,z,lanes};
+  })]};
+fremontRoute.ramp=fremont;
 export const fremontExitDistance=fremontFork+fremont.length;
+function section(at:ReturnType<typeof main[number]['sample']>,offset:number,height:number):[number,number,number] {
+  return [at.x+Math.sin(at.heading)*offset,at.y+height+at.bank*offset,at.z+Math.cos(at.heading)*offset];
+}
+export function fremontLandingSeam(){
+  const at=fremont.sample(deckEnd);
+  return {left:section(at,-at.width,0),right:section(at,at.width,0)};
+}
 export function westboundExitPose(distance:number){
   const onRamp=distance>=fremontFork;
-  const at=onRamp?fremont.sample(distance-fremontFork):main[0].sample(distance);
-  const offset=onRamp ? .5*laneWidth:2*laneWidth;
-  return {x:at.x+Math.sin(at.heading)*offset,y:at.y,z:at.z+Math.cos(at.heading)*offset,heading:at.heading};
+  const s=Math.min(distance-fremontFork,fremont.length);
+  if(s>=600*metres){
+    const lane=fremontTurnLane(s/metres);
+    return {...lane,y:s<deckEnd?fremontDeckHeight(s,lane.x,lane.z):landingGrade};
+  }
+  const at=onRamp?fremont.sample(s):main[0].sample(distance);
+  const offset=onRamp ? .5*laneWidth-at.shift:2*laneWidth;
+  const [x,y,z]=section(at,offset,0);
+  return {x,y:s>430*metres&&s<deckEnd?fremontDeckHeight(s,x,z):y,z,heading:at.heading};
 }
-
-function section(at:ReturnType<typeof main[number]['sample']>,offset:number,height:number) {
-  return [at.x+Math.sin(at.heading)*offset,at.y+height,at.z+Math.cos(at.heading)*offset];
+function fremontCapHeight(s:number){
+  return lerp(.103,.80*metres,smoothstep(s,430*metres,measuredStart));
 }
 // Register ramp cross-sections to the piecewise-linear outer edge of the
 // actual mainline triangles (including the mesh chunk boundary at s=12).
@@ -138,18 +190,19 @@ function bisect(hi:number,before:(s:number)=>boolean){
 const goreRamp=bisect(5,s=>mouthSlice(s).overlap>0);
 const gore={ramp:goreRamp,main:mouthSlice(goreRamp).main};
 function intervals(length:number,knots:Knot[]) {
-  return [...new Set([...knots.map(k=>k.s),...Array.from({length:Math.ceil(length/.8)},(_,i)=>i*.8)])].sort((a,b)=>a-b);
+  const positions=[...knots.map(k=>k.s),...Array.from({length:Math.ceil(length/.8)},(_,i)=>i*.8)].sort((a,b)=>a-b);
+  return positions.filter((s,i)=>i===0||s-positions[i-1]>1e-8);
 }
 
-function slabGeometry(axis:typeof main[number],from:number,to:number,offsetA:number|((w:number)=>number),offsetB:number|((w:number)=>number),heightA:number,heightB:number) {
+function slabGeometry(axis:typeof main[number],from:number,to:number,offsetA:number|((w:number)=>number),offsetB:number|((w:number)=>number),heightA:number|((s:number)=>number),heightB:number|((s:number)=>number)) {
   const ease=(offset:number|((w:number)=>number),width:number)=>typeof offset==='number'?offset:offset(width);
-  const distances=[from,...intervals(axis.length,axis.knots).filter(s=>s>from&&s<to),to];
+  const distances=[from,...intervals(axis.length,axis.knots).filter(s=>s>from+1e-8&&s<to-1e-8),to];
   const vertices:number[]=[],station:number[]=[];
   const wearing=heightA===0&&heightB===0;
   for(let i=1;i<distances.length;i++){
     const a=axis.sample(distances[i-1]),b=axis.sample(distances[i]);
-    const c=section(a,ease(offsetA,a.width),heightA),d=section(b,ease(offsetA,b.width),heightA);
-    const e=section(b,ease(offsetB,b.width),heightB),f=section(a,ease(offsetB,a.width),heightB);
+    const c=section(a,ease(offsetA,a.width),ease(heightA,distances[i-1])),d=section(b,ease(offsetA,b.width),ease(heightA,distances[i]));
+    const e=section(b,ease(offsetB,b.width),ease(heightB,distances[i])),f=section(a,ease(offsetB,a.width),ease(heightB,distances[i-1]));
     vertices.push(...c,...d,...e,...c,...e,...f);
     if(wearing){const lo=distances[i-1],hi=distances[i];station.push(lo,hi,hi,lo,hi,lo); }
   }
@@ -189,6 +242,31 @@ function pavementRows(axis:typeof main[number]){
   });
 }
 const mainPavement=main.map(pavementRows);
+const fremontPavement=pavementRows(fremont);
+// The car follows its registered horizontal path. Its tire height comes
+// from the actual triangle below that path, including between survey rows.
+function fremontDeckHeight(s:number,x:number,z:number){
+  let lo=0,hi=fremontPavement.length-1;
+  while(hi-lo>1){
+    const mid=(lo+hi)>>1;
+    if(fremontPavement[mid].s<s)lo=mid;else hi=mid;
+  }
+  const a=fremontPavement[lo],b=fremontPavement[hi];
+  const r=a.right,l=b.left;
+  const dx=l[0]-r[0],dz=l[2]-r[2];
+  const side=dx*(z-r[2])-dz*(x-r[0]);
+  const first=dx*(a.left[2]-r[2])-dz*(a.left[0]-r[0]);
+  const third=side*first>=0?a.left:b.right;
+  const tx=third[0]-r[0],tz=third[2]-r[2],det=dx*tz-dz*tx;
+  const u=((x-r[0])*tz-(z-r[2])*tx)/det,v=side/det;
+  return r[1]+u*(l[1]-r[1])+v*(third[1]-r[1]);
+}
+export function fremontLandingDeckRows(){
+  // Include the row preceding 620 m so paint crossing the boundary can clip
+  // against the same two triangles as the constructed road.
+  const first=fremontPavement.findIndex(row=>row.s>=620*metres)-1;
+  return fremontPavement.slice(first).filter(row=>row.s<=deckEnd);
+}
 
 function pavementMarkings(rows:ReturnType<typeof pavementRows>){
   type UV=[number,number];
@@ -266,13 +344,13 @@ export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group) {
     // Fremont exit keeps the yellow stripe against the driver's left parapet.
     // https://kartaview.org/details/366261/2052/track-info
     const yellowEdge=westbound||axis===fremont?-1:1;
-    const bridgeFoot=!branch;
-    const marking=pavementMarkings(mainPavement[routeIndex]??pavementRows(axis));
+    const bridgeFoot=!branch,length=axis===fremont?deckEnd:axis.length;
+    const marking=pavementMarkings(mainPavement[routeIndex]??(axis===fremont?fremontPavement:pavementRows(axis)));
     const right=(w:number)=>w,left=(w:number)=>-w;
     // Continuous extruded top and side surfaces, with joints between consecutive
     // spans placed in the darker concrete beam and a low cast parapet.
-    for(let from=0;from<axis.length;from+=12){
-      const to=Math.min(from+12,axis.length);
+    for(let from=0;from<length;from+=12){
+      const to=Math.min(from+12,length);
       const add=(geo:THREE.BufferGeometry,color:string)=>mesh(geo,color,0,0,0,group);
       if(axis===fremont&&from===0){
         add(fremontMouthGeometry(),roadPaint);
@@ -282,7 +360,7 @@ export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group) {
       add(slabGeometry(axis,from,to,right,right,-.142,0),concrete);
       add(slabGeometry(axis,from,to,left,left,0,-.142),concrete);
       for(const side of [-1,1]){
-        const inner=(w:number)=>side*(w-.047),outer=(w:number)=>side*w;
+        const inner=(w:number)=>side*(w-parapetWidth),outer=(w:number)=>side*w;
         let start=bridgeFoot&&from===0?.14:from;
         // Leave the physically common paved mouth open. Its outer barrier is
         // carried by the exit; the mainline and ramp inner rails start at the gore.
@@ -296,38 +374,52 @@ export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group) {
           }
           start=Math.max(start,gore.main);
         }
-        if(start>=to)continue;
-        add(slabGeometry(axis,start,to,side>0?inner:outer,side>0?outer:inner,-.072,-.072),beamPaint);
-        add(slabGeometry(axis,start,to,outer,outer,side>0?-.072:.103,side>0?.103:-.072),concrete);
-        add(slabGeometry(axis,start,to,inner,inner,side>0?.103:0,side>0?0:.103),concrete);
-        add(slabGeometry(axis,start,to,side>0?outer:inner,side>0?inner:outer,.103,.103),concrete);
+        const end=axis===fremont?Math.min(to,(side===-1?696.6:698.5)*metres):to;
+        if(start>=end)continue;
+        const cap=axis===fremont?fremontCapHeight:.103;
+        // The surveyed ramp extrusion supplies the outer face below the asphalt.
+        const bottom=axis===fremont?0:-.072;
+        if(axis!==fremont)add(slabGeometry(axis,start,end,side>0?inner:outer,side>0?outer:inner,bottom,bottom),beamPaint);
+        add(slabGeometry(axis,start,end,outer,outer,side>0?bottom:cap,side>0?cap:bottom),concrete);
+        add(slabGeometry(axis,start,end,inner,inner,side>0?cap:0,side>0?0:cap),concrete);
+        add(slabGeometry(axis,start,end,side>0?outer:inner,side>0?inner:outer,cap,cap),concrete);
+        if(end<to){
+          const at=axis.sample(end),a=section(at,inner(at.width),0),b=section(at,outer(at.width),0);
+          const c=section(at,outer(at.width),fremontCapHeight(end)),d=section(at,inner(at.width),fremontCapHeight(end));
+          const verts=side>0?[a,d,c,a,c,b]:[a,b,c,a,c,d];
+          const g=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(verts.flat(),3));
+          g.computeVertexNormals();add(g,concrete).name='Fremont parapet end';
+        }
         const edge=(w:number)=>side*(w-.059);
-        add(marking(start,to,edge,.011),side===yellowEdge?'#c4ab72':'#d8d8c3');
+        const paintEnd=axis===fremont?Math.min(end,630*metres):end;
+        if(start<paintEnd)add(marking(start,paintEnd,edge,.011),side===yellowEdge?'#c4ab72':'#d8d8c3');
       }
     }
-    for(let s=bridgeFoot?.115:1.4;s<axis.length-.6;s+=.86){
+    const dividerEnd=axis===fremont?630*metres:length;
+    for(let s=bridgeFoot?.115:1.4;s<length-.6&&s<dividerEnd;s+=.86){
       const p=axis.sample(s);
       if(axis===fremont&&s<gore.ramp)continue;
       const lanes=Math.round(p.lanes);
       for(let lane=1;lane<lanes;lane++){
         const x=(lane-lanes/2)*laneWidth;
-        mesh(marking(s,Math.min(s+.25,axis.length),()=>x,.008),'#cbcbbb',0,0,0,group);
+        mesh(marking(s,Math.min(s+.25,dividerEnd),()=>x,.008),'#cbcbbb',0,0,0,group);
       }
     }
     // KartaView 366261/2052 shows an overhanging arm at the exit. Positions
     // and spacing are modeled along each parapet; do not place posts in forks.
-    for(let s=approachLampStart;s<axis.length-.35;s+=approachLampSpacing){
+    for(let s=approachLampStart;s<length-.35;s+=approachLampSpacing){
       if(westbound&&s>fremontFork-.35&&s<gore.main+.35)continue;
       if(branch&&Math.abs(s-ramps[routeIndex-2].joinDistance)<2.2)continue;
       const p=axis.sample(s),side=routeIndex===1?-1:1;
       const at=(offset:number)=>section(p,side*(p.width+offset),0);
-      const [x,,z]=at(-.014),[ax,,az]=at(-.105),[lx,,lz]=at(-.197);
-      box('Skyway light standard',.017,.62,.017,'#899899',x,p.y+.395,z,p.heading);
-      box('Skyway light arm',.017,.018,.19,'#a6b0ab',ax,p.y+.695,az,p.heading);
-      const lens=box('Skyway roadway lens',.060,.018,.047,'#b9bbe0',lx,p.y+.684,lz,p.heading);
+      const [x,baseY,z]=at(-.014),[ax,,az]=at(-.105),[lx,,lz]=at(-.197);
+      const lampBase=baseY+(axis===fremont?fremontCapHeight(s)-.103:0);
+      box('Skyway light standard',.017,.62,.017,'#899899',x,lampBase+.395,z,p.heading);
+      box('Skyway light arm',.017,.018,.19,'#a6b0ab',ax,lampBase+.695,az,p.heading);
+      const lens=box('Skyway roadway lens',.060,.018,.047,'#b9bbe0',lx,lampBase+.684,lz,p.heading);
       lens.userData.signLight=[.82,.65,.44];
     }
-    for(let s=branch?1.8:2.6;s<axis.length-1.5;s+=branch?2.8:3.1){
+    for(let s=branch?1.8:2.6;s<length-1.5;s+=branch?2.8:3.1){
       const p=axis.sample(s),ground=approachGround(p.x,p.z)-.06;
       if(p.y<ground+.46)continue;
       const runway=ramps[routeIndex-2];

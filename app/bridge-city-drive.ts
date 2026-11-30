@@ -1,4 +1,5 @@
 import {CatmullRomCurve3,MathUtils,Vector3} from 'three';
+import {fremontTurnLane} from './fremont-turn-lane.ts';
 import {fremontExitDistance,westboundExitPose} from './approach-road.ts';
 import {northRefugeOffset,northWaterfrontGrade,streetPose} from './streets.ts';
 import {crossStreetGreenStart,crossStreetGreenEnd,howardTurnStopLine,roadStopLines,signalPeriod,spearStopLine} from './waterfront-signals.ts';
@@ -15,8 +16,8 @@ function fremontPlate(u:number,v:number){
     -30.979132+.008473203*(u-245)+.001297019*(v-245)];
 }
 const roads=[[landing.x,landing.z],
-  [landing.x+.25*Math.cos(landing.heading),landing.z-.25*Math.sin(landing.heading)],
-  [-33.95,-31.11],fremontPlate(139,755),fremontPlate(155,615),fremontPlate(158,520),
+  ...[730,740,745].map(station=>{const {x,z}=fremontTurnLane(station);return [x,z];}),
+  fremontPlate(155,615),fremontPlate(158,520),
   fremontPlate(158,378),fremontPlate(159,304),fremontPlate(160,285),
   fremontPlate(163,274),fremontPlate(171,264),fremontPlate(183,260),fremontPlate(206,259),
   fremontPlate(390,259),fremontPlate(710,259),fremontPlate(780,259),
