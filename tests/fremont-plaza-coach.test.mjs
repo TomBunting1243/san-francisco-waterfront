@@ -24,14 +24,15 @@ test('the Route 38 opens onto D, clears the crossing on departure and serves its
   const sample=(o,x,z,h=0)=>o.localToWorld(new T.Vector3(x,h,z));
   const ground=p=>new T.Raycaster(p.clone().setY(.05),new T.Vector3(0,-1,0),0,.028).intersectObjects(surfaces)[0]?.point.y;
   const at=t=>{city.update(t,720,false,'2026-11-29');city.poses.updateMatrixWorld(true);};
-  assert.equal(r.visible,false);
+  assert.equal(r.visible,false);assert.equal(city.fremontCoachAge,undefined);
   const remote=new T.PerspectiveCamera();
   remote.position.set(0,2,0);
   for(const t of [-300,-2])city.update(t,720,false,'2026-11-29',undefined,undefined,undefined,undefined,t,false,remote);
   assert.ok(plazaPlan([r.position.x,r.position.z])[0]>48,'coach remains staged until the visitor approaches');
+  assert.equal(city.fremontCoachAge,undefined);
   let last=Infinity;
   for(const t of [0,4,8,11,12,14,29,90]){
-    at(t);assert.equal(r.visible,true);
+    at(t);assert.equal(r.visible,true);assert.equal(city.fremontCoachAge,t);
     const nose=sample(front,6.14,0),[s]=plazaPlan([nose.x,nose.z]);
     if(t<12)assert.ok(s<last);
     else assert.ok(Math.abs(s-last)<.0001);
@@ -71,6 +72,7 @@ test('the Route 38 opens onto D, clears the crossing on departure and serves its
   see(atMarket);view(400);assert.deepEqual(r.position.toArray(),atMarket.toArray());
   see(camera.position.clone().add(new T.Vector3(0,1,0)));view(401);
   assert.ok(plazaPlan([r.position.x,r.position.z])[0]>48);
+  assert.equal(city.fremontCoachAge,undefined);
   city.update(402,720,false,'2027-01-16');assert.equal(r.visible,true);
   assert.equal(r.getObjectByName('V.A. HOSPITAL').visible,false);
   assert.equal(r.getObjectByName('48TH AVE').visible,false);

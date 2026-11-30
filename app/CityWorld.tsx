@@ -22,6 +22,7 @@ import {cinematicOrbit} from './cinematic-camera';
 import type {CinematicOpening} from './cinematic-player';
 import { clockArrivalFrame,clockArrivalFraming,openingCamera, openingLens, openingYaw, orbitOffset, dampCameraAxis, moveWaterfrontFocus } from './camera';
 import { harborStars, starVisibility } from './sky';
+import {updateFremontHallPassenger} from './fremont-hall-passenger';
 import {updateFremontPassenger} from './fremont-plaza-passengers';
 import {updateFoundryVisitor} from './foundry-visitor';
 import {updatePier14Visitors} from './pier14-visitors';
@@ -774,7 +775,6 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         if(sky)world.edgeFogColor.value.copy(coastalHorizon);
         world.edgeFogColor.value.convertLinearToSRGB();
         const roadSeconds=mode==='bridge'?rideSeconds:elapsed;
-        streetIllumination.update(roadSeconds,duskAmount,true,world.rainOnStone.value);
         world.nightInk.value=duskAmount;world.lampGlow.opacity=duskAmount*.96;
         world.coffeeMaterial.emissiveIntensity=duskAmount*2.6;
         if(!streetView)world.bayLights.update(duskAmount,reducedMotion.current?0:elapsed);
@@ -830,6 +830,24 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const courtyardChanged=courtyardOpen!==courtyardWasOpen||(courtyardOpen&&roadSeconds!==lastCourtyardTime);
         courtyardWasOpen=courtyardOpen;lastCourtyardTime=roadSeconds;
         const motionChanged=elapsed!==lastMotion||roadSeconds!==lastRoadMotion;
+        const localMinutes=lighting.hours*60+lighting.minutes;
+        const ambientTram=ambientStreetcarCall(roadSeconds,variant==='plaza');
+        const platformTime=mode==='streetcar'&&rides?rideSeconds-rides[0].washingtonRideArrival:
+          variant==='street'?-Infinity:ambientTram.t;
+        const ferryTime=mode==='streetcar'&&rides?rideSeconds-rides[0].museumLegDuration:
+          variant==='street'?-Infinity:ambientTram.ferryTime;
+        const passengerTime=mode==='streetcar'?ferryTime:variant==='street'?-Infinity:ambientTram.passengerTime;
+        const station=variant==='street'?((elapsed*.85+7)%32)-48:ambientTram.station;
+        const tramPose=driver?.body??streetcarPose(station);
+        const callChanged=platformTime!==previousPlatformTime;
+        const patioSheltered=snowfall||rain>.35;
+        if(motionChanged||callChanged||lastTransitMinute!==localMinutes||patioSheltered!==lastPatioSheltered){
+          const expressSeconds=customEpoch===undefined?Date.now()/1000+expressWallOffset:expressEpochSeconds+elapsed;
+          world.transit?.update(elapsed,localMinutes,patioSheltered,ferryClock.date,platformTime,tramPose,passengerTime,expressSeconds,roadSeconds,mode==='bridge',camera);
+          lastTransitMinute=localMinutes;lastPatioSheltered=patioSheltered;
+        }
+        const coachAge=world.transit?.fremontCoachAge;
+        streetIllumination.update(roadSeconds,duskAmount,true,world.rainOnStone.value,coachAge);
         const viewerChanged=camera.position.x!==figureViewX||camera.position.z!==figureViewZ;
         const pyxisPose=world.ferries.length&&(motionChanged||viewerChanged)?ferryPose(elapsed,0,ferryClock):null;
         if(motionChanged||viewerChanged||attendanceChanged||howardChanged||courtyardChanged||loadingChanged||visitorHourChanged){
@@ -859,25 +877,13 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           updatePier14Visitors(world.people,world.seatStart,world.pier14Visitors,elapsed,hoveredPerson);
           if(courtyardSlot>=0)updateCourtyardVisitor(world.people,courtyardSlot,roadSeconds,courtyardOpen,hoveredPerson===courtyardSlot?1:0);
           if(world.fremontPassengerSlot>=0)updateFremontPassenger(world.people,world.fremontPassengerSlot,expressEpochSeconds+roadSeconds,figureViewX,figureViewZ,hoveredPerson);
+          if(world.fremontHallSlot>=0){
+            const open=updateFremontHallPassenger(world.people,world.fremontHallSlot,roadSeconds,coachAge,figureViewX,figureViewZ,hoveredPerson);
+            world.updateFremontDoor(open);
+          }
           if(world.foundrySlot>=0)updateFoundryVisitor(world.people,world.foundrySlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.poetryGardenSlot>=0)updatePoetryGardenVisitor(world.people,world.poetryGardenSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           world.people.flush();
-        }
-        const localMinutes=lighting.hours*60+lighting.minutes;
-        const ambientTram=ambientStreetcarCall(roadSeconds,variant==='plaza');
-        const platformTime=mode==='streetcar'&&rides?rideSeconds-rides[0].washingtonRideArrival:
-          variant==='street'?-Infinity:ambientTram.t;
-        const ferryTime=mode==='streetcar'&&rides?rideSeconds-rides[0].museumLegDuration:
-          variant==='street'?-Infinity:ambientTram.ferryTime;
-        const passengerTime=mode==='streetcar'?ferryTime:variant==='street'?-Infinity:ambientTram.passengerTime;
-        const station=variant==='street'?((elapsed*.85+7)%32)-48:ambientTram.station;
-        const tramPose=driver?.body??streetcarPose(station);
-        const callChanged=platformTime!==previousPlatformTime;
-        const patioSheltered=snowfall||rain>.35;
-        if(motionChanged||callChanged||lastTransitMinute!==localMinutes||patioSheltered!==lastPatioSheltered){
-          const expressSeconds=customEpoch===undefined?Date.now()/1000+expressWallOffset:expressEpochSeconds+elapsed;
-          world.transit?.update(elapsed,localMinutes,patioSheltered,ferryClock.date,platformTime,tramPose,passengerTime,expressSeconds,roadSeconds,mode==='bridge',camera);
-          lastTransitMinute=localMinutes;lastPatioSheltered=patioSheltered;
         }
         if(motionChanged||loadingChanged)world.updateTraffic(roadSeconds,loading);
         world.updateApproach(roadSeconds,camera);

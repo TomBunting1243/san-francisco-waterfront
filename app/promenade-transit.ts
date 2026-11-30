@@ -509,5 +509,5 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
     }
     sync();
   }
-  update(0);return {root,poses,batch,update,setNight,get express(){return express;}};
+  update(0);return {root,poses,batch,update,setNight,get fremontCoachAge(){return fremont.serviceAge;},get express(){return express;}};
 }

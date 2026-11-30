@@ -108,7 +108,7 @@ export function addSalesforceTransitCenter(b:{id:number;p:number[][]},root:THREE
   }
   floor(f,-94,-15,-13,13,soffit,'#a9b5af');
   const glass=new FacadePanels();
-  addGrandHallFremontFront(f,glass,lights);
+  const doors=addGrandHallFremontFront(f,glass,lights);
   for(let x=-92;x<=-16;x+=4.5)for(const d of [-13.15,13])block(f,x,x+.20,d,d+.15,soffit,'#b6c1b9');
   // Exhibit A, p98: Beale elevator enclosure on the central island.
   block(f,79.1,85.1,-3.38,5.93,soffit,'#829797');
@@ -121,7 +121,7 @@ export function addSalesforceTransitCenter(b:{id:number;p:number[][]},root:THREE
     floor(f,s+x-.52,s+x+.52,d-.28,d+.28,soffit-.06,'#efe9d5',true);
     for(let i=first;i<first+4;i++)lights.set(i,.83);
   }
-  addFremontPlazaHall(f,lights,root,glass);
+  addFremontPlazaHall(f,lights,root,glass,doors);
   // Model the rooftop perimeter path as one continuous inset loop. The
   // planted roof, paths and deck all share the existing architecture batch.
   const path=(s:number,d:number,inset:number):Plan=>[(s+110)*(1-inset/220)-110,d*(1-inset/25)];

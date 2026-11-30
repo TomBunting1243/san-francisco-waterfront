@@ -3,8 +3,8 @@ import lamps from '../public/data/authored-street-lamps.json' with {type:'json'}
 
 export const approachLampSpacing=2.9,approachLampStart=1.35;
 
-// Only the explicitly tagged wearing surfaces sample this map. The existing
-// waterfront atlas still owns fixtures, signals, railside structures and walks.
+// Tagged pavement and street-level surfaces share this map of municipal poles.
+// Detailed waterfront fixtures also contribute through the local lamp atlas.
 export function authoredStreetField(){
   const pitch=.48,originX=-125,originZ=-161,width=466,height=342;
   const data=new Uint8Array(width*height);

@@ -104,10 +104,11 @@ export function createFremontPlazaCoach({front,rear,leaves,tailLights}:Articulat
   const plaza=track(0);
   const approachBounds=new THREE.Sphere(track(-23),.95),exitBounds=new THREE.Sphere(track(endDistance-3),.95);
   let entered:number|undefined,lastDistance=Infinity,lastDoors=-1;
+  let serviceAge:number|undefined;
   function update(elapsed:number,localMinutes:number,date?:string,camera?:THREE.Camera){
     const sign=fremontDestination(date,localMinutes);
     root.visible=sign!==undefined;
-    if(!sign){entered=undefined;return;}
+    if(!sign){entered=undefined;serviceAge=undefined;return;}
     hospital.visible=sign==='V.A. HOSPITAL';ocean.visible=sign==='48TH AVE';
     // Start the first approach as the viewer reaches the station. The bridge
     // ride spends several minutes out on the water before reaching downtown.
@@ -121,6 +122,7 @@ export function createFremontPlazaCoach({front,rear,leaves,tailLights}:Articulat
         entered=undefined;phase=0;
       }
     }
+    serviceAge=entered===undefined?undefined:phase;
     const coast=1-Math.min(phase/11,1);
     const distance=phase>release?outboundDistance(phase-release):-20*coast*coast;
     const doors=distance>=endDistance
@@ -138,5 +140,5 @@ export function createFremontPlazaCoach({front,rear,leaves,tailLights}:Articulat
       lastDoors=doors;
     }
   }
-  return {root,update,lightRanges};
+  return {root,update,lightRanges,get serviceAge(){return serviceAge;}};
 }

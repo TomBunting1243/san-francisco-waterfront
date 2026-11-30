@@ -210,8 +210,8 @@ function signalLenses(){
   const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false}));
   mesh.name='Operating SFMTA signal lenses';
   let previous=-1;
-  function update(aspects:[number,number],enabled:boolean,elapsed:number){
-    updatePedestrians(geo.index!,elapsed,enabled);
+  function update(aspects:[number,number],enabled:boolean,elapsed:number,coachAge?:number){
+    updatePedestrians(geo.index!,elapsed,enabled,coachAge);
     const rightFlash=aspects[1]===2&&THREE.MathUtils.euclideanModulo(elapsed,1)<.5;
     const local=signalAspects(elapsed+fremontClockOffset);
     const key=enabled?2*(9*(local[0]*3+local[1])+aspects[0]*3+aspects[1])+Number(rightFlash):162;
@@ -279,15 +279,20 @@ const illumination=`
 `;
 
 // One road-only attribute survives the rigid bake. 1/2 identify municipal
-// pavement and alleys, 3/4 the west bridge levels; approach values above
+// pavement and alleys, 3/4 the west bridge levels, 5 the street-facing surfaces of a frontage. Values above
 // 100 encode distance along the actual curved carriageway at .02-unit steps.
 const roadIllumination=`
   if(waterfrontStreetNight>.001 && civilRoad>.5){
     float flux=0.;
-    if(civilRoad<2.5){
+    if(civilRoad<2.5 || (civilRoad>4.5 && civilRoad<5.5)){
       vec2 uv=(waterfrontLightPosition.xz-measuredRoadBounds.xy)/measuredRoadBounds.zw;
       float measured=all(greaterThanEqual(uv,vec2(0.)))&&all(lessThanEqual(uv,vec2(1.)))?texture2D(measuredRoadField,uv).r:0.;
-      flux=civilRoad<1.5?.14+.65*measured:.065+.42*measured;
+      if(civilRoad>4.5){
+        // Broad, downward incident light from the same municipal lamp field.
+        // Fascias and vertical castings catch less than upward-facing ledges.
+        float up=inverseTransformDirection(normal,viewMatrix).y;
+        flux=(.055+.49*measured)*smoothstep(-.8,-.1,up)*(.44+.56*max(up,0.));
+      }else flux=civilRoad<1.5?.14+.65*measured:.065+.42*measured;
     }else if(civilRoad<4.5){
       vec2 offset=waterfrontLightPosition.xz-vec2(${bridgeLayout.origin.join(',')});
       float along=dot(offset,vec2(${Math.sin(bridgeLayout.angle)},${Math.cos(bridgeLayout.angle)}));
@@ -382,10 +387,10 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
     restore.push(()=>{if(mat.onBeforeCompile===installed){mat.onBeforeCompile=previous;mat.customProgramCacheKey=cache;mat.needsUpdate=true;}});
 
   }
-  function update(elapsed:number,dusk:number,enabled=true,rain=0){
+  function update(elapsed:number,dusk:number,enabled=true,rain=0,coachAge?:number){
     const phase=signalAspects(elapsed);night.value=enabled?THREE.MathUtils.smoothstep(dusk,.12,.92):0;
     wet.value=rain;
-    main.value.copy(colors[phase[0]]);cross.value.copy(colors[phase[1]]);lenses.update(phase,enabled,elapsed);
+    main.value.copy(colors[phase[0]]);cross.value.copy(colors[phase[1]]);lenses.update(phase,enabled,elapsed,coachAge);
   }
   update(0,0);
   function setCabLamp(position:THREE.Vector3,direction:THREE.Vector3,intensity:number){

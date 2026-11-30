@@ -1,3 +1,4 @@
+import {addFremontDoorLeaves} from './fremont-hall-doors.ts';
 import {plazaPoint as p} from './fremont-station-frame.ts';
 import type {FacadePanels} from './facade-panels.ts';
 
@@ -133,17 +134,28 @@ export function addGrandHallFremontFront(f:FacadePanels,glass:FacadePanels,light
   }
   for(const [a,b] of [[-4.8,-.12],[.12,4.8]]){
     const w=(b-a)/4;
-    face(glass,door,a,b,.15,9.9,'#b7c8c2');
+    const sliding=a>0;
+    if(sliding){
+      face(glass,door,a,b,2.46,9.9,'#b7c8c2');
+      for(const [lo,hi] of [[a,a+w],[b-w,b]]){
+        face(glass,door-.12,lo,hi,.15,2.46,'#b7c8c2');
+        face(f,door-.08,lo,hi,.15,.30,'#96a09b');
+      }
+    }else face(glass,door,a,b,.15,9.9,'#b7c8c2');
     for(let i=0;i<=4;i++){
       const d=a+i*w;
-      pier(door+.01,door+.11,d-.032,d+.032,.15,2.46,'#a4b0a9');
+      if(!sliding||i!==2){
+        const s=sliding?door-.15:door+.01;
+        pier(s,s+.10,d-.032,d+.032,.15,2.46,'#a4b0a9');
+      }
       if(i%2===0)pier(door+.01,door+.13,d-.05,d+.05,3.0,9.92,'#aab8b1');
     }
-    face(f,door+.12,a,b,.15,.30,'#96a09b');
+    if(!sliding)face(f,door+.12,a,b,.15,.30,'#96a09b');
     pier(door-.04,door+.24,a,b,2.46,3.03,'#a9b0a8');
     face(f,door+.25,a+.18,b-.18,2.48,2.53,'#e3e7db',.40);
     for(const h of [3.06,4.15,6.65,8.3])face(f,door+.15,a,b,h,h+.09,'#95a5a0');
   }
   pier(door-.05,door+.19,-.12,.12,.13,top,'#b8c2b9');
   face(f,door,-13,13,9.9,top,'#95a49e');
+  return addFremontDoorLeaves(glass);
 }

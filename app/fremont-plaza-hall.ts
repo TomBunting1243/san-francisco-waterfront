@@ -1,17 +1,19 @@
 import * as THREE from 'three';
+import {type addFremontDoorLeaves,setUpFremontDoor} from './fremont-hall-doors.ts';
 import {FacadePanels} from './facade-panels.ts';
 import type {FerryWalkPool} from './ferry-walk-lights.ts';
 import {plazaPoint as pt} from './fremont-station-frame.ts';
 
 export const bayEGlassName='Fremont Muni plaza / Bay E shelter glass';
-const glassMaterial=new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.25,
+const glassMaterial=new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,
   depthWrite:false,side:THREE.DoubleSide,roughness:.30,metalness:.03});
 glassMaterial.forceSinglePass=true;
 
 // TJPA July 2018 construction update, p7, and Mishalov's Fremont view:
 // glazed mezzanine behind the raking columns, white shelter with a level glass
 // roof at E, overhead lamps under both. Heights and spacing are photo fits.
-export function addFremontPlazaHall(f:FacadePanels,lights:Map<number,number>,root:THREE.Group,glass=new FacadePanels()){
+export function addFremontPlazaHall(f:FacadePanels,lights:Map<number,number>,root:THREE.Group,glass=new FacadePanels(),
+  leaves:ReturnType<typeof addFremontDoorLeaves>=[]){
   const pools:FerryWalkPool[]=[];
   const metal='#adbbb5',trim='#758984';
   const level=(s:number,t:number,d:number,e:number,h:number,ink:string,down=false)=>{
@@ -114,6 +116,9 @@ export function addFremontPlazaHall(f:FacadePanels,lights:Map<number,number>,roo
     const d=d0+.20+i*.10;
     sides(28.2,30.7,d,d+.074,.57,.61,metal);level(28.2,30.7,d,d+.074,.61,metal);
   }
-  const canopy=glass.mesh(glassMaterial);canopy.name=bayEGlassName;root.add(canopy);
+  const canopy=glass.mesh(glassMaterial);canopy.name=bayEGlassName;
+  const updateDoor=setUpFremontDoor(canopy,leaves);
+  if(updateDoor)root.userData.updateFremontDoor=updateDoor;
+  root.add(canopy);
   root.userData.fremontShelterPools=pools;
 }

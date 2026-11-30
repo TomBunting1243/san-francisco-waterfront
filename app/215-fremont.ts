@@ -177,11 +177,47 @@ function frontage(f:FacadePanels,w:Wall,width:number,bays:number,isFremont:boole
     const corner=inArcade&&i<3;
     if(corner)rooms.surface(soffit,'#abaea3',[0,0,.018,.018],.34,.68);
     else f.quad(soffit[0],soffit[1],soffit[2],soffit[3],'#abaea3');
-    if(!inArcade&&!cornerReturn)
+    // The last Howard bay still has a recessed sill from the arcade return
+    // to the next bay. Its threshold meets the public walk at the parcel edge.
+    if(!inArcade)
       f.quad(w(a,0),w(r,0),w(r,0,-recess),w(a,0,-recess),'#bcb9a9');
     if(corner)rooms.surface([w(a,4.12),w(b,4.12),w(b,4.70),w(a,4.70)],edge,
       [.017,.017,.044,.044],.34,.68);
     else panel(f,w,a,b,4.12,4.70,edge);
+  }
+}
+// SFFD high-pressure hydrant 1363, at the Howard end of the arcade. JLL's
+// street photograph (p10, far left) shows a pale casting, paired side caps
+// and a domed head about half the height of the pedestrian beside the pier.
+// The city point locates the base. Port directions and profile are photo fits.
+function cornerHydrant(f:FacadePanels){
+  const s=(294.497865-311)/7,t=(210.288114-206)/7;
+  const base=(.0394905-grade)/.06,cast='#d4d1c6',rim='#bcb9ad',bonnet='#d9d6cd';
+  const p=(ds:number,dt:number,h:number)=>point(s+ds,t+dt,base+h);
+  const shell=(i:number,r:number,h:number)=>p(r*Math.cos(i*Math.PI/4),r*Math.sin(i*Math.PI/4),h);
+  const profile=[
+    [-.035,.106],[.40,.106],[.49,.136],[.59,.135],[.615,.153],
+    [.65,.153],[.72,.11],[.785,.055],[.785,.037],[.825,.037],
+  ];
+  for(let i=0;i<8;i++){
+    for(let j=1;j<profile.length;j++){
+      const [h,r]=profile[j-1],[k,q]=profile[j];
+      f.quad(shell(i,r,h),shell(i+1,r,h),shell(i+1,q,k),shell(i,q,k),j<4?cast:j<6?rim:bonnet);
+    }
+    f.triangle(p(0,0,.825),shell(i,.037,.825),shell(i+1,.037,.825),bonnet);
+  }
+  // One capped boss faces the Howard curb. The two side bosses form the
+  // short transverse silhouette visible above the barrel in the street photo.
+  for(const [ds,dt] of [[-1,0],[0,-1],[0,1]]){
+    const ring=(i:number,length:number,r:number)=>{
+      const angle=i*Math.PI/3;
+      return p(ds*length-dt*r*Math.cos(angle),dt*length+ds*r*Math.cos(angle),.483+r*Math.sin(angle));
+    };
+    for(let i=0;i<6;i++){
+      f.quad(ring(i,.087,.067),ring(i+1,.087,.067),ring(i+1,.193,.070),ring(i,.193,.070),cast);
+      f.quad(ring(i,.193,.070),ring(i+1,.193,.070),ring(i+1,.218,.055),ring(i,.218,.055),bonnet);
+      f.triangle(p(ds*.218,dt*.218,.483),ring(i,.218,.055),ring(i+1,.218,.055),bonnet);
+    }
   }
 }
 const lower:Plan[]=[[0,0],[68.5,0],[68.5,82.6],[41.4,82.6],[41.4,54.8],[38.8,54.8],[38.8,49.8],[35.2,49.8],[35.2,46.2],[31.3,46.2],[31.3,41.1],[0,41.1]];
@@ -192,6 +228,7 @@ export function add215Fremont(building:{id:number},root:THREE.Group,windows:Pane
   if(building.id!==192883909)return false;
   const rooms=new OfficeGlass(),f=new FacadePanels(),fremont=wall(0,0,1,0),howard=wall(0,41.1,0,-1);
   sides(f,lower,0,29.18,'#aead9f',true);lid(f,lower,29.18,roof);
+  const streetFrontStart=f.positions.length/3;
   frontage(f,fremont,68.5,11,true,windows,rooms);frontage(f,howard,41.1,7,false,windows,rooms);
   // Eleven structural bays span the Fremont wall; the first seven are the
   // open retail arcade. Use the actual arcade pitch on both levels.
@@ -202,12 +239,19 @@ export function add215Fremont(building:{id:number},root:THREE.Group,windows:Pane
   const guards=new FacadePanels();arcadeDeck(f);arcadeGuard(f,guards);
   // Closed side of the arcade where the southern flush frontage begins.
   panel(f,wall(arcade,2.7,0,-1),0,2.7,0,4.12,stone);
+  const streetFrontEnd=f.positions.length/3;
   offices(f,fremont,68.5,11,pitch,i=>i<7,windows,rooms,fremontRooms);
   offices(f,howard,41.1,7,41.1/7,i=>i===6,windows,rooms,howardRooms);
   sides(f,top,29.18,33.78,'#879b9c');lid(f,top,33.78,roof);
   for(let s=pitch;s<65;s+=pitch)panel(f,wall(2.9,2.7,1,0),s-2.9,s-2.76,29.18,33.78,metal,.018);
   box(f,31.6,23.3,53.6,40.0,33.78,37.70,'#929690');
-  const mesh=f.mesh(material);mesh.name='215 Fremont Street / recessed retail arcade';root.add(mesh);
+  const hydrantStart=f.positions.length/3;
+  cornerHydrant(f);
+  const mesh=f.mesh(material);
+  const exposure=new Uint8Array(mesh.geometry.attributes.position.count);
+  exposure.fill(5,streetFrontStart,streetFrontEnd);exposure.fill(5,hydrantStart);
+  mesh.geometry.setAttribute('roadExposure',new THREE.BufferAttribute(exposure,1));
+  mesh.name='215 Fremont Street / recessed retail arcade';root.add(mesh);
   const lit=rooms.mesh(material);lit.name='215 Fremont / occupied office glazing';
   lit.geometry.setAttribute('facadeGrid',new THREE.Float32BufferAttribute(rooms.grid,4));
   mesh.add(lit);
