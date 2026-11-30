@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {FacadePanels,type FacadePoint} from './facade-panels.ts';
 
 import {add405BankBay} from './foundry-bank.ts';
+import {addFoundryTerrace} from './foundry-terrace.ts';
 import {addFoundryPlazaApron} from './foundry-plaza-apron.ts';
 import {addFoundryPlazaGardens} from './foundry-plaza-gardens.ts';
 import {addFoundryPlazaGlass,bakeFoundryPlazaSpill} from './foundry-plaza-glass.ts';
@@ -245,6 +246,7 @@ export function addFoundrySquare(building:{id:number},root:THREE.Group,windows:W
   const firstPlazaVertex=f.positions.length/3;
   addFoundryPlazaGardens(f,isSouth,point);
   addFoundryPlazaApron(f,isSouth,point);
+  if(isSouth)addFoundryTerrace(f,point);
   const mesh=f.mesh(material),light=new Uint8Array(f.positions.length);
   for(const [vertex,rgb] of illumination)light.set(rgb,vertex*3);
   bakeFoundryPlazaSpill(f,firstPlazaVertex,isSouth,light,point([0,0],0));

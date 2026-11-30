@@ -238,7 +238,8 @@ test('ferry hulls and wakes share the waterfront mist bank and one weather-drive
   assert.equal(world.fremontHallSlot,world.fremontPassengerSlot+1);
   assert.equal(world.arcadeVisitorSlot,world.fremontHallSlot+1);
   assert.ok(world.people.isHidden(world.arcadeVisitorSlot));
-  assert.equal(world.seatStart,world.arcadeVisitorSlot+1);
+  assert.equal(world.cafeStaffSlot,world.arcadeVisitorSlot+1);
+  assert.equal(world.seatStart,world.cafeStaffSlot+1);
   assert.ok(world.people.isHidden(world.fremontHallSlot));
   const hallGlass=world.root.getObjectByName('Fremont Muni plaza / Bay E shelter glass');
   world.updateFremontDoor(1);assert.equal(hallGlass.morphTargetInfluences[0],1);
@@ -246,7 +247,8 @@ test('ferry hulls and wakes share the waterfront mist bank and one weather-drive
   assert.equal(world.courtyardSlot,world.seatStart+world.pier14Visitors.length);
   assert.equal(world.foundrySlot,world.courtyardSlot+1);
   assert.equal(world.poetryGardenSlot,world.foundrySlot+1);
-  assert.equal(world.walkerHeads.count,world.poetryGardenSlot+1);
+  assert.equal(world.cafeVisitorSlot,world.poetryGardenSlot+1);
+  assert.equal(world.walkerHeads.count,world.cafeVisitorSlot+1);
   const pyxis=world.ferries[0],positions=pyxis.children[0].geometry.getAttribute('position');
   const version=positions.version;
   world.updatePyxisBoardingDoor(pyxis,1);

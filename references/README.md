@@ -15,9 +15,9 @@ Follow the research behind the city, from the Ferry Building’s clock and arcad
 
 | Measure | Recorded amount |
 |---|---:|
-| Cited publication, image, data and source URLs | 936 |
+| Cited publication, image, data and source URLs | 939 |
 | Survey asset URLs | 2,484 (92 also directly cited) |
-| Distinct URLs across both registers | 3,328 |
+| Distinct URLs across both registers | 3,331 |
 | Shipped geographic JSON files | 46 files · 9,441,300 bytes |
 | Other shipped data JSON (portrait, wordmark, radar palette, tides and timetables) | 5 files · 54,918 bytes |
 | Measured input files in the [asset register](SURVEY-ASSETS.csv) | 2,484 files · 989,459,651 bytes |
@@ -94,9 +94,9 @@ Each URL has one entry. Page and sheet fragments share an entry and retain their
 - [Photographs and imagery](#photographs-and-imagery) · 382
 - [Maps and plans](#maps-and-plans) · 67
 - [Data and services](#data-and-services) · 74
-- [Reports and technical documents](#reports-and-technical-documents) · 133
+- [Reports and technical documents](#reports-and-technical-documents) · 134
 - [Licenses and credits](#licenses-and-credits) · 11
-- [Additional published sources](#additional-published-sources) · 269
+- [Additional published sources](#additional-published-sources) · 271
 
 ### Photographs and imagery
 
@@ -308,7 +308,7 @@ Each URL has one entry. Page and sheet fragments share an entry and retain their
 - [Clarion Partners / JLL, exterior photograph, p. 10](https://res.cloudinary.com/jll-global-sandbox/image/upload/v1760142537/MyListing/public/prod/property-664506/215-fremont-brochure-final.pdf#page=10) · res.cloudinary.com · [page=4](https://res.cloudinary.com/jll-global-sandbox/image/upload/v1760142537/MyListing/public/prod/property-664506/215-fremont-brochure-final.pdf#page=4) · [page=6](https://res.cloudinary.com/jll-global-sandbox/image/upload/v1760142537/MyListing/public/prod/property-664506/215-fremont-brochure-final.pdf#page=6) · [page=8](https://res.cloudinary.com/jll-global-sandbox/image/upload/v1760142537/MyListing/public/prod/property-664506/215-fremont-brochure-final.pdf#page=8) — [Fremont and Howard from four viewpoints](../references/RESEARCH-SOURCES.md#fremont-and-howard-from-four-viewpoints) · [Fremont at Howard after dark](../references/RESEARCH-SOURCES.md#fremont-at-howard-after-dark)
 - [JLL plans and elevation photograph](https://res.cloudinary.com/jll-global-sandbox/image/upload/v1778042086/MyListing/public/prod/property-877010/160-spear-sublease-2026-brochure.pdf) · res.cloudinary.com — [160 Spear](../references/RESEARCH-SOURCES.md#160-spear) · [Spear, Main and Beale](../references/WATERFRONT-REFERENCE-AUDIT.md#spear-main-and-beale)
 - [Owner’s brochure and photographs](https://res.cloudinary.com/jll-global-sandbox/image/upload/v1780109451/MyListing/public/prod/property-875665/market-center-brochure-5-26.pdf) · res.cloudinary.com — [Market Center, Rincon Hill and downtown tower elevations](../references/WATERFRONT-REFERENCE-AUDIT.md#market-center-rincon-hill-and-downtown-tower-elevations)
-- [Nuveen / JLL ground-floor plan, p. 4](https://res.cloudinary.com/marketsphere/image/upload/hbtb75ddbfltzldarfcn.pdf#page=1) · res.cloudinary.com · [page=4](https://res.cloudinary.com/marketsphere/image/upload/hbtb75ddbfltzldarfcn.pdf#page=4) — [Fremont and Howard from four viewpoints](../references/RESEARCH-SOURCES.md#fremont-and-howard-from-four-viewpoints) · [The First Street plazas at Foundry Square](../references/RESEARCH-SOURCES.md#the-first-street-plazas-at-foundry-square)
+- [Nuveen / JLL ground-floor plan, p. 4](https://res.cloudinary.com/marketsphere/image/upload/hbtb75ddbfltzldarfcn.pdf#page=1) · res.cloudinary.com · [page=2](https://res.cloudinary.com/marketsphere/image/upload/hbtb75ddbfltzldarfcn.pdf#page=2) · [page=4](https://res.cloudinary.com/marketsphere/image/upload/hbtb75ddbfltzldarfcn.pdf#page=4) — [Fremont and Howard from four viewpoints](../references/RESEARCH-SOURCES.md#fremont-and-howard-from-four-viewpoints) · [The First Street plazas at Foundry Square](../references/RESEARCH-SOURCES.md#the-first-street-plazas-at-foundry-square)
 - [four center retail · resizer.otstatic.com](https://resizer.otstatic.com/v2/photos/xlarge/1/92332303.jpg) · resizer.otstatic.com — [four center retail](../app/four-center-retail.ts#L18)
 - [Park Tower corner, Jessica Christian, San Francisco Chronicle, 2021](https://s.hdnux.com/photos/01/23/00/15/21758823/3/rawImage.jpg) · s.hdnux.com — [Howard Street from Beale to Main](../references/WATERFRONT-REFERENCE-AUDIT.md#howard-street-from-beale-to-main)
 - [existing exterior photograph](https://s.hdnux.com/photos/11/37/30/2487820/6/1920x0.jpg) · s.hdnux.com — [Architecture added or corrected in this pass](../references/WATERFRONT-REFERENCE-AUDIT.md#architecture-added-or-corrected-in-this-pass)
@@ -734,6 +734,7 @@ Each URL has one entry. Page and sheet fragments share an entry and retain their
 - [International Padel Federation rules, contemporary edition](https://www.padelfip.com/wp-content/uploads/2023/02/REGULATIONS-OF-THE-GAME-OF-PADEL.pdf) · padelfip.com — [Park Padel beside Vaillancourt Fountain](../references/WATERFRONT-REFERENCE-AUDIT.md#park-padel-beside-vaillancourt-fountain)
 - [permit index for 451 Sixth](https://www.permitgraph.org/contractor/clear-channel-outdoor-821059) · permitgraph.org — [Roadside signs](../references/WATERFRONT-REFERENCE-AUDIT.md#roadside-signs)
 - [Belle general arrangement](https://www.pinnaclemarine.com/wp-content/uploads/2024/10/833-1001-General-Arrangements-1.pdf) · pinnaclemarine.com — [Reconstructing the view from the Ferry Building](../references/WATERFRONT-REFERENCE-AUDIT.md#reconstructing-the-view-from-the-ferry-building)
+- [Southern Station newsletter, p. 14](https://www.sanfranciscopolice.org/s3fs-public/2019-05/SFPD-Southern-Newsletter-2019-04-01.pdf#page=14) · sanfranciscopolice.org — [The First Street plazas at Foundry Square](../references/RESEARCH-SOURCES.md#the-first-street-plazas-at-foundry-square)
 - [City financing and address record](https://www.sf.gov/sites/default/files/2022-12/CASanFrancisco07a-FIN.pdf) · sf.gov — [388 Market, 77 Beale, and The Avery](../references/WATERFRONT-REFERENCE-AUDIT.md#388-market-77-beale-and-the-avery)
 - [tenant’s 99 Green exterior exhibit, p. 19](https://www.sf.gov/sites/default/files/2024-03/Item%202c.%20LBR-2023-24-032%20GFDS%20Engineers.pdf) · sf.gov — [Reconstructing the view from the Ferry Building](../references/WATERFRONT-REFERENCE-AUDIT.md#reconstructing-the-view-from-the-ferry-building)
 - [Arts Commission pitch map](https://www.sfartscommission.org/sites/default/files/30.%20Embarcadero%20Plaza%20by%20the%20Ferry%20Building_Temp%20Art%20Map.pdf) · sfartscommission.org — [The Ferry plazas and the foot of Market](../references/WATERFRONT-REFERENCE-AUDIT.md#the-ferry-plazas-and-the-foot-of-market)
@@ -977,6 +978,7 @@ Each URL has one entry. Page and sheet fragments share an entry and retain their
 - [Project Management Advisors](https://www.pmainc.com/project/park-tower-at-transbay/) · pmainc.com — [Park Tower](../references/RESEARCH-SOURCES.md#park-tower) · [Spear, Main and Beale](../references/WATERFRONT-REFERENCE-AUDIT.md#spear-main-and-beale)
 - [Port of Oakland crane dimensions](https://www.portofoakland.com/building-giant-cranes) · portofoakland.com — [Rincon Center, Spear Street and Maritime Plaza](../references/WATERFRONT-REFERENCE-AUDIT.md#rincon-center-spear-street-and-maritime-plaza)
 - [PROP fleet](https://www.propsf.net/the-boats) · propsf.net — [Ferry Routes](../references/RESEARCH-SOURCES.md#ferry-routes) · [Ferries at the downtown terminal](../references/WATERFRONT-REFERENCE-AUDIT.md#ferries-at-the-downtown-terminal)
+- [Q Specialty Coffee locations](https://www.qspecialtycoffee.com/) · qspecialtycoffee.com — [The First Street plazas at Foundry Square](../references/RESEARCH-SOURCES.md#the-first-street-plazas-at-foundry-square)
 - [ROMA's Ferry Building Area project](https://www.romacollaborative.com/ferry-building-area) · romacollaborative.com — [ferry market platform](../app/ferry-market-platform.ts#L12) · [November architecture and signs](../references/WATERFRONT-REFERENCE-AUDIT.md#november-architecture-and-signs) · [Ferry Terminal platforms and the Market crossing](../references/WATERFRONT-REFERENCE-AUDIT.md#ferry-terminal-platforms-and-the-market-crossing)
 - [Public Works’ 2016 location list](https://www.scribd.com/doc/307122090/News-Rack-Pedestal-Locations-List-Address-Only#:~:text=FREMONT%20ST%3A%20HOWARD%20ST%20intersection) · scribd.com — [Fremont and Howard from four viewpoints](../references/RESEARCH-SOURCES.md#fremont-and-howard-from-four-viewpoints)
 - [SEC property description](https://www.sec.gov/Archives/edgar/data/1013611/000153949717001146/n980_ts-x7.htm) · sec.gov — [211 Main](../references/RESEARCH-SOURCES.md#211-main)
@@ -1040,6 +1042,7 @@ Each URL has one entry. Page and sheet fragments share an entry and retain their
 - [Project engineer’s account of the removed entry column, tree court and terrace](https://www.structuremag.org/article/the-bay-area-metro-center/) · structuremag.org — [Bay Area Metro Center](../references/RESEARCH-SOURCES.md#bay-area-metro-center)
 - [Restaurant closing and owner interview](https://www.tablehopper.com/newsletter/this-weeks-tablehopper-memory-lane-free/) · tablehopper.com — [Fremont to Howard from the bridge passenger seat](../references/WATERFRONT-REFERENCE-AUDIT.md#fremont-to-howard-from-the-bridge-passenger-seat)
 - [Property record](https://www.theeastcut.org/open-space/120-howard-st/) · theeastcut.org — [howard public courtyard](../app/howard-public-courtyard.ts#L24) · [188 Spear and the public garden at 120 Howard](../references/RESEARCH-SOURCES.md#188-spear-and-the-public-garden-at-120-howard)
+- [Patrick Wong, November 10, 2026](https://www.theinfatuation.com/san-francisco/reviews/q-specialty-coffee-soma) · theinfatuation.com — [The First Street plazas at Foundry Square](../references/RESEARCH-SOURCES.md#the-first-street-plazas-at-foundry-square)
 - [market historic frontages · www.thespear.com](https://www.thespear.com/) · thespear.com — [market historic frontages](../app/market-historic-frontages.ts#L163)
 - [180 Spear operator](https://www.tinsf.com/locations) · tinsf.com — [Shopfront](../references/RESEARCH-SOURCES.md#shopfront) · [Spear, Main and Beale](../references/WATERFRONT-REFERENCE-AUDIT.md#spear-main-and-beale)
 - [Treasure Island Ferry](https://www.tisf.com/ferry) · tisf.com — [Ferry Routes](../references/RESEARCH-SOURCES.md#ferry-routes) · [Ferries at the downtown terminal](../references/WATERFRONT-REFERENCE-AUDIT.md#ferries-at-the-downtown-terminal)

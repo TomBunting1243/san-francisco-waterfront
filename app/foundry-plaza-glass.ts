@@ -1,3 +1,4 @@
+import {addFoundryCafe} from './foundry-cafe.ts';
 import {FacadePanels,type FacadePoint} from './facade-panels.ts';
 
 type Wall=(s:number,h:number,d?:number)=>FacadePoint;
@@ -38,35 +39,43 @@ export function addFoundryPlazaGlass(f:FacadePanels,at:Wall,length:number,height
   const side=[jamb(0,0),jamb(0,shop),jamb(lobby,shop),jamb(lobby,0)] as FacadePoint[];
   if(joinsAtStart)side.reverse();
   f.quad(side[0],side[1],side[2],side[3],'#898f88');
+  // Four bays at the First Street end of the north-facing 405 return.
+  // The separate east-side lobby retains its own entrance and ceiling.
+  const cafeStart=south&&joinsAtStart?columns-4:columns;
+  if(cafeStart<columns){
+    const width=length-cafeStart*pitch;
+    addFoundryCafe(f,(s,h,d)=>at(cafeStart*pitch+s,h,shop+d),width,width-2.80,light);
+  }
   for(let i=0;i<columns;i++){
     const a=i*pitch,b=(i+1)*pitch,center=a+pitch*.5;
     const glow=(south?.80:.41)*(.85+.15*Math.cos(i*2.7));
     // Recess paired doors within the straight plaza storefront. The leasing
     // plan locates entrances. Leaf widths and the setback are fitted details.
     const entrance=i===Math.floor(columns/2);
-    if(entrance){
-      const l=center-.96,r=center+.96,depth=shop-.70;
-      pane(a,l,0,2.52,shop,'#62716e',glow*.34);
-      pane(r,b,0,2.52,shop,'#62716e',glow*.34);
-      f.quad(at(l,0,shop),at(l,0,depth),at(l,2.52,depth),at(l,2.52,shop),'#889895');
-      f.quad(at(r,0,depth),at(r,0,shop),at(r,2.52,shop),at(r,2.52,depth),'#889895');
-      f.quad(at(l,2.52,depth),at(r,2.52,depth),at(r,2.52,shop),at(l,2.52,shop),'#929389');
-      f.quad(at(l,.023,shop),at(r,.023,shop),at(r,.023,depth),at(l,.023,depth),'#918e80');
-      for(const [start,end] of [[l,center],[center,r]]){
-        pane(start,end,.023,.17,depth,'#676f6a');
-        pane(start,end,.17,2.52,depth,'#456160',glow*.23);
+    const cafe=i>=cafeStart;
+    if(!cafe){
+      if(entrance){
+        const l=center-.96,r=center+.96,depth=shop-.70;
+        pane(a,l,0,2.52,shop,'#62716e',glow*.34);
+        pane(r,b,0,2.52,shop,'#62716e',glow*.34);
+        f.quad(at(l,0,shop),at(l,0,depth),at(l,2.52,depth),at(l,2.52,shop),'#889895');
+        f.quad(at(r,0,depth),at(r,0,shop),at(r,2.52,shop),at(r,2.52,depth),'#889895');
+        f.quad(at(l,2.52,depth),at(r,2.52,depth),at(r,2.52,shop),at(l,2.52,shop),'#929389');
+        f.quad(at(l,.023,shop),at(r,.023,shop),at(r,.023,depth),at(l,.023,depth),'#918e80');
+        for(const [start,end] of [[l,center],[center,r]]){
+          pane(start,end,.023,.17,depth,'#676f6a');
+          pane(start,end,.17,2.52,depth,'#456160',glow*.23);
+        }
+        pane(center-.03,center+.03,.17,2.52,depth+.024,'#87918b');
+        for(const offset of [-.17,.17])pane(center+offset-.02,center+offset+.02,.88,1.22,depth+.08,'#bbb8a5');
+      }else{
+        pane(a,b,0,.28,shop,'#626864');
+        pane(a,b,.28,2.52,shop,i%3===1?'#696e63':'#657471',glow*.37);
       }
-      pane(center-.03,center+.03,.17,2.52,depth+.024,'#87918b');
-      for(const offset of [-.17,.17])pane(center+offset-.02,center+offset+.02,.88,1.22,depth+.08,'#bbb8a5');
-    }else{
-      pane(a,b,0,.28,shop,'#626864');
-      pane(a,b,.28,2.52,shop,i%3===1?'#696e63':'#657471',glow*.37);
+      pane(a,b,2.64,5.35,shop,'#64827e',glow*.86);
     }
-    pane(a,b,2.52,2.64,shop,trim);
-    pane(a,b,2.64,5.35,shop,'#64827e',glow*.86);
-    pane(a,b,5.35,5.48,shop,trim);
     pane(a,b,5.48,lobby,shop,'#738b84',glow*.79);
-    pane(center-.05,center+.05,entrance?2.64:.28,lobby,shop+.055,'#62716b');
+    pane(center-.05,center+.05,cafe?5.48:entrance?2.64:.28,lobby,shop+.055,'#62716b');
     underside(a,b,shop,-1.52,glow);underside(a,b,-1.52,0,glow*.63);
     const x=center-.055;
     f.quad(at(x,lobby-.018,-1.7),at(x+.11,lobby-.018,-1.7),at(x+.11,lobby-.018,-1.55),at(x,lobby-.018,-1.55),'#dfdac2');
@@ -88,9 +97,7 @@ export function addFoundryPlazaGlass(f:FacadePanels,at:Wall,length:number,height
       const lo=lobby+(height-lobby)*floor/5,hi=lobby+(height-lobby)*(floor+1)/5;
       const occupied=(floor*3+Math.floor(i/3)+(joinsAtStart?1:0)+(south?2:0))%5;
       const intensity=occupied<2?(south?.78:.40):occupied===3?.105:.025;
-      pane(a,b,lo,lo+.36,inner,'#557a7b');
       pane(a,b,lo+.36,hi-.97,inner,['#527b80','#53777d','#638487','#4e707a'][(i+floor)%4],intensity,occupied!==3);
-      pane(a,b,hi-.97,hi-.86,inner,trim);
       pane(a,b,hi-.86,hi,inner,'#779295',intensity*.86,occupied!==3);
     }
     // Outer fittings and the rear glass are separated by the wall cavity.
@@ -100,6 +107,15 @@ export function addFoundryPlazaGlass(f:FacadePanels,at:Wall,length:number,height
       const y=lobby+(height-lobby)*(floor+.48)/5;
       pane(center-.18,center+.18,y-.065,y+.065,.01,'#a8b6b3');
     }
+  }
+  // Unlit, coplanar rails run through neighboring bays. Give each course
+  // one face; the differently lit office panes remain independently shaded.
+  pane(0,cafeStart*pitch,2.52,2.64,shop,trim);
+  pane(0,length,5.35,5.48,shop,trim);
+  for(let floor=0;floor<5;floor++){
+    const lo=lobby+(height-lobby)*floor/5,hi=lobby+(height-lobby)*(floor+1)/5;
+    pane(0,length,lo,lo+.36,inner,'#557a7b');
+    pane(0,length,hi-.97,hi-.86,inner,trim);
   }
   // The outer screen reads blue-green even when offices behind it are lit.
   // Continuous rails take two triangles each along the entire return.

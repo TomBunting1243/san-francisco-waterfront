@@ -25,6 +25,7 @@ import { harborStars, starVisibility } from './sky';
 import {updateFremontHallPassenger} from './fremont-hall-passenger';
 import {updateFremontPassenger} from './fremont-plaza-passengers';
 import {updateArcadeVisitor} from './fremont-arcade-visitor';
+import {updateFoundryCafeVisitor} from './foundry-cafe-visitor';
 import {updateFoundryVisitor} from './foundry-visitor';
 import {updatePier14Visitors} from './pier14-visitors';
 import {howardBealeAttendance,howardBealeWalkerCount} from './howard-beale-walkers';
@@ -884,6 +885,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           }
           if(world.arcadeVisitorSlot>=0)updateArcadeVisitor(world.people,world.arcadeVisitorSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.foundrySlot>=0)updateFoundryVisitor(world.people,world.foundrySlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
+          if(world.cafeVisitorSlot>=0)updateFoundryCafeVisitor(world.people,world.cafeVisitorSlot,world.cafeStaffSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.poetryGardenSlot>=0)updatePoetryGardenVisitor(world.people,world.poetryGardenSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           world.people.flush();
         }

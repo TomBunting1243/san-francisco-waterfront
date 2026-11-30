@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {addFoundryTerrace} from '../app/foundry-terrace.ts';
 import {addFoundryPlazaGardens} from '../app/foundry-plaza-gardens.ts';
 import {FacadePanels} from '../app/facade-panels.ts';
 import {addFoundrySquare} from '../app/foundry-square.ts';
@@ -42,10 +43,12 @@ test('one opaque mesh per address replaces both the low north parent and its gen
     assert.equal(addFoundrySquare({id:1410037751},group,windows),true);
     assert.equal(addFoundrySquare({id:192883909},group,windows),false);
     assert.equal(group.children.length,1);assert.equal(windows.length,count);assert.ok(count>=20&&count<55);
-    const garden=new FacadePanels();
-    addFoundryPlazaGardens(garden,id===136104349,([u,v],h)=>[u,h,v]);
-    assert.ok((mesh.geometry.index.count-garden.indices.length)/3<4000);
-    assert.ok(mesh.geometry.index.count/3<9400);assert.equal(mesh.material.transparent,false);
+    const garden=new FacadePanels(),terrace=new FacadePanels(),point=([u,v],h)=>[u,h,v];
+    addFoundryPlazaGardens(garden,id===136104349,point);
+    if(id===136104349)addFoundryTerrace(terrace,point);
+    const buildingAndGarden=(mesh.geometry.index.count-terrace.indices.length)/3;
+    assert.ok(buildingAndGarden-garden.indices.length/3<4000);
+    assert.ok(buildingAndGarden<9400);assert.equal(mesh.material.transparent,false);
     for(const p of windows){
       const n=new T.Vector3(Math.sin(p.ry),0,Math.cos(p.ry)),q=new T.Vector3(p.x,p.y,p.z);
       const hit=ray(mesh,q.clone().addScaledVector(n,.001),q.clone().addScaledVector(n,-.01));

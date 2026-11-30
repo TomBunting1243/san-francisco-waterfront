@@ -62,11 +62,12 @@ test('seeking the courtyard visitor preserves every other reserved pedestrian sl
   assert.equal(city.courtyardSlot,slot);
   assert.equal(city.foundrySlot,slot+1);
   assert.equal(city.poetryGardenSlot,slot+2);
-  const cast=city.poetryGardenSlot+1,seated=city.pier14Visitors.length+3;
+  assert.equal(city.cafeVisitorSlot,slot+3);
+  const cast=city.cafeVisitorSlot+1,seated=city.pier14Visitors.length+4;
   assert.equal(city.walkerHeads.count,cast);
   assert.equal(people.group.getObjectByName('Contour trousers').count,2*(cast+seated));
   assert.ok(people.isHidden(city.foundrySlot)&&people.isHidden(city.poetryGardenSlot));
-  assert.ok(people.isHidden(slot));
+  assert.ok(people.isHidden(slot)&&people.isHidden(city.cafeStaffSlot)&&people.isHidden(city.cafeVisitorSlot));
   const poses=people.bodies.instanceMatrix.array.slice(0,slot*16);
   updateCourtyardVisitor(people,slot,32,true);assert.ok(!people.isHidden(slot));
   const sample=people.bodies.instanceMatrix.array.slice(slot*16);
