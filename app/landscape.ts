@@ -109,6 +109,7 @@ import {addBridgeview} from './bridgeview.ts';
 import {add221Main} from './221-main.ts';
 import {add360Spear} from './360-spear.ts';
 import {add160Spear} from './160-spear.ts';
+export {updatePoetryGardenVisitor} from './poetry-garden-visitor.ts';
 export {courtyardVisitorOpen,updateCourtyardVisitor} from './howard-courtyard-visitor.ts';
 import {addOneSteuartLane} from './one-steuart-lane.ts';
 import {add188Spear,spearCanopyGlassName} from './188-spear.ts';
@@ -652,7 +653,9 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   const passengerStart=walkerCount+residentPositions.length,fremontPassengerSlot=passengerStart+ferryPassengerCount,seatStart=fremontPassengerSlot+1;
   const courtyardSlot=seatStart+pier14Visitors.length;
   const foundrySlot=courtyardSlot+1;
-  const people=createPeople(foundrySlot+1,pier14Visitors.length+2);
+  const poetryGardenSlot=foundrySlot+1;
+  const people=createPeople(poetryGardenSlot+1,pier14Visitors.length+3);
+  people.hide(poetryGardenSlot);
   people.hide(fremontPassengerSlot);
   people.hide(foundrySlot);
   people.hide(courtyardSlot);
@@ -979,7 +982,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     boardingBrows.update(i,pose);
   });
   freezeBakedArchitecture(root,architectureChunks,moving);
-  const result={ root, cycleContacts, tidalPanes,updateTide, windowMesh, clockCenter:new THREE.Vector3(hall.towerX,2.035,hall.towerZ), seatStart, courtyardSlot, foundrySlot, fremontPassengerSlot, updateFerryPassengers, updatePyxisBoardingDoor, glassSky:facadeClock.glassSky,setFacadeClock:facadeClock.setFacadeClock, pier14Visitors, ferryClock, streetGlobes, boardingBrows, updateBridgeTraffic:bridgeTraffic.update, updateTraffic:convoy.update, walkerCount, skaters:skaters as ReturnType<typeof createPlazaSkaters>|undefined, transit:transit as typeof transit|undefined, ferryFlag:ferryFlag as typeof ferryFlag|undefined, leafSun, treeDraw, treeBatches, ferryMarket, lampGlow, nightInk, relief, updateApproach, updateMarina:southernWaterfront.updateMarina, hullShadows, ...bayWeather, sailboats, fireboat:fireboat as ReturnType<typeof createFireboat>|undefined, architectureChunks, residentPositions, coffeeMaterial, ferryConnections, pierSupports, people, streetcarGlazing:streetcar.glazing, streetcarLamp:streetcar.lamp, seaMist, rainOnStone, bayLights, roadLightMaterial, edgeFogColor, waterMaterial, waterTime, windowMaterial, ferries, cars, tram, gulls, birds, walkers, walkerHeads, traffic, cyclists, seaLion, sealFlippers, hitTargets, clockHands, ferryBuilding };
+  const result={ root, cycleContacts, tidalPanes,updateTide, windowMesh, clockCenter:new THREE.Vector3(hall.towerX,2.035,hall.towerZ), seatStart, courtyardSlot, foundrySlot, poetryGardenSlot, fremontPassengerSlot, updateFerryPassengers, updatePyxisBoardingDoor, glassSky:facadeClock.glassSky,setFacadeClock:facadeClock.setFacadeClock, pier14Visitors, ferryClock, streetGlobes, boardingBrows, updateBridgeTraffic:bridgeTraffic.update, updateTraffic:convoy.update, walkerCount, skaters:skaters as ReturnType<typeof createPlazaSkaters>|undefined, transit:transit as typeof transit|undefined, ferryFlag:ferryFlag as typeof ferryFlag|undefined, leafSun, treeDraw, treeBatches, ferryMarket, lampGlow, nightInk, relief, updateApproach, updateMarina:southernWaterfront.updateMarina, hullShadows, ...bayWeather, sailboats, fireboat:fireboat as ReturnType<typeof createFireboat>|undefined, architectureChunks, residentPositions, coffeeMaterial, ferryConnections, pierSupports, people, streetcarGlazing:streetcar.glazing, streetcarLamp:streetcar.lamp, seaMist, rainOnStone, bayLights, roadLightMaterial, edgeFogColor, waterMaterial, waterTime, windowMaterial, ferries, cars, tram, gulls, birds, walkers, walkerHeads, traffic, cyclists, seaLion, sealFlippers, hitTargets, clockHands, ferryBuilding };
   return result;
 }
 
@@ -1105,7 +1108,7 @@ export function createCityVignette(variant:'street'|'plaza'):ReturnType<typeof c
     water.position.y=waterSurface.level+offset;updateVignetteTide(offset);
     for(const {i,y} of tidalPanes){windows.instanceMatrix.array[i*16+13]=y+offset;updatePane?.(i);}
     if(tidalPanes.length)windows.instanceMatrix.needsUpdate=true;
-  },seatStart,courtyardSlot:-1,foundrySlot:-1,fremontPassengerSlot:-1,streetGlobes,lampGlow,glassSky:facadeClock.glassSky,setFacadeClock:facadeClock.setFacadeClock,pier14Visitors:visitors,updateBridgeTraffic:()=>{},updateTraffic:convoy.update,walkerCount,skaters,transit,ferryFlag,treeDraw,treeBatches,ferryMarket,updateApproach:()=>{},sailboats:[],fireboat:undefined,architectureChunks,residentPositions:residents,people,walkers:people.bodies,walkerHeads:people.heads,waterMaterial:water.material,waterTime,windowMaterial,tram,traffic,
+  },seatStart,courtyardSlot:-1,foundrySlot:-1,poetryGardenSlot:-1,fremontPassengerSlot:-1,streetGlobes,lampGlow,glassSky:facadeClock.glassSky,setFacadeClock:facadeClock.setFacadeClock,pier14Visitors:visitors,updateBridgeTraffic:()=>{},updateTraffic:convoy.update,walkerCount,skaters,transit,ferryFlag,treeDraw,treeBatches,ferryMarket,updateApproach:()=>{},sailboats:[],fireboat:undefined,architectureChunks,residentPositions:residents,people,walkers:people.bodies,walkerHeads:people.heads,waterMaterial:water.material,waterTime,windowMaterial,tram,traffic,
     streetcarGlazing:copiedMaterial(source.streetcarGlazing) as THREE.MeshStandardMaterial,streetcarLamp:copiedMaterial(source.streetcarLamp) as THREE.MeshStandardMaterial,
     coffeeMaterial:copiedMaterial(source.coffeeMaterial) as THREE.MeshStandardMaterial,clockHands,ferries:[],cars:[],birds:[],cycleContacts,cyclists,hitTargets:[],
     seaLion:new THREE.Group(),sealFlippers:[]};

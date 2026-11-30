@@ -59,7 +59,7 @@ test('four corner shafts sit fully on raised paving and serve all four pedestria
       assert.ok(['cac6b3','c7c3b7','c7c1b1'].includes(color),'shaft clear of warning panels and roadway');
       seats.add(foot.y.toFixed(5));
     }
-    assert.equal(seats.size>1,pole===fremontPoles.se,'only the southeast foot meets a slope');
+    assert.equal(seats.size>1,pole!==fremontPoles.sw,'both northern shafts and the southeast shaft meet the surveyed aprons');
   }
   const g=lighting.lenses.geometry;
   for(const t of [24,50]){

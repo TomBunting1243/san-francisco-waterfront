@@ -100,7 +100,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
     const onMotion = () => { reducedMotion.current = motionQuery.matches;setPaused(readMotionPreference());wake.current(); };
     motionQuery.addEventListener('change', onMotion);
     const paintStep=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-    Promise.all([import('three'), import('./landscape'),import('./harbor-sky'),import('./harbor-rain'),streetView?null:import('./harbor-print'),streetView?null:import('./harbor-instances')]).then(async ([THREE, { landscapeStages,rememberLandscape, createStreetIllumination, setPccFrontDoor, setPccExitDoor, createCityVignette, courtyardVisitorOpen, updateCourtyardVisitor, setFerryClockTime, updateFerryFlag, ferryFlagFlutterRate },{createHarborSky},{createHarborRain},printModule,instanceModule]) => {
+    Promise.all([import('three'), import('./landscape'),import('./harbor-sky'),import('./harbor-rain'),streetView?null:import('./harbor-print'),streetView?null:import('./harbor-instances')]).then(async ([THREE, { landscapeStages,rememberLandscape, createStreetIllumination, setPccFrontDoor, setPccExitDoor, createCityVignette, courtyardVisitorOpen, updateCourtyardVisitor, updatePoetryGardenVisitor, setFerryClockTime, updateFerryFlag, ferryFlagFlutterRate },{createHarborSky},{createHarborRain},printModule,instanceModule]) => {
       if (disposed) return;
       setLoadStage(1);
       await paintStep();
@@ -302,7 +302,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       const figureRegion=streetView?variant:undefined;
       const howardStart=howardBealeWalkerStart(figureRegion);
       const howardEnd=howardStart<0?-1:howardStart+howardBealeWalkerCount;
-      let previousHowardAttendance=-1,previousLoading=false,previousFoundryHour=-1;
+      let previousHowardAttendance=-1,previousLoading=false,previousVisitorHour=-1;
       const {courtyardSlot}=world;
       let courtyardWasOpen=false,lastCourtyardTime=NaN;
       const rearSlots=world.residentPositions.flatMap((p,i)=>p.rearShopper?[world.walkerCount+i]:[]);
@@ -824,15 +824,15 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const howardAttendance=howardBealeAttendance(lighting.hours);
         const howardChanged=howardAttendance!==previousHowardAttendance;
         previousHowardAttendance=howardAttendance;
-        const foundryChanged=world.foundrySlot>=0&&previousFoundryHour!==lighting.hours;
-        previousFoundryHour=lighting.hours;
+        const visitorHourChanged=world.foundrySlot>=0&&previousVisitorHour!==lighting.hours;
+        previousVisitorHour=lighting.hours;
         const courtyardOpen=courtyardSlot>=0&&courtyardVisitorOpen(ferryClock.weekend,(civilEpoch/1000+expressWallOffset)/60);
         const courtyardChanged=courtyardOpen!==courtyardWasOpen||(courtyardOpen&&roadSeconds!==lastCourtyardTime);
         courtyardWasOpen=courtyardOpen;lastCourtyardTime=roadSeconds;
         const motionChanged=elapsed!==lastMotion||roadSeconds!==lastRoadMotion;
         const viewerChanged=camera.position.x!==figureViewX||camera.position.z!==figureViewZ;
         const pyxisPose=world.ferries.length&&(motionChanged||viewerChanged)?ferryPose(elapsed,0,ferryClock):null;
-        if(motionChanged||viewerChanged||attendanceChanged||howardChanged||courtyardChanged||loadingChanged||foundryChanged){
+        if(motionChanged||viewerChanged||attendanceChanged||howardChanged||courtyardChanged||loadingChanged||visitorHourChanged){
           figureViewX=camera.position.x;figureViewZ=camera.position.z;
           world.people.setViewer(figureViewX,figureViewZ);
           for(let i=0;i<world.walkerCount;i++){
@@ -860,6 +860,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           if(courtyardSlot>=0)updateCourtyardVisitor(world.people,courtyardSlot,roadSeconds,courtyardOpen,hoveredPerson===courtyardSlot?1:0);
           if(world.fremontPassengerSlot>=0)updateFremontPassenger(world.people,world.fremontPassengerSlot,expressEpochSeconds+roadSeconds,figureViewX,figureViewZ,hoveredPerson);
           if(world.foundrySlot>=0)updateFoundryVisitor(world.people,world.foundrySlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
+          if(world.poetryGardenSlot>=0)updatePoetryGardenVisitor(world.people,world.poetryGardenSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           world.people.flush();
         }
         const localMinutes=lighting.hours*60+lighting.minutes;

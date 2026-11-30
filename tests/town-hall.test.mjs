@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
+import {collectFerryWalkPools} from '../app/ferry-walk-lights.ts';
+import {fremontGardenPoint} from '../app/199-fremont-garden.ts';
+import {bakeRigidChunk} from '../app/city-blocks.ts';
 import {addTownHall} from '../app/town-hall.ts';
 
 const at=(u,v,h)=>new T.Vector3(-27.880726+.00908125*u+.05931031*v,.054+.06*h,-31.426779+.05930954*u-.00907626*v);
@@ -120,4 +123,67 @@ test('both Howard corner pier sconces project from wall-mounted dark housings wi
     }
   }
   assert.equal(group.children.length,1);
+});
+
+test('garden wall meets the sloped passage and has one running-bond surface fading away from Fremont',()=>{
+  const {mesh}=model(),wall=mesh.getObjectByName('Town Hall / weathered garden brick');
+  const g=bakeRigidChunk('garden wall',[wall],new T.MeshStandardMaterial()).geometry;
+  assert.ok(g.index.count/3<80);
+  const grid=g.attributes.facadeGrid,pos=g.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    assert.equal(grid.getZ(i),-2);
+    const u=grid.getX(i)*.213,h=grid.getY(i)*.070;
+    assert.ok(at(u,72/7,h).distanceTo(new T.Vector3().fromBufferAttribute(pos,i))<.00001);
+    if(u>12.6||h>6.8)assert.equal(grid.getW(i),0);
+    if(u<4.1&&h<3.2)assert.equal(grid.getW(i),1);
+  }
+  for(const u of [.2,5,14,25]){
+    const sidewalk=fremontGardenPoint(u,13.945-72/7);
+    for(const offset of [.0004,-.0004]){
+      const start=at(u,72/7+.9,0).setY(sidewalk.y+offset),target=at(u,72/7,0).setY(start.y);
+      const hits=new T.Raycaster(start,target.sub(start).normalize(),0,.058).intersectObject(mesh);
+      assert.equal(hits.length,offset>0?1:0,'joint at '+[u,offset]);
+      if(hits.length)assert.equal(hits[0].object,wall);
+    }
+  }
+});
+test('one gooseneck projects over the garden with a shielded downward emitter and a local pavement pool',()=>{
+  const {mesh}=model(),fixture=mesh.getObjectByName('Town Hall / garden gooseneck'),v=72/7,u=2.7;
+  assert.equal(mesh.getObjectsByProperty('name',fixture.name).length,1);
+  const cast=(a,b)=>new T.Raycaster(a,b.clone().sub(a).normalize(),0,a.distanceTo(b)).intersectObject(fixture)[0];
+  const body=cast(at(u,v+.9,2.805),at(u,v,2.805));
+  assert.ok(body&&body.point.distanceTo(at(u,v+.512,2.805))<.0007);
+  const lens=cast(at(u+.003,v+.50,1.6),at(u+.003,v+.50,2.70));
+  assert.ok(lens&&lens.face.normal.y<-.95);
+  const light=fixture.geometry.attributes.signLight;
+  assert.ok(light.getX(lens.face.a)>.20&&light.getX(lens.face.a)<.30);
+  assert.equal(light.getX(body.face.a),0);
+  const above=cast(at(u+.09,v+.50,2.84),at(u+.09,v+.50,2.54));
+  assert.ok(above&&above.face.normal.y>0&&light.getX(above.face.a)===0);
+  const [pool]=collectFerryWalkPools(mesh);
+  const paving=fremontGardenPoint(u,13.945-v-.50);
+  assert.ok(Math.hypot(pool.x-paving.x,pool.z-paving.z)<.00001);
+  assert.ok(pool.radius<.15&&pool.strength<.2);
+});
+
+test('the two Fremont garden plaques sit against the brick and the address arrow points inward',()=>{
+  const {mesh}=model(),plaques=mesh.getObjectByName('Town Hall / Fremont garden entrance plaques');
+  const u=.90,v=72/7,grade=fremontGardenPoint(u,13.945-v).y;
+  function ray(offset,height){
+    const origin=at(u+offset,v+.12,0).setY(grade+height*.06);
+    const dir=at(u,v,0).sub(at(u,v+1,0)).normalize();
+    return new T.Raycaster(origin,dir,0,.008).intersectObject(mesh)[0];
+  }
+  const pigment=hit=>new T.Color().fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a);
+  for(const [h,distance] of [[1.34,.104],[.93,.108]]){
+    const hit=ray(.085,h);
+    assert.equal(hit.object,plaques);
+    assert.ok(Math.abs(hit.distance/.06-distance)<.0001);
+  }
+  assert.ok(pigment(ray(.085,.93)).r>pigment(ray(.085,1.34)).r*1.9);
+  const tip=ray(.019,1.228);
+  assert.ok(tip.object===plaques&&tip.distance<ray(-.019,1.228).distance-.00003);
+  assert.ok(pigment(ray(0,1.126)).r<pigment(ray(.043,1.126)).r*.4);
+  for(const h of [.83,1.163,1.45])assert.equal(ray(.01,h).object.name,'Town Hall / weathered garden brick');
+  assert.equal(plaques.geometry.hasAttribute('signLight'),false);
 });

@@ -154,7 +154,8 @@ const counts=types.map(t=>[t,[...sources.values()].filter(r=>sourceType(r)===t).
  // a 3DEP octree member or a raster tile is an address within its source dataset.
 const registry=fs.readFileSync(here('references/SURVEY-ASSETS.csv'),'utf8').trimEnd().split('\n');
 assert.equal(registry.shift(),'series,asset_id,stored_bytes,point_records,source_url');
-const assetHosts={'CLARION-FREMONT':'imperial.granicus.com','TJPA-SECTION':'www.tjpa.org','MTC-511':'511.org','COLLIERS-FREMONT':'listingsprod.blob.core.windows.net','FOUNDRY-SQUARE':['upload.wikimedia.org','studios.imgix.net'],'USGS-3DEP-2023':'s3-us-west-2.amazonaws.com','NAIP-2022':'gis.wildlife.ca.gov','SF-RGB8CM-2024':'tile.sf.gov','JAMESTOWN-WATERFRONT':'www.jamestownlp.com','NPS-ALCATRAZ':'www.nps.gov','WATERFRONT-PLAZA':'images.squarespace-cdn.com',
+const assetHosts={'CLARION-FREMONT':'imperial.granicus.com','TJPA-SECTION':'www.tjpa.org','MTC-511':'511.org','COLLIERS-FREMONT':'listingsprod.blob.core.windows.net','FOUNDRY-SQUARE':['upload.wikimedia.org','studios.imgix.net'],'USGS-3DEP-2023':'s3-us-west-2.amazonaws.com','NAIP-2022':'gis.wildlife.ca.gov','SF-RGB8CM-2024':'tile.sf.gov','SF-RGB8CM-2025':'tile.sf.gov','JAMESTOWN-WATERFRONT':'www.jamestownlp.com','NPS-ALCATRAZ':'www.nps.gov','WATERFRONT-PLAZA':'images.squarespace-cdn.com',
+  'POETRY-GARDEN':['images.squarespace-cdn.com','commissions.sfplanning.org','data.sfgov.org'],
   'SPERA':['sfplanning.s3.amazonaws.com','www.sperasf.com'],
   'PHILLIPS-BUILDING':['default.sfplanning.org','commissions.sfplanning.org','data.sfgov.org'],
   'NATALIE-GUBB-COMMONS':['santosprescott.com','sfplanninggis.org','data.sfgov.org'],

@@ -138,6 +138,11 @@ export function applyDowntownGlazing(material:THREE.MeshStandardMaterial,clock:F
         p+=dot(p,p.yzx+33.33);
         return fract((p.x+p.y)*p.z);
       }
+      float wallMottle(vec2 p){
+        vec2 i=floor(p),t=fract(p);t=t*t*(3.-2.*t);
+        return mix(mix(facadeHash(i,41.),facadeHash(i+vec2(1.,0.),41.),t.x),
+          mix(facadeHash(i+vec2(0.,1.),41.),facadeHash(i+1.,41.),t.x),t.y);
+      }
     `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 roomEmission=vec3(0.);
       if(buildingGrid.z== -3.){
@@ -176,6 +181,22 @@ export function applyDowntownGlazing(material:THREE.MeshStandardMaterial,clock:F
         float joint=max(seam.x,seam.y);
         float detail=1.-smoothstep(.32,.90,max(aa.x,aa.y));
         diffuseColor.rgb*=1.+detail*.32*(joint-.165);
+        if(buildingGrid.w>0.){
+          // Pale weathering runs across both the brick faces and mortar
+          // near the Town Hall garden entrance. Keep the larger patches
+          // visible after the smaller chips and staggered joints disappear.
+          float px=max(aa.x,aa.y);
+          vec2 id=floor(uv+vec2(.5*mod(floor(uv.y),2.),0.));
+          float kiln=mix(.5,facadeHash(id,19.),detail);
+          float wearField=mix(.5,wallMottle(uv*vec2(.44,.095)),1.-smoothstep(2.,6.,px));
+          float chips=mix(.5,wallMottle(uv*vec2(2.8,.95)),1.-smoothstep(.11,.45,px));
+          float worn=smoothstep(.44,.67,.73*wearField+.27*chips);
+          vec3 clay=mix(vec3(.144,.048,.038),vec3(.25,.112,.081),kiln);
+          vec3 pale=mix(vec3(.296,.243,.213),vec3(.444,.400,.355),chips);
+          vec3 masonry=mix(clay,pale,worn);
+          masonry=mix(masonry,pale,mix(.15,joint,detail)*.88);
+          diffuseColor.rgb=mix(diffuseColor.rgb,masonry,buildingGrid.w);
+        }
       }else if(buildingGrid.z>-.5){
         vec2 uv=buildingGrid.xy,cell=fract(uv)-.5,aa=max(fwidth(uv),vec2(.0001));
         bool early=buildingGrid.z==1.,glass=buildingGrid.z==2.,loft=buildingGrid.z==3.;
@@ -235,5 +256,5 @@ export function applyDowntownGlazing(material:THREE.MeshStandardMaterial,clock:F
       }`).replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=roomEmission;');
   };
   bindFacadeClock(material,clock);
-  material.customProgramCacheKey=()=> 'measured-downtown-facades-v6';
+  material.customProgramCacheKey=()=> 'measured-downtown-facades-v7';
 }

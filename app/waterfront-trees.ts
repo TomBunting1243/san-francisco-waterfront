@@ -6,7 +6,7 @@ type PlantMesh=(geometry:THREE.BufferGeometry,color:string,x:number,y:number,z:n
 type Point=THREE.Vector3;
 const vec=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z);
 const tau=Math.PI*2;
-const month=Number(new Intl.DateTimeFormat('en-US',{month:'numeric',timeZone:'America/Los_Angeles'}).format(new Date()));
+export const waterfrontSeasonMonth=Number(new Intl.DateTimeFormat('en-US',{month:'numeric',timeZone:'America/Los_Angeles'}).format(new Date()));
 function seed(id:number,n:number){
   const value=Math.sin(id*.173+n*59.313)*43758.5453;
   return value-Math.floor(value);
@@ -284,7 +284,7 @@ function planeSprays(points:Point[],groups:number[][],phase:number,id:number,h:n
   }
 }
 
-export function waterfrontTree(mesh:PlantMesh,x:number,y:number,z:number,id:number,height:number,species='',seasonMonth=month,trunkRadius?:number,streetCrown=false){
+export function waterfrontTree(mesh:PlantMesh,x:number,y:number,z:number,id:number,height:number,species='',seasonMonth=waterfrontSeasonMonth,trunkRadius?:number,streetCrown=false){
   const habit=treeHabit(species),f=forms[habit],h=height,phase=seed(id,7)*tau;
   const evergreen=['privet','magnolia','live oak','broadleaf'].includes(habit);
   const winter=!evergreen&&(seasonMonth===12||seasonMonth<=2);

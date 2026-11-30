@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {StreetAssembly} from './street-amenities.ts';
 import {FacadePanels,type FacadePoint} from './facade-panels.ts';
 
 type Pane={x:number;y:number;z:number;ry:number;w:number;h:number};
@@ -194,6 +195,82 @@ function frontage(f:FacadePanels,at:Wall,width:number,count:number,cornerAtStart
   if(!cornerAtStart)awning(f,at,0,width,'end');
   cornerSign(f,at,cornerAtStart?.49:width-.49,illumination);
 }
+// MFLA's view out to Fremont resolves weathered running bond and one
+// downturned gooseneck on this garden elevation. The lower wall follows
+// its adjoining walk from city sidewalk grade to the inner terrace.
+function gardenWall(parent:THREE.Mesh){
+  const f=new FacadePanels(),grid:number[]=[];
+  const stations=[0,1.8,4.0,7.2,12.5,20.3,length],levels=[0,.65,1.65,3.1,4.4,6.8,14.61];
+  const low=(u:number)=>-.15*(1-THREE.MathUtils.clamp((u-.30)/20,0,1));
+  for(let i=1;i<stations.length;i++)for(let j=1;j<levels.length;j++){
+    const a=stations[i-1],b=stations[i],hi=levels[j],lo=levels[j-1];
+    const course=[[b,j===1?low(b):lo],[a,j===1?low(a):lo],[a,hi],[b,hi]];
+    const vertices=course.map(([u,h])=>point(u,depth,h));
+    f.quad(vertices[0],vertices[1],vertices[2],vertices[3],brick);
+    for(const [u,h] of course){
+      const weight=(1-THREE.MathUtils.smoothstep(u,5.8,12.5))*(1-THREE.MathUtils.smoothstep(h,3.2,6.8));
+      grid.push(u/.213,h/.070,-2,weight);
+    }
+  }
+  const m=f.mesh(material);m.name='Town Hall / weathered garden brick';
+  m.geometry.setAttribute('facadeGrid',new THREE.Float32BufferAttribute(grid,4));parent.add(m);
+}
+// Two flush plaques at the Fremont end of the garden-facing wall (MFLA).
+// The upper arrow points left as read from the path, deeper into the garden.
+function gardenPlaques(parent:THREE.Mesh){
+  const a=new StreetAssembly(),ink='#41464a';
+  a.box(0,1.30,.008,.26,.266,.016,'#74797a');
+  a.label('199',0,1.322,.017,.042,ink);
+  a.label('FREMONT',0,1.274,.017,.021,ink);
+  const mark=(points:number[][],color:string,z:number)=>{
+    const shape=new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,y)));
+    a.add(new THREE.ShapeGeometry(shape),color,0,0,z);
+  };
+  mark([[-.04,1.220],[-.008,1.238],[-.008,1.225],[.038,1.225],[.038,1.215],[-.008,1.215],[-.008,1.202]],ink,.017);
+  a.box(0,1,.006,.22,.318,.012,'#c0c0b5');
+  mark([[-.052,1.070],[0,1.145],[.052,1.070]],ink,.013);
+  mark([[-.052,.987],[.052,.987],[.052,1.065],[-.052,1.065]],ink,.013);
+  // Only the peaked emblem is resolved on the lower plate.
+  const plaques=a.bake('Town Hall / Fremont garden entrance plaques',material);
+  const u=.90,grade=-.15*(1-(u-.30)/20);
+  plaques.scale.setScalar(.06);plaques.rotation.y=Math.atan2(.05931031,-.00907626);
+  plaques.position.set(...point(u,depth,grade));parent.add(plaques);
+}
+function gardenLamp(parent:THREE.Mesh){
+  const f=new FacadePanels(),u=2.70,iron='#515451',rim='#555652',segments=12;
+  const at=(side:number,out:number,h:number)=>point(u+side,depth+out,h);
+  // Equal-phase rings follow the bent arm from its round wall plate into
+  // the socket. The cross section stays circular through the downturn.
+  const path=[[0,2.80,.060],[.023,2.80,.060],[.033,2.80,.014],[.14,2.80,.014],
+    [.23,2.84,.014],[.32,2.92,.014],[.39,2.955,.014],[.45,2.95,.014],
+    [.49,2.91,.014],[.50,2.86,.014],[.50,2.755,.014]];
+  const ring=path.map(([out,h,r],j)=>{
+    const a=path[Math.max(0,j-1)],b=path[Math.min(path.length-1,j+1)];
+    const dv=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dv,dy);
+    return Array.from({length:8},(_,i)=>{
+      const theta=i*Math.PI/4;return at(r*Math.cos(theta),out+r*Math.sin(theta)*dy/len,h-r*Math.sin(theta)*dv/len);
+    });
+  });
+  for(let j=1;j<ring.length;j++)for(let i=0;i<8;i++){
+    const k=(i+1)%8;f.quad(ring[j-1][i],ring[j-1][k],ring[j][k],ring[j][i],iron);
+  }
+  // Socket and shallow enamel bell. The reflector closes the underside.
+  const bell=[[2.58,.132],[2.594,.132],[2.64,.111],[2.681,.065],[2.69,.033],[2.74,.032],[2.762,.022]];
+  const disc=(i:number,r:number,h:number)=>at(r*Math.cos(i*2*Math.PI/segments),.50+r*Math.sin(i*2*Math.PI/segments),h);
+  for(let j=1;j<bell.length;j++)for(let i=0;i<segments;i++){
+    const [h,r]=bell[j-1],[top,rad]=bell[j];
+    f.quad(disc(i,r,h),disc(i+1,r,h),disc(i+1,rad,top),disc(i,rad,top),j===1?rim:iron);
+  }
+  const luminous=f.positions.length/3;
+  for(let i=0;i<segments;i++)f.triangle(disc(i+1,.132,2.58),disc(i,.132,2.58),at(0,.50,2.616),'#b3aa96');
+  const fixture=f.mesh(material),light=new Uint8Array(f.positions.length);
+  for(let i=luminous;i<f.positions.length/3;i++)light.set([65,47,30],3*i);
+  fixture.geometry.setAttribute('signLight',new THREE.Uint8BufferAttribute(light,3,true));
+  const source=new THREE.Vector3(...at(0,.50,2.59));
+  fixture.geometry.translate(-source.x,-source.y,-source.z);fixture.position.copy(source);
+  fixture.userData.ferryWalkPool={radius:.125,strength:.16};
+  fixture.name='Town Hall / garden gooseneck';parent.add(fixture);
+}
 export function addTownHall(building:{id:number},root:THREE.Group,windows:Pane[]){
   if(building.id!==192883914)return false;
   const f=new FacadePanels(),illumination=new Map<number,number>();
@@ -205,7 +282,6 @@ export function addTownHall(building:{id:number},root:THREE.Group,windows:Pane[]
   panel(f,patio,depth-2.0,depth,0,3.5,brick);
   panel(f,patio,3.0,depth-2.0,0,3.5,'#444746',-.14);
   for(const s of [3.0,(depth+1)/2,depth-2.12])panel(f,patio,s,s+.12,0,3.5,frame,-.10);
-  panel(f,wall(length,depth,-1,0),0,length,0,14.61,brick);
   awning(f,wall(length,0,0,1),2.05,depth-1.15);
   // Projecting masonry cornice and parapet enclose a lower flat roof.
   const cornice=f.positions.length/3;
@@ -228,5 +304,6 @@ export function addTownHall(building:{id:number},root:THREE.Group,windows:Pane[]
   }
   mesh.geometry.setAttribute('signLight',new THREE.Uint8BufferAttribute(light,3,true));
   mesh.name='Marine Electric Building / former Town Hall, 342 Howard';root.add(mesh);
+  gardenWall(mesh);gardenLamp(mesh);gardenPlaques(mesh);
   return true;
 }

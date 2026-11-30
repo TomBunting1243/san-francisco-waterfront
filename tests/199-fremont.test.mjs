@@ -17,7 +17,7 @@ test('199 Fremont steps from 32 and 67 m wings to an open mechanical well inside
     [.78,-.01,110.95],[1.15,1.16,110.8],[.78,1.89,110.95]]){
     assert.ok(Math.abs(height(u,v)-(grade+h*.06))<.001,[u,v,h]);
   }
-  assert.equal(height(1.03,-.70),undefined,'181 Fremont side of the garden stays clear');
+  assert.ok(Math.abs(height(1.03,-.70)-grade)<.0001,'the tower stops at the open garden paving');
   assert.equal(height(-.4,1.1),undefined,'the tower stops before Howard');
 });
 test('Howard entrance has a recessed glazed face behind structural stone jambs; the night panes meet glass',()=>{

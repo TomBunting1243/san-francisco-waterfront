@@ -9,7 +9,7 @@ import json
 import math
 from pathlib import Path
 
-from shapely import LineString, Polygon, constrained_delaunay_triangles, union_all
+from shapely import LineString, Polygon, box, constrained_delaunay_triangles, union_all
 from shapely.affinity import affine_transform
 
 DATA = Path(__file__).resolve().parents[1] / 'public/data'
@@ -94,11 +94,17 @@ for side,index,samples,warn in mouths:
     # These two municipal assets supply only a horizontal curb top. Close
     # its exposed street-facing side along the adjoining straight and return,
     # stopping at the next corner or the original endpoint on Natoma.
+    # The four Howard ramps now supply their own faces. End the connecting
+    # straight at that patch boundary, preserving the section toward Natoma.
+    cut=box(16,112,85,179) if side=='west' else box(155,108,255,175)
+    howard=affine_transform(cut,
+        [.0012973094,-.0084729829,.0084728164,.001296584,-27.00800104,-33.37263659])
+    howard=affine_transform(howard,plate)
     ring=affine_transform(next(parcels('curb',index)),plate).exterior
     first,last=(15,21) if side=='west' else (24,31)
     path=list(ring.coords)[first:last+1]
     for start,end in zip(path,path[1:]):
-        edge=LineString([start,end]).difference(patch)
+        edge=LineString([start,end]).difference(patch).difference(howard)
         for part in getattr(edge,'geoms',[edge]):
             if part.is_empty or part.length<.001:continue
             a,b=part.coords[0],part.coords[-1]

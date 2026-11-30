@@ -9,8 +9,9 @@ import math
 from pathlib import Path
 
 from shapely import constrained_delaunay_triangles, get_parts
+from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import unary_union
+from shapely.ops import polygonize, unary_union
 
 BASE=Path(__file__).resolve().parents[1]/'public/data'
 def read(name):
@@ -20,7 +21,7 @@ parcels=read('survey-blocks')['streets']
 overrides=read('curb-survey')['overrides']
 registered=read('fremont-corner-curbs')['stations']
 source_parcels={}
-for kind,index in [('sidewalk',224),('curb',350),('sidewalk',226),('curb',349),('sidewalk',223)]:
+for kind,index in [('sidewalk',224),('curb',350),('sidewalk',226),('curb',349),('sidewalk',223),('sidewalk',225),('curb',346),('curb',347)]:
     source=overrides.get(kind,{}).get(str(index),[parcels[kind][index]])
     (outline,*holes),*other=source
     stations=registered.get(kind,{}).get(str(index),{})
@@ -274,9 +275,125 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
 # opposite sidewalk. Add only the actual gap outside that municipal plan.
 nw = unary_union([box(32, -200, 45, 140), box(-16, 134, 45, 146)]).difference(unary_union(world['sidewalk223']))
 fill(nw, const(0.045), 'walk')
-payload = {'source': '2024 SF 8 cm orthophoto and city survey; Fremont southern corner returns. Local coordinates are seven pixels/metre.', 'remainder': over, 'vertices': vertices, 'faces': indices}
+# Northern returns. CRIS 25027/25028 and 25024/49290 establish both
+# crossings per corner. Three warnings register in both city orthophotos.
+# The fourth (Town Hall toward Howard) is fitted to the crossing and curb.
+# Keep their civic streetward outlines.
+# Heights and flares are fits. Work only in the two bounded corner patches.
+north_sites=[
+    ('west',223,347,(16,112,85,179),[(60.0,141.5,4.8,8.4,-3),(40.0,157.0,8.2,4.6,-6)]),
+    ('east',225,346,(155,108,255,175),[(174.0,143.0,5.6,8.2,-28),(204.0,156.5,8.0,4.2,0)]),
+]
+for side,wi,ci,extent,panels in north_sites:
+    clip=box(*extent)
+    walk=world['sidewalk'+str(wi)][0]
+    curb=world['curb'+str(ci)][0]
+    for kind,idx in [('sidewalk',wi),('curb',ci)]:
+        key=kind+str(idx)
+        # Only the local component changes. The Beale end of 346 stays exact.
+        original=read('natoma-landings')['remainder'][key]
+        over[key]=[]
+        for part in original:
+            plan=shape(part)
+            if plan.disjoint(clip):
+                over[key].append(part)
+            else:
+                over[key].extend(pack(p) for p in polygons(plan.difference(clip)))
+    outer=walk.union(curb).intersection(clip)
+    ring=list(outer.exterior.coords)[:-1]
+    start=max((i for i,p in enumerate(ring) if abs(p[1]-extent[1])<.001),
+              key=lambda i:ring[i][0]*(1 if side=='west' else -1))
+    bound=extent[0] if side=='west' else extent[2]
+    end=max((i for i,p in enumerate(ring) if abs(p[0]-bound)<.001),key=lambda i:ring[i][1])
+    for direction in [1,-1]:
+        path=[ring[start]];i=start
+        while i!=end:
+            i=(i+direction)%len(ring);path.append(ring[i])
+        if all(abs(p[0]-bound)>.001 and abs(p[1]-extent[1])>.001 for p in path[1:-1]):
+            break
+    axis=LineString(path)
+    centers=[axis.project(Point(u,v)) for u,v,_,_,_ in panels]
+    pads=unary_union([rotate(box(u-w/2,v-h/2,u+w/2,v+h/2),angle,origin=(u,v))
+                      for u,v,w,h,angle in panels])
+    # Crosswalk-grade lip (~7.5 mm) and exposed stone (~16 cm) use the
+    # southern fit. Each apron spreads longitudinally into two flared wings.
+    def grade(u,v):
+        pt=Point(u,v);along=axis.project(pt);across=axis.distance(pt)
+        q=min(1,max(0,(min(abs(along-c) for c in centers)-4.65)/6))
+        height=.03145+.00925*q
+        run=2.8+(1-q)*16
+        lift=min(1,max(0,(across-1.55)/(run-1.55)))
+        surface=height+(.045-height)*lift
+        # Return to the pre-existing flat cap at the longitudinal cut ends.
+        tie=max(0,1-min(along,axis.length-along)/5)
+        if tie:
+            if curb.distance(pt)<.001:return (1-tie)*surface+tie*.049
+            return (1-tie)*surface+tie*.045
+        return surface
+    # Node all paint/stone boundaries with the sampling grid. This makes
+    # the warning fields part of the same pavement, including their edges.
+    boundaries=[outer.boundary,curb.boundary.intersection(outer),pads.boundary.intersection(outer)]
+    u0,v0,u1,v1=extent
+    for u in range(u0+3,u1,3):boundaries.append(LineString([(u,v0),(u,v1)]).intersection(outer))
+    for v in range(v0+3,v1,3):boundaries.append(LineString([(u0,v),(u1,v)]).intersection(outer))
+    # Flat back landings beyond the slope do not need an interior grid.
+    detail=axis.buffer(21,quad_segs=6)
+    boundaries=[*boundaries[:3],detail.boundary.intersection(outer),*(g.intersection(detail) for g in boundaries[3:])]
+    offsets={k:len(indices.get(k,[])) for k in ['northWarning','cap','shoulder']}
+    for cell in polygonize(unary_union(boundaries)):
+        inside=cell.representative_point()
+        if not outer.covers(inside):continue
+        warning=pads.covers(inside)
+        fill(cell,grade,'northWarning' if warning else 'cap' if curb.covers(inside) else 'shoulder')
+    # Extrude each streetward boundary edge of the finished triangular
+    # mesh itself: reconstructed line intersections lose short nearly
+    # collinear edges on the municipal curve after coordinate rounding.
+    edge_count={}
+    for kind,offset in offsets.items():
+        tris=indices[kind][offset:]
+        for i in range(0,len(tris),3):
+            ia,ib,ic=tris[i:i+3]
+            for edge in [(ia,ib),(ib,ic),(ic,ia)]:
+                key=tuple(sorted(edge));edge_count[key]=edge_count.get(key,0)+1
+    for (ia,ib),count in edge_count.items():
+        if count!=1:continue
+        x,v,h=vertices[ia];u,w,j=vertices[ib]
+        p,q=Point(x,v),Point(u,w)
+        if max(axis.distance(pt) for pt in [p,q,Point((x+u)/2,(v+w)/2)])>.0012:continue
+        if axis.project(p)>axis.project(q):x,u,v,w,h,j=u,x,w,v,j,h
+        lo=(x,.031,v);hi=(x,h,v);end_lo=(u,.031,w);end_hi=(u,j,w)
+        for t in [[lo,end_hi,end_lo],[lo,hi,end_hi]]:
+            emit(t if side=='west' else t[::-1],'face',True)
+    # Retain the southern arc, Natoma mouth, and all unrelated street pieces.
+    road=over['street78']
+    over['street78']=[pack(r) for part in road for r in polygons(shape(part).difference(outer))]
+payload = {'source': '2024 SF 8 cm orthophoto and city survey; Fremont/Howard corner returns. Local coordinates are seven pixels/metre.', 'remainder': over, 'vertices': vertices, 'faces': indices}
 assert all(h is not None for h in stem_grades)
 payload['ginkgoGrades'] = stem_grades
+# The existing north signal shafts remain vertical. Generate their nine
+# sole elevations against these very triangles, including the cylinder's
+# center and its eight rim vertices. The fixtures retain their plan seats.
+def sole_height(x,z):
+    u,v=uv((x,z))
+    for kind in ['shoulder','cap','northWarning']:
+        ids=indices[kind]
+        for i in range(0,len(ids),3):
+            p,q,r=[vertices[j] for j in ids[i:i+3]]
+            if not min(p[0],q[0],r[0])<=u<=max(p[0],q[0],r[0]):continue
+            if not min(p[1],q[1],r[1])<=v<=max(p[1],q[1],r[1]):continue
+            tri=Polygon([p[:2],q[:2],r[:2]])
+            if not tri.covers(Point(u,v)):continue
+            dx,dy=q[0]-p[0],q[1]-p[1];ex,ey=r[0]-p[0],r[1]-p[1]
+            denom=dx*ey-dy*ex
+            return round(p[2]+((u-p[0])*ey-(v-p[1])*ex)/denom*(q[2]-p[2])
+                          +(dx*(v-p[1])-dy*(u-p[0]))/denom*(r[2]-p[2]),8)
+    raise ValueError(('unseated pole',u,v))
+soles={}
+for site,u,v in [('ne',391,140),('nw',266,135)]:
+    x=-28.766041+.001297019*(u-455)-.008473203*(v-245)
+    z=-30.979132+.008473203*(u-455)+.001297019*(v-245)
+    soles[site]=[sole_height(x,z)]+[sole_height(x+.0075*math.sin(i*math.pi/4),z+.0075*math.cos(i*math.pi/4)) for i in range(8)]
+payload['northPoleSoles']=soles
 dst = BASE / 'fremont-approach-curbs.json'
 dst.write_text(json.dumps(payload, separators=(',', ':')) + '\n')
 print('verts/triangles', len(vertices), sum(map(len, indices.values())) // 3, 'bytes', dst.stat().st_size)

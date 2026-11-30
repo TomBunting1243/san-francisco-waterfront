@@ -1,4 +1,5 @@
 import {CylinderGeometry,QuadraticBezierCurve3,Vector3} from 'three';
+import paving from '../public/data/fremont-approach-curbs.json' with {type:'json'};
 import type {StreetAssembly} from './street-amenities.ts';
 import {fremontClockOffset} from './waterfront-signals.ts';
 
@@ -55,7 +56,17 @@ export function addFremontStandards(a:StreetAssembly){
   }
   for(const [id,p] of Object.entries(fremontPoles)){
     const shaft=tube(p,p.clone().addScaledVector(up,.06*(id==='se'?3.25:6.18)),.0075,.0042);
-    if(id==='se'){
+    if(id==='nw'||id==='ne'){
+      // The sloping north aprons pass beneath these surveyed plan seats.
+      // Trim only the cylinder sole; the head, blade and arm keep their poses.
+      const heights=paving.northPoleSoles[id],position=shaft.geometry.getAttribute('position');
+      for(let i=0;i<position.count;i++)if(position.getY(i)<0){
+        const x=position.getX(i),z=position.getZ(i);
+        const ring=x===0&&z===0?0:1+(8+Math.round(Math.atan2(x,z)/(Math.PI/4)))%8;
+        position.setY(i,position.getY(i)+heights[ring]-p.y);
+      }
+      shaft.geometry.computeVertexNormals();
+    }else if(id==='se'){
       // The 2024-registered corner return descends between the two warning
       // panels. Fit the foot to that single apron facet, keeping the post upright.
       const position=shaft.geometry.getAttribute('position');

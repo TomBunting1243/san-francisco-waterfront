@@ -58,12 +58,12 @@ test('each southern crossing entrance has a sloped warning strip with one operat
   assert.deepEqual([...groups].sort(),['eastFremont','eastHoward','westFremont','westHoward']);
 });
 
-test('the four Howard mouths retain continuous RX-6 rows at 1.66 inch pitch, with all original facets and lamp receivers',async()=>{
+test('the southern Howard mouths retain continuous RX-6 rows at 1.66 inch pitch, with all original facets and lamp receivers',async()=>{
   const {bakeRigidChunk}=await import('../app/city-blocks.ts');
   const warnings=meshes.find(m=>m.name==='Fremont and Howard detectable warnings');
   const g=warnings.geometry,uv=g.attributes.walkPanel,position=g.attributes.position;
-  assert.equal(position.count,new Set(survey.faces.warning).size+new Set(natoma.faces.warning).size);
-  assert.equal(g.index.count,survey.faces.warning.length+natoma.faces.warning.length);
+  assert.equal(position.count,new Set(survey.faces.warning).size+new Set(survey.faces.northWarning).size+new Set(natoma.faces.warning).size);
+  assert.equal(g.index.count,survey.faces.warning.length+survey.faces.northWarning.length+natoma.faces.warning.length);
   assert.ok(g.attributes.roadExposure.array.every(code=>code===1));
   assert.ok(meshes.filter(m=>m!==warnings&&m.name!=='Fremont bus plaza detectable warnings'&&m.geometry.hasAttribute('walkPanel')).every(m=>{
     const a=m.geometry.attributes.walkPanel;for(let i=0;i<a.count;i++)if(a.getX(i)>=1024)return false;return true;
@@ -136,4 +136,55 @@ test('the 215 Fremont mouths and their road edge land on the two 2024 warning ma
     const ground=sample(u,v).filter(h=>!h.object.geometry.userData.roadPaint);
     assert.equal(ground.length,1,'one continuous ground face at '+[u,v]);
   }
+});
+
+test('both northern returns have a continuous roadward face and a sloping entrance for each crossing',()=>{
+  // CRIS 25027, 25028, 25024 and 49290. The last panel is fitted to the
+  // Howard crosswalk; the first three are visible in both aerial editions.
+  for(const [u,v,dx,dy] of [[60,141.5,1,0],[40,157,0,1],[174,143,-1,0],[204,156.5,0,1]]){
+    const warning=sample(u,v)[0],from=point(u+dx*22,v+dy*22,.03118);
+    assert.equal(tone(warning),'c0a16b');
+    assert.ok(warning.point.y>.03145&&warning.point.y<.045);
+    const toward=point(u,v,.03118).sub(from);
+    const hit=new T.Raycaster(from,toward.clone().normalize(),0,toward.length()).intersectObjects(meshes)[0];
+    assert.ok(hit&&tone(hit)==='aeaa9f'&&hit.face.normal.dot(toward.clone().normalize())<-.67,[u,v,hit&&tone(hit),hit?.face.normal.dot(toward.clone().normalize())].join(','));
+    let last=-Infinity;
+    for(let i=20;i>=(u===204?-16:-23);i-=.52){
+      const ground=sample(u+dx*i,v+dy*i).filter(h=>!h.object.geometry.userData.roadPaint);
+      assert.equal(ground.length,1,'merged road, cap and walk at '+[u+dx*i,v+dy*i]);
+      assert.ok(ground[0].point.y>=last-.00003,'uphill from crossing');
+      last=ground[0].point.y;
+      if(i===20)assert.ok(Math.abs(last-.031)<.00001);
+    }
+    assert.ok(Math.abs(last-.045)<.00001);
+  }
+  // The older Natoma connecting face previously masked this warning from
+  // the low Fremont observer even when the top-down grade was correct.
+  const eye=point(79,146,.031+.50*.06);
+  for(const [u,v] of [[60,142],[59,138.5],[61,144.5],[58.4,143],[61.5,140],[62.21,138.55]]){
+    const target=sample(u,v)[0].point;
+    const hit=new T.Raycaster(eye,target.clone().sub(eye).normalize()).intersectObjects(meshes)[0];
+    assert.ok(hit&&tone(hit)==='c0a16b'&&hit.point.distanceTo(target)<.00001);
+  }
+  let topCount=0,faceCount=0;
+  for(const [name,ids] of Object.entries(survey.faces))for(let i=0;i<ids.length;i+=3){
+    const corners=ids.slice(i,i+3).map(j=>survey.vertices[j]);
+    if(corners.some(([,v])=>v<108||v>179))continue;
+    const [u,v,y]=corners[0].map((_,j)=>corners.reduce((sum,p)=>sum+p[j],0)/3);
+    if(name==='face'){
+      // A ray toward the centroid from immediately outside must see the
+      // actual face from road level, including around the curved tangent.
+      const [a,b,c]=corners.map(([x,z,h])=>point(x,z,h));
+      const normal=new T.Triangle(a,b,c).getNormal(new T.Vector3());
+      const p=point(u,v,y),from=p.clone().addScaledVector(normal,.0008);
+      assert.ok(Math.abs(normal.y)<.0001);
+      const hit=new T.Raycaster(from,normal.clone().negate(),0,.0016).intersectObjects(meshes)[0];
+      assert.ok(hit&&tone(hit)==='aeaa9f'&&hit.point.distanceTo(p)<.00002);faceCount++;
+    }else{
+      const hits=sample(u,v).filter(h=>!h.object.geometry.userData.roadPaint);
+      assert.equal(hits.length,1,'one operative surface at '+[u,v]);
+      assert.ok(Math.abs(hits[0].point.y-y)<.00005);topCount++;
+    }
+  }
+  assert.ok(faceCount>90&&topCount>500);
 });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {addFremontGarden} from './199-fremont-garden.ts';
 import {FacadePanels,type FacadePoint} from './facade-panels.ts';
 
 type Point=[number,number];
@@ -129,5 +130,6 @@ export function add199Fremont(b:{id:number},root:THREE.Group,windows:Pane[]){
   for(const v of [.34,1.365])sides(f,rectangle(.54,1.013,v,v+.221),106.3,107.9,'#7a8683','#646f70');
   sides(f,rectangle(1.99,2.44,.722,1.241),66.9,70.6,'#c0c3b9','#d0d0c6');
   const mesh=f.mesh(material);mesh.name='199 Fremont Street / 300 Howard';root.add(mesh);
+  addFremontGarden(mesh);
   return true;
 }
