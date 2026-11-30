@@ -121,3 +121,42 @@ test('dusk spill falls off across the stone toward First Street, within the exis
   assert.ok(near[0]>5*far[0]&&near[0]>.11);
   assert.ok(near[0]>near[1]&&near[1]>near[2]&&far[0]>0);
 });
+
+test('400 Howard’s two street faces meet the surveyed walk with separate plinth, pier foot and green banded glazing',async()=>{
+  const {mesh}=model(136104348),{addSurveyBlocks}=await import('../app/survey-blocks.ts');
+  const ground=new T.Group();
+  addSurveyBlocks(g=>{const m=new T.Mesh(g,new T.MeshBasicMaterial());ground.add(m);return m;});
+  const color=hit=>new T.Color().fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a).getHexString();
+  const energy=hit=>hit.object.geometry.attributes.signLight.getX(hit.face.a);
+  for(const [a,b,dist,foot,window] of [[[32,134],[33,-205],0,.7,2.15],[[-394,132],[32,134],1,.70,2.18]]){
+    const length=Math.hypot(b[0]-a[0],b[1]-a[1]),u=(b[0]-a[0])/length,v=(b[1]-a[1])/length;
+    const p=(s,d,h)=>point(a[0]+u*s*7-v*d*7,a[1]+v*s*7+u*d*7,h);
+    const along=s=>dist?length/7-s:s;
+    const face=(s,h)=>ray(mesh,p(along(s),1.8,h),p(along(s),-2,h));
+    const walk=ray(ground,p(along(foot),.07,2),p(along(foot),.07,-2));
+    assert.ok(walk&&Math.abs(walk.point.y-.045)<1e-5);
+    for(const [h,tint] of [[.006,'504f49'],[.68,'504f49'],[.72,'c4a165']])
+      assert.equal(color(face(foot,h)),tint);
+    const plinth=face(window,.72),room=face(window,1.45),shade=face(window,3.02),rail=face(window,3.60);
+    assert.equal(color(plinth),'c4c4b9');assert.equal(color(room),'42544c');
+    assert.equal(color(shade),'546e5e');assert.equal(color(rail),'344b43');
+    assert.ok(Math.abs((room.distance-shade.distance)/.06-.92)<.002);
+    assert.ok(energy(room)>0&&energy(room)<.075&&energy(plinth)===0&&energy(shade)===0);
+    const s=p(along(window),-.16,1.8);
+    const top=ray(mesh,s,p(along(window),-.16,.3));
+    assert.ok(top.face.normal.y>.99&&Math.abs(top.point.y-point(0,0,.77).y)<1e-5);
+  }
+});
+
+test('the t251 passenger sees the 400 Howard pale plinth against the ochre corner and a deeper lower window',async()=>{
+  const {driverPose}=await import('../app/driver-rides.ts');
+  const {mesh}=model(136104348),eye=new T.Vector3().copy(driverPose('bridge',251).eye);
+  const seen=(u,v,h)=>{
+    const hit=ray(mesh,eye,point(u,v,h));
+    return new T.Color().fromBufferAttribute(mesh.geometry.attributes.color,hit.face.a).getHexString();
+  };
+  assert.equal(seen(32,131,.38),'504f49');
+  assert.equal(seen(32,131,1.16),'c4a165');
+  assert.equal(seen(31.7,115.3,.49),'c4c4b9');
+  assert.equal(seen(23.4,100,1.45),'42544c');
+});

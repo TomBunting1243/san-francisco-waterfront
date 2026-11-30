@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {FacadePanels,type FacadePoint} from './facade-panels.ts';
 
+import {add405BankBay} from './foundry-bank.ts';
 import {addFoundryPlazaApron} from './foundry-plaza-apron.ts';
 import {addFoundryPlazaGardens} from './foundry-plaza-gardens.ts';
 import {addFoundryPlazaGlass,bakeFoundryPlazaSpill} from './foundry-plaza-glass.ts';
@@ -40,24 +41,112 @@ function addWindow(at:Wall,a:number,b:number,lo:number,hi:number,d:number,window
   const [x,y,z]=at((a+b)/2,(lo+hi)/2,d+.018),normal=at(0,0,1),origin=at(0,0);
   windows.push({x,y,z,ry:Math.atan2(normal[0]-origin[0],normal[2]-origin[2]),w:(b-a)*.06,h:(hi-lo)*.06});
 }
-function streetWall(f:FacadePanels,a:Plan,b:Plan,base:number,stone:string,alongHoward:boolean,windows:Window[]){
+type Spill=Map<number,[number,number,number]>;
+
+// KartaView 4563234 and 6148133 look west across Fremont in 2016.
+// The first two Fremont bays and the corner Howard return resolve a dark
+// stone toe beneath ochre piers, pale window plinths and a tall banded screen.
+// The plinth height, panel widths and depth of the dark lower lights are fits.
+function foundryCornerBay(f:FacadePanels,at:Wall,s:number,t:number,l:number,r:number,
+  hi:number,stone:string,howard:boolean,light:Spill){
+  const toe=.69,sill=.77,d=-.32,back=-1.24,head=6.15;
+  function pillar(a:number,b:number){
+    panel(f,at,a,b,-.02,toe,'#504f49');
+    const course=.64;
+    for(let y=toe;y<hi;y+=course){
+      const h=Math.min(y+course,hi),joint=Math.min(h,y+.014);
+      panel(f,at,a,b,y,joint,'#a48c65');
+      if(h>joint)panel(f,at,a,b,joint,h,stone);
+    }
+  }
+  pillar(s,l);pillar(r,t);
+  for(const [x,left] of [[l,true],[r,false]] as const){
+    const cheek=(lo:number,up:number,color:string)=>{
+      const pts=[at(x,lo),at(x,lo,d),at(x,up,d),at(x,up)];
+      if(!left)pts.reverse();
+      f.quad(pts[0],pts[1],pts[2],pts[3],color);
+    };
+    cheek(-.02,toe,'#575650');cheek(toe,hi,stone);
+  }
+  const count=howard?3:2,step=(r-l)/count;
+  for(let i=0;i<count;i++){
+    const a=l+i*step,b=a+step,seam=b-(i===count-1?0:.014);
+    panel(f,at,a,seam,-.02,sill,'#c4c4b9',-.052);
+    if(seam<b)panel(f,at,seam,b,-.02,sill,'#94978f',-.052);
+  }
+  // A single stone sill returns to the window. The bottom vision lights
+  // see into a shallow, dark room with a deeper back wall behind its frames.
+  f.quad(at(l,sill,-.052),at(r,sill,-.052),at(r,sill,back),at(l,sill,back),'#b5b6aa');
+  const vision=1.90;
+  f.quad(at(l,sill,d),at(l,sill,back),at(l,vision,back),at(l,vision,d),'#67766c');
+  f.quad(at(r,sill,back),at(r,sill,d),at(r,vision,d),at(r,vision,back),'#59685e');
+  f.quad(at(l,vision,back),at(r,vision,back),at(r,vision,d),at(l,vision,d),'#5a6962');
+  const n=f.positions.length/3;
+  panel(f,at,l,r,sill,vision,'#42544c',back);
+  // Modest ambient light through the lower glass, on the room surface only.
+  for(let i=0;i<4;i++)light.set(n+i,i<2?[8,9,7]:[16,17,13]);
+  for(let i=0;i<count;i++){
+    const a=l+step*i,b=a+step-.075;
+    panel(f,at,a,b,vision,2.30,'#394f46',d);
+    panel(f,at,a,b,2.30,3.48,'#546e5e',d);
+    panel(f,at,a,b,3.48,3.76,'#344b43',d);
+    panel(f,at,a,b,3.76,4.88,'#566f60',d);
+    panel(f,at,a,b,4.88,5.13,'#354b41',d);
+    panel(f,at,a,b,5.13,head,i%2?'#627a67':'#586f61',d);
+    panel(f,at,b,a+step,sill,head,'#344b42',d+.03);
+    if(i<count-1){
+      const x=a+step;
+      f.quad(at(x,sill,d+.03),at(x,sill,d-.07),at(x,vision,d-.07),at(x,vision,d+.03),'#46594e');
+      f.quad(at(b,sill,d-.07),at(b,sill,d+.03),at(b,vision,d+.03),at(b,vision,d-.07),'#405047');
+    }
+  }
+  // Silver head rail and the shorter office window above it are distinct
+  // in both frames. The next regular office course resumes at hi.
+  panel(f,at,l,r,head,head+.15,'#b3bbb3',d+.03);
+  panel(f,at,l,r,head+.15,hi-.37,'#435855',d);
+  panel(f,at,l,r,hi-.37,hi,stone);
+  f.quad(at(l,hi-.37,d),at(r,hi-.37,d),at(r,hi-.37),at(l,hi-.37),'#ad935f');
+  panel(f,at,(l+r)/2-.04,(l+r)/2+.04,head+.15,hi-.37,frame,d+.023);
+  panel(f,at,l,r,hi-1.62,hi-1.55,'#768981',d+.027);
+}
+function streetWall(f:FacadePanels,a:Plan,b:Plan,base:number,stone:string,alongHoward:boolean,windows:Window[],southBuilding:boolean,light:Spill){
   const {at,length}=makeWall(a,b);
   const bays=Math.max(1,Math.round(length/(alongHoward?7.65:5.95))),pitch=length/bays;
+  const edge=Math.min(.80,pitch*.11);
+  let previousStart=0;
   for(let i=0;i<bays;i++){
-    const s=pitch*i,t=s+pitch,edge=Math.min(.80,pitch*.11);
+    const s=pitch*i,t=s+pitch;
     const l=s+edge,r=t-edge,mid=(l+r)/2;
-    panel(f,at,s,l,0,base,stone);panel(f,at,r,t,0,base,stone);
+    let firstFloor=0;
+    if(southBuilding){
+      if(add405BankBay({f,at,l,r,s,t,height:base/7,alongHoward,index:i,count:bays,light}))firstFloor=1;
+    }else if(alongHoward?i===bays-1:i<2){
+      firstFloor=2;
+      foundryCornerBay(f,at,s,t,!alongHoward&&i===0?s+1.30:l,alongHoward?t-1.30:r,
+        base*2/7,stone,alongHoward,light);
+    }
+    const start=base*firstFloor/7;
+    // The neighboring half-piers form one stone face wherever their
+    // ground-floor treatments end at the same height.
+    if(i>0&&previousStart!==start)panel(f,at,s-edge,s,previousStart,base,stone);
+    const pierLeft=i>0&&previousStart===start?s-edge:s;
+    panel(f,at,pierLeft,l,start,base,stone);
+    if(i===bays-1)panel(f,at,r,t,start,base,stone);
+    previousStart=start;
     // Continuous stone reveals give the retail/reception bays visible depth
     // from an oblique passenger eye. Above, the dark floors are paired by
     // silver transoms, as seen in westbound Howard's 2016 photographs.
     const recess=-.32;
-    f.quad(at(l,0),at(l,0,recess),at(l,base,recess),at(l,base),stone);
-    f.quad(at(r,0,recess),at(r,0),at(r,base),at(r,base,recess),stone);
-    for(let floor=0;floor<7;floor++){
+    f.quad(at(l,start),at(l,start,recess),at(l,base,recess),at(l,base),stone);
+    f.quad(at(r,start,recess),at(r,start),at(r,base),at(r,base,recess),stone);
+    for(let floor=firstFloor;floor<7;floor++){
       const lo=base*floor/7,hi=base*(floor+1)/7;
       const sill=lo+(floor===0?.38:.24),head=hi-(floor===0?.48:.18);
       const bulk=floor===0?'#737c77':alongHoward?stone:aluminum;
-      panel(f,at,l,r,lo,sill,bulk);panel(f,at,l,r,head,hi,bulk);
+      // The head of one office bay and the sill above it share finish
+      // and plane. Keep the retail/office transition as separate faces.
+      if(floor===firstFloor||floor===1)panel(f,at,l,r,lo,sill,bulk);
+      panel(f,at,l,r,head,floor>0&&floor<6?hi+.24:hi,bulk);
       const rail=sill+(head-sill)*.72;
       // One pane behind the physical mullion keeps the same two visible
       // lights while eliminating three hidden splits in each office bay.
@@ -133,7 +222,7 @@ export function addFoundrySquare(building:{id:number},root:THREE.Group,windows:W
     if(i===plazaStart||i===plazaStart+1){
       const w=makeWall(a,b);
       addFoundryPlazaGlass(f,w.at,w.length,base,i===plazaStart+1,isSouth,illumination);
-    }else if(fremont||howard)streetWall(f,a,b,base,stone,howard,windows);
+    }else if(fremont||howard)streetWall(f,a,b,base,stone,howard,windows,isSouth,illumination);
     else{
       const w=makeWall(a,b);panel(f,w.at,0,w.length,0,base,'#788985');
       for(let h=4.6;h<base;h+=4.3)panel(f,w.at,0,w.length,h,h+.32,aluminum,.02);

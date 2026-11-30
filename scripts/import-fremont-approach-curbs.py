@@ -97,6 +97,18 @@ def plant_cutouts(poly, height):
             stem_grades[i] = round(height(pt.x, pt.y), 7)
     return poly.difference(beds)
 
+# Ground-wall lines on the registered Foundry plate: the street corners are
+# (32,134) and (30,312). The First Street ends of the Howard walls are
+# (-394,132) and (-393,311), and the far corner on Fremont is (27,893).
+def north_howard_wall(u):
+    return 134 + (u - 32) * 2 / 426
+
+def south_howard_wall(u):
+    return 312 + (u - 30) / 423
+
+def south_fremont_wall(v):
+    return 30 - 3 * (v - 312) / 581
+
 for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165, 494)]:
     clip = box(lo, 285, hi, 790.5)
     for k in ['sidewalk' + str(wi), 'curb' + str(ci)]:
@@ -106,10 +118,9 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
     if side == 'east':
         patch = patch.union(unary_union([box(198, 311, 206, 790.5), box(199, 305.5, 494, 311)]))
     else:
-        # 2023 point-cloud west wall runs from u30 at v311 to u27 at v893.
-        west_end = 30 - 3 * (790.5 - 311) / (893 - 311)
-        wall_walk = Polygon([(30, 311), (40, 311), (40, 790.5), (west_end, 790.5)])
-        patch = patch.union(unary_union([wall_walk, box(lo, 308.7, 40, 312)]))
+        fremont_walk = Polygon([(30,312),(40,312),(40,790.5),(south_fremont_wall(790.5),790.5)])
+        corner_walk = Polygon([(lo,308.7),(40,308.7),(40,312),(30,312),(lo,south_howard_wall(lo))])
+        patch = patch.union(unary_union([fremont_walk,corner_walk]))
     outer = max(polygons(patch), key=lambda p: p.area)
     ring = list(outer.exterior.coords)[:-1]
     # Find outer street-facing path between its two clipped ends.
@@ -273,8 +284,41 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
     fill(flat.difference(joints), const(0.045), 'walk')
 # The Foundry I ground returns also identify a slim missing strip behind the
 # opposite sidewalk. Add only the actual gap outside that municipal plan.
-nw = unary_union([box(32, -200, 45, 140), box(-16, 134, 45, 146)]).difference(unary_union(world['sidewalk223']))
+nw = unary_union([box(32, -200, 45, 140),
+                  Polygon([(-16,north_howard_wall(-16)),(32,134),(45,134),(45,146),(-16,146)])]).difference(unary_union(world['sidewalk223']))
 fill(nw, const(0.045), 'walk')
+# The Howard frontages meet the First Street plaza aprons at their eastern
+# edges. Cut the infill against BOTH adjoining municipal sidewalk parcels.
+# Use the registered wall plane as the other boundary; the rendered portals
+# own all paving inside the wall. Coordinates match foundry-plaza-apron.ts.
+def foundry_wall_walk(outline, city_indices, apron_end=None):
+    uncovered = Polygon(outline)
+    for wi in city_indices:
+        original = overrides.get('sidewalk', {}).get(str(wi), [parcels['sidewalk'][wi]])
+        for part in original:
+            uncovered = uncovered.difference(shape(part))
+    if apron_end:
+        # The plaza sill is 23 mm higher than its sidewalk edge. Match the
+        # existing apron at the seam, easing back to level within one metre.
+        u, sill, street = apron_end
+        transition = uncovered.intersection(box(u, 100, u + 7, 330))
+        def apron_grade(x, v):
+            fraction = min(1, max(0, (v - street) / (sill - street)))
+            return .045 + .023 * .06 * fraction * max(0, 1 - (x - u) / 7)
+        fill(transition, apron_grade, 'walk')
+        uncovered = uncovered.difference(transition)
+    fill(uncovered, const(.045), 'walk')
+
+# Toward First, the prior corner strips end at u=-16. The north wall
+# runs from (32,134) to (-394,132); the south from (30,312) to (-393,311).
+foundry_wall_walk([(-372.65, north_howard_wall(-372.65)), (-16, north_howard_wall(-16)),
+                   (-16, 149), (-372.65, 149)], [220, 223], (-372.65, 132, 143.02141))
+foundry_wall_walk([(-371.65044, south_howard_wall(-371.65044)), (-16, south_howard_wall(-16)),
+                   (-16, 302), (-371.65044, 302)], [221, 224], (-371.65044, 311.13774, 306.66099))
+# Along Fremont, the previously graded strip stops short of the southern
+# corner of 405. Its measured street wall terminates at (27,893).
+foundry_wall_walk([(south_fremont_wall(790.5), 790.5), (41, 790.5), (41, 893), (27, 893)], [224])
+
 # Northern returns. CRIS 25027/25028 and 25024/49290 establish both
 # crossings per corner. Three warnings register in both city orthophotos.
 # The fourth (Town Hall toward Howard) is fitted to the crossing and curb.

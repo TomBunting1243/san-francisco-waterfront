@@ -5,6 +5,7 @@ import {addSurveyBlocks} from '../app/survey-blocks.ts';
 import natoma from '../public/data/natoma-landings.json' with {type:'json'};
 import survey from '../public/data/fremont-approach-curbs.json' with {type:'json'};
 import {plazaPoint} from '../app/fremont-station-frame.ts';
+import {addFoundrySquare} from '../app/foundry-square.ts';
 import {driverPose} from '../app/driver-rides.ts';
 
 const meshes=[];
@@ -217,4 +218,39 @@ test('the west half of Fremont has continuous road, curb and sidewalk below the 
     assert.ok(Math.abs(ground(-11.406,d)-.15)<.001,'level top behind the ramp');
   }
   assert.ok(Math.abs(ground(-4.55,25.10))<.0001,'obsolete west curb removed at the Natoma return');
+});
+
+test('both Howard frontages carry the sidewalk from the Fremont corner to the First Street aprons',()=>{
+  const foundry=new T.Group();
+  for(const id of [136104348,136104349])addFoundrySquare({id},foundry,[]);
+  foundry.updateMatrixWorld(true);
+  function ground(u,v){
+    const ray=new T.Raycaster(point(u,v,.059),down,0,.025);
+    return ray.intersectObjects([...meshes,foundry],true).filter(hit=>hit.face.normal.y>.9);
+  }
+  function walk(u,v){
+    const hits=ground(u,v);
+    assert.equal(hits.length,1,'one supporting surface at '+[u,v]);
+    assert.ok(hits[0].point.y>=.04499&&hits[0].point.y<=.0464);
+    return hits[0].point.y;
+  }
+  // Independent angles through the new rear strip, municipal sidewalk and
+  // older corner and plaza meshes. Include both sides of each ownership seam.
+  for(const u of [-373.2,-372.7,-372.59,-371.71,-371.59,-361.2,-350.2,-296.7,-100.3,-17.6,-15.8]){
+    for(const v of [138.73,149.41,303.31,310.06])walk(u,v);
+  }
+  for(const [edge,v] of [[-372.65,137.3],[-371.65044,308.9]]){
+    assert.ok(Math.abs(walk(edge-.05,v)-walk(edge+.05,v))<.00004);
+  }
+  for(const u of [-330.2,-147.8,-20.7]){
+    const north=134+(u-32)*2/426,south=312+(u-30)/423;
+    walk(u,north+.11);walk(u,south-.11);
+    assert.equal(sample(u,north-.11).length,0,'public paving ends at 400 wall');
+    assert.equal(sample(u,south+.11).length,0,'public paving ends at 405 wall');
+  }
+  for(const v of [789.8,790.61,796.3,839.4,891.7]){
+    const wall=30-3*(v-312)/581;
+    walk(wall+.17,v);walk(32.13,v);walk(40.43,v);
+    assert.equal(sample(wall-.17,v).length,0,'Fremont paving ends at 405 wall');
+  }
 });
