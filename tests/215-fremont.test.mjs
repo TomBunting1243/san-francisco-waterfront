@@ -12,10 +12,10 @@ function model(){
 }
 const sample=(mesh,from,to)=>new T.Raycaster(from,to.clone().sub(from).normalize()).intersectObject(mesh)[0];
 test('Fremont shop glass and lobby stand behind a seven-bay open colonnade on the surveyed outer wall',()=>{
-  const {mesh}=model();
+  const {root,mesh}=model();
   for(const s of [3,9,15,21,27,33,39]){
-    const o=point(s,-6,2.35),hit=sample(mesh,o,point(s,0,2.35));
-    assert.ok(hit&&Math.abs(hit.distance-8.7*.06)<.0002,String(s));
+    const o=point(s,-6,2.35),hit=sample(root,o,point(s,0,2.35));
+    assert.ok(hit&&Math.abs(hit.distance-(s===39?8.88:8.7)*.06)<.0002,String(s));
   }
   for(const s of [6.1,12.2,18.3,24.4,30.5,36.6]){
     const o=point(s,-6,1.7),hit=sample(mesh,o,point(s,0,1.7));
@@ -38,7 +38,7 @@ test('public corner roof terrace steps up to the eighth floor with rear services
 test('one replacement owns the correct OSM parcel and registers emitting glass only on the street elevations',()=>{
   const {root,mesh,panes}=model();
   assert.equal(add215Fremont({id:192883917},root,panes),false);
-  assert.equal(root.children.length,2);assert.equal(root.children[1].name,fremontGuardGlassName);assert.ok(mesh.geometry.index.count/3<2780&&panes.length>15);
+  assert.equal(root.children.length,2);assert.equal(root.children[1].name,fremontGuardGlassName);assert.ok(mesh.geometry.index.count/3<3200&&panes.length>15);
   for(const p of panes){
     const n=new T.Vector3(Math.sin(p.ry),0,Math.cos(p.ry)),pt=new T.Vector3(p.x,p.y,p.z);
     const hit=sample(mesh,pt.clone().addScaledVector(n,.001),pt.clone().addScaledVector(n,-.005));
@@ -52,8 +52,8 @@ test('the t251 passenger sees the office ceiling bands behind the sash and diago
   const eye=new T.Vector3().copy(driverPose('bridge',251).eye),hit=(s,t,h)=>sample(root,eye,point(s,t,h));
   assert.ok(rooms.geometry.hasAttribute('facadeGrid')&&!mesh.geometry.hasAttribute('facadeGrid'));
   const g=rooms.geometry,grid=g.attributes.facadeGrid;
-  assert.ok(grid.count<1500&&grid.count===g.attributes.position.count);
-  assert.ok(mesh.geometry.index.count/3+g.index.count/3<3520);
+  assert.ok(grid.count<2250&&grid.count===g.attributes.position.count);
+  assert.ok(mesh.geometry.index.count/3+g.index.count/3<4300);
   const office=hit(2.85,.12,7.88);
   assert.equal(office.object,rooms);
   assert.ok(office.point.distanceTo(point(2.85,.12,7.88))<.00001);
@@ -69,14 +69,14 @@ test('the t251 passenger sees the office ceiling bands behind the sash and diago
   assert.equal(straight(1.50,mid+.0325).object,mesh);
   assert.equal(straight(1.50,mid+.15).object,rooms);
   assert.equal(straight(3.05,(head+sill)/2).object,mesh);
-  assert.equal(straight(2.85,1.75).object,mesh);
+  assert.equal(straight(2.85,1.75).object,root.getObjectByName(fremontGuardGlassName));
   assert.equal(straight(2.85,4.55).object,rooms);
   assert.equal(straight(20,4.55).object,mesh);
   assert.equal(straight(3.05+3*6.10,26.8).object,mesh,'dark upper run');
-  assert.equal(panes.length,31,'existing occupancy retained');
+  assert.equal(panes.length,25,'only the upper office panes get separate occupancy cards');
 });
 
-test('only the photographed office receiver uses a dusk-to-late schedule in the existing façade shader',async()=>{
+test('the photographed office receiver uses a dusk-to-late schedule in the existing façade shader',async()=>{
   const {createFacadeClock,applyDowntownGlazing}=await import('../app/downtown-buildings.ts');
   const {bakeRigidChunk}=await import('../app/city-blocks.ts');
   const {mesh}=model(),rooms=mesh.children[0],clock=createFacadeClock(),mat=new T.MeshStandardMaterial();
@@ -87,7 +87,7 @@ test('only the photographed office receiver uses a dusk-to-late schedule in the 
   const colors=new Set(),lateLevels=new Set();
   for(let i=0;i<grid.count;i++){
     assert.equal(grid.getZ(i),-3);
-    if(grid.getX(i)>.095){lateLevels.add(grid.getY(i).toFixed(3));colors.add(grid.getW(i).toFixed(2));}
+    if(grid.getX(i)>.095&&g.attributes.position.getY(i)>point(0,0,4.7).y){lateLevels.add(grid.getY(i).toFixed(3));colors.add(grid.getW(i).toFixed(2));}
   }
   assert.equal(colors.size,2);assert.equal(lateLevels.size,3);
   const shader={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}};
@@ -112,7 +112,7 @@ test('only the photographed office receiver uses a dusk-to-late schedule in the 
 test('215 has a longitudinal stair inside the first pier, a raised porch and see-through framed guards',()=>{
   const {root,mesh}=model(),guard=root.getObjectByName(fremontGuardGlassName);
   assert.ok(guard.material.transparent&&!guard.material.depthWrite&&guard.material.opacity<.25);
-  assert.equal(guard.geometry.index.count/3,10);
+  assert.equal(guard.geometry.index.count/3,154,'guard and shop glazing share one batch');
   const floor=s=>sample(mesh,point(s,1.35,2.5),point(s,1.35,-1));
   for(const [s,h] of [[5,0],[6.2,.15],[6.5,.30],[6.9,.45],[7.2,.60],[7.55,.75],[36.9,0]]){
     const hit=floor(s);assert.ok(hit&&Math.abs(hit.point.y-point(s,1.35,h).y)<1e-5,[s,h]);
@@ -121,14 +121,14 @@ test('215 has a longitudinal stair inside the first pier, a raised porch and see
   for(const [s,h] of [[8,.50],[14,.45],[20,.25]]){
     const base=through(mesh,s,h);assert.ok(base.point.distanceTo(point(s,.16,h))<1e-4);
     assert.equal(through(root,s,h+.65).object,guard);
-    assert.ok(through(mesh,s,h+.65).point.distanceTo(point(s,2.7,h+.65))<1e-4);
+    assert.ok(through(mesh,s,h+.65).distance>3.7*.06);
   }
-  assert.equal(through(guard,39,1),undefined);
-  assert.ok(through(mesh,39,.3).point.distanceTo(point(39,2.7,.3))<1e-4);
-  const threshold=33.55,h=(floor(threshold).point.y-.045)/.06;
+  assert.ok(through(guard,39,1).point.distanceTo(point(39,2.88,1))<1e-4);
+  assert.ok(through(root,39,.3).point.distanceTo(point(39,2.88,.3))<1e-4);
+  const threshold=34.4,h=(floor(threshold).point.y-.045)/.06;
   assert.ok(h>0&&h<.1);
-  const door=sample(mesh,point(threshold,1.5,h+.04),point(threshold,3,h+.04));
-  assert.ok(door.point.distanceTo(point(threshold,2.7,h+.04))<1e-4);
+  const door=sample(root,point(threshold,1.5,h+.36),point(threshold,3,h+.36));
+  assert.ok(door.point.distanceTo(point(threshold,2.88,h+.36))<1e-4);
 });
 
 test('the photographed Howard hydrant stands clear of the ramp panel with its ports above the sidewalk',async()=>{
@@ -167,7 +167,7 @@ test('the photographed Howard hydrant stands clear of the ramp panel with its po
 
 test('the Howard corner sill meets a continuous threshold from the municipal walk to both shop faces',async()=>{
   const {addSurveyBlocks}=await import('../app/survey-blocks.ts');
-  const {mesh}=model(),street=[];
+  const {mesh,root}=model(),street=[];
   addSurveyBlocks(g=>{
     const surface=new T.Mesh(g,new T.MeshBasicMaterial());street.push(surface);return surface;
   });
@@ -180,9 +180,120 @@ test('the Howard corner sill meets a continuous threshold from the municipal wal
     }
     if(t>2.7){
       for(const h of [.015,.43,.46]){
-        const hit=sample(mesh,point(-.4,t,h),point(1,t,h));
+        const hit=sample(root,point(-.4,t,h),point(1,t,h));
         assert.ok(hit&&hit.point.distanceTo(point(.25,t,h))<1e-5);
       }
     }
+  }
+});
+
+test('a public sidewalk eye sees past clear glass to distinct café and counter-service interiors',()=>{
+  const {root,mesh}=model(),clear=root.getObjectByName(fremontGuardGlassName);
+  const pigment=hit=>new T.Color().fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a).getHexString();
+  const tiles=point(3.38,11.30,1.38);
+  for(const s of [2.9,3.88]){
+    const eye=point(s,-3.3,1.6),window=sample(clear,eye,tiles),counter=sample(mesh,eye,tiles);
+    assert.ok(counter.point.distanceTo(tiles)<1e-5,[s,pigment(counter),counter.distance/.06]);
+    assert.equal(pigment(counter),'39464c');
+    assert.equal(mesh.geometry.attributes.roadExposure.getX(counter.face.a),0);
+    const plane=point(s+(3.38-s)*6/14.6,2.7,1.6+(1.38-1.6)*6/14.6);
+    assert.ok(window.point.distanceTo(plane)<1e-5);
+    assert.ok(counter.distance-window.distance>8.5*.06);
+  }
+  const howardEye=point(-3.6,11.6,1.7),end=point(.95,11.6,1.56);
+  assert.equal(pigment(sample(mesh,howardEye,end)),'39464c','also visible through the Howard windows');
+  const pier=sample(mesh,point(6.1,-3,1.6),point(6.1,12,1.6));
+  assert.ok(pier.point.distanceTo(point(6.1,.03,1.6))<1e-5);
+  const eye=point(28.35,-3,2.05),wood=sample(mesh,eye,point(28.56,6.36,1.04));
+  assert.ok(['886246','8c6549','846048','896448'].includes(pigment(wood)));
+  for(const [s,d] of [[9.8,2.88],[16.8,2.88],[22.0,2.88],[28.18,2.88],[34.6,2.88],[38.78,2.88],[3.4,2.7]]){
+    const door=sample(clear,point(s,1.8,1.65),point(s,4,1.65));
+    assert.ok(door.point.distanceTo(point(s,d,1.65))<1e-5,s);
+  }
+  const room=mesh.getObjectByName('215 Fremont / occupied office glazing');
+  const pass=sample(mesh,point(3.38,-3,1.8),point(3.38,12.8,2.32));
+  assert.equal(pass.object,room);
+  assert.ok(pass.point.distanceTo(point(3.38,12.8,2.32))<1e-5);
+  assert.ok(room.geometry.attributes.facadeGrid.getY(pass.face.a)<.2,'the pass dims late');
+});
+
+test('pendants transmit amber sideways and both counters receive local reflections on their original surfaces',async()=>{
+  const {createFacadeClock}=await import('../app/downtown-buildings.ts');
+  const {mesh}=model(),lights=mesh.children[0],clock=createFacadeClock();
+  function receiver(from,to){
+    const hit=sample(mesh,from,to);
+    assert.equal(hit?.object,lights);
+    const g=lights.geometry,{a,b,c,normal}=hit.face;
+    const vertices=[a,b,c].map(i=>new T.Vector3().fromBufferAttribute(g.attributes.position,i));
+    const bary=T.Triangle.getBarycoord(hit.point,...vertices,new T.Vector3()),grid=g.attributes.facadeGrid;
+    const value=(channel)=>[a,b,c].reduce((sum,index,j)=>sum+bary.getComponent(j)*grid.getComponent(index,channel),0);
+    return {normal,power:value(0),late:value(1),tint:value(3)};
+  }
+  const shade=h=>receiver(point(29.62,6.55,h),point(29.62,6.9,h));
+  const amber=shade(3.20);
+  assert.ok(amber.power>.5&&amber.tint< -1&&amber.normal.y<.4&&amber.power>shade(3.34).power*1.6);
+  const bottom=receiver(point(29.61,6.9,3.0),point(29.61,6.9,3.3));
+  assert.ok(bottom.normal.y<-.99&&bottom.power>amber.power);
+  const cap=(s,t)=>receiver(point(s,t,1.6),point(s,t,1));
+  const warmStone=cap(29.7,7.2),endStone=cap(28,8.46);
+  assert.ok(warmStone.normal.y>.99&&warmStone.power>endStone.power*1.6);
+  const oak=h=>receiver(point(28.43,6.1,h),point(28.43,6.6,h));
+  assert.ok(oak(1.16).power>oak(.36).power*2&&oak(1.16).normal.y<.01);
+  const floor=.75*(36.6-9.80)/(36.6-7.75);
+  const lip=(s,h)=>receiver(point(s,10.5,floor+h),point(s,11.5,floor+h));
+  const glow=lip(4.64,2.14);
+  assert.ok(glow.power>lip(3.4,2.14).power*2&&glow.power>lip(4.64,2.62).power*3);
+  const steel=s=>receiver(point(s,11.45,floor+1.41),point(s,11.45,floor+1.05));
+  assert.ok(steel(4.6).normal.y>.99&&steel(4.6).power>steel(3.4).power*2);
+  const radiance=(hour,minute,night,share,face)=>{
+    clock.setFacadeClock(hour,minute,night,share);
+    return face.power*T.MathUtils.lerp(1,face.late,T.MathUtils.smoothstep(clock.quiet.value,.045,.44))*
+      T.MathUtils.clamp(clock.litShare.value/.37,0,1)*T.MathUtils.smoothstep(clock.night.value,.02,.58);
+  };
+  for(const face of [amber,warmStone,glow]){
+    assert.equal(radiance(12,0,0,0,face),0);
+    assert.ok(radiance(18,30,.75,.40,face)>.99*face.power);
+    assert.ok(radiance(0,15,1,.30,face)<.11*face.power);
+  }
+});
+
+test('5B timber courses continue around the nose above a recessed kick; the supported straight guard clears both ends',()=>{
+  const {root,mesh}=model(),clear=root.getObjectByName(fremontGuardGlassName);
+  const tint=hit=>new T.Color().fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a).getHexString();
+  const bar=(s,h)=>sample(mesh,point(s,6.1,h),point(s,7,h));
+  const kick=bar(28.4,.27),grain=bar(28.4,.45);
+  assert.equal(tint(kick),'403b34');
+  assert.ok(kick.distance-grain.distance>.025*.06);
+  const colors=new Set();
+  for(let h=.345;h<1.18;h+=.005){
+    const a=tint(bar(28.4,h));
+    assert.equal(a,tint(bar(28.1,h)));
+    colors.add(a);
+  }
+  assert.equal(colors.size,5);
+  const glass=sample(clear,point(29.765,6.43,1.57),point(29.765,7.5,1.57));
+  assert.ok(glass.point.distanceTo(point(29.765,7.10,1.57))<1e-5);
+  for(const s of [29.12,30.41]){
+    const t=6.72+(s-29.06)*.76/1.41;
+    const post=sample(mesh,point(s,t-.25,1.32),point(s,t+.3,1.32));
+    assert.ok(post&&post.distance<.25*.06);
+  }
+  const overNose=sample(clear,point(28.4,6.1,1.56),point(28.4,7,1.56));
+  assert.ok(!overNose||overNose.distance>.2);
+});
+
+test('corner café floor edge has an opaque rim and the Howard soffit meets a single interior ceiling',()=>{
+  const {mesh}=model(),base=.75*(36.6-9.8)/(36.6-7.75);
+  for(const s of [.48,2.31,4.22]){
+    const rim=sample(mesh,point(s,1.8,base-.035),point(s,3,base-.035));
+    assert.ok(rim.point.distanceTo(point(s,2.712,base-.035))<1e-5);
+    const above=sample(mesh,point(s,1.8,base+.06),point(s,3,base+.06));
+    assert.ok(above.distance>1*.06);
+  }
+  for(const s of [.12,.26,.58]){
+    const ray=new T.Raycaster(point(s,5.2,3.8),new T.Vector3(0,1,0),0,.03);
+    const faces=ray.intersectObject(mesh);
+    assert.equal(faces.length,1,s);
+    assert.ok(faces[0].face.normal.y<-.99);
   }
 });

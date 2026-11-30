@@ -236,7 +236,9 @@ test('ferry hulls and wakes share the waterfront mist bank and one weather-drive
   }
   assert.equal(world.fremontPassengerSlot,world.walkerCount+world.residentPositions.length+4);
   assert.equal(world.fremontHallSlot,world.fremontPassengerSlot+1);
-  assert.equal(world.seatStart,world.fremontHallSlot+1);
+  assert.equal(world.arcadeVisitorSlot,world.fremontHallSlot+1);
+  assert.ok(world.people.isHidden(world.arcadeVisitorSlot));
+  assert.equal(world.seatStart,world.arcadeVisitorSlot+1);
   assert.ok(world.people.isHidden(world.fremontHallSlot));
   const hallGlass=world.root.getObjectByName('Fremont Muni plaza / Bay E shelter glass');
   world.updateFremontDoor(1);assert.equal(hallGlass.morphTargetInfluences[0],1);
