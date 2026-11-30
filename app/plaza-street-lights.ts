@@ -24,6 +24,9 @@ const roadwaySites=[
 // Grades were raycast against the finished street. Each yaw points toward
 // its road's mapped centerline. Arm and cobra-head dimensions are estimated.
 const rinconRoadwaySites=[
+  // SFPUC SL-StdSteel, 201 Spear. Center grade is .043219 on the battered
+  // shoulder of curb 3792016. Embed the foot 4.8 cm to seat its roadward rim.
+  [286608,-28.89148,-11.65912,.04034,-2.992],
   [284262,-25.0696,-4.2232,.031,1.720],[284263,-23.9811,-4.9346,.045,-1.421],
   [284265,-24.3683,-7.1484,.045,-1.398],[295606,-36.101,-7.8235,.045,-1.419],
   [296274,-22.0811,-7.1682,.045,.144],[300397,-35.751,-5.4246,.04266,-1.443],

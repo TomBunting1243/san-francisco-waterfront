@@ -72,9 +72,20 @@ test('the southern Howard mouths retain continuous RX-6 rows at 1.66 inch pitch,
   assert.equal(position.count,new Set(survey.faces.warning).size+new Set(survey.faces.northWarning).size+new Set(natoma.faces.warning).size);
   assert.equal(g.index.count,survey.faces.warning.length+survey.faces.northWarning.length+natoma.faces.warning.length);
   assert.ok(g.attributes.roadExposure.array.every(code=>code===1));
-  assert.ok(meshes.filter(m=>m!==warnings&&m.name!=='Fremont bus plaza detectable warnings'&&m.geometry.hasAttribute('walkPanel')).every(m=>{
-    const a=m.geometry.attributes.walkPanel;for(let i=0;i<a.count;i++)if(a.getX(i)>=1024)return false;return true;
-  }));
+  // Each material batch stays in a single UV band, even after interpolation.
+  // Only tactile panels enter the relief branch; Spear uses higher tags.
+  const bands=new Set();
+  for(const m of meshes.filter(m=>m.geometry.hasAttribute('walkPanel'))){
+    const coord=m.geometry.attributes.walkPanel;
+    const expected=m.name.includes('detectable warnings')?'warning':
+      ['201 Spear brick sidewalk and iron tree grates','Spear opposite tree beds'].includes(m.name)?'Spear':'scored';
+    bands.add(expected);
+    for(let j=0;j<coord.count;j++){
+      const x=coord.getX(j);
+      assert.ok(expected==='scored'?x<1024:expected==='warning'?x>1024&&x<7680:x>7680,m.name+' UV '+x);
+    }
+  }
+  assert.deepEqual([...bands].sort(),['Spear','scored','warning']);
   const basis=[[31.89,297.03,-.178244,.983986],[48.88,310.55,-.994267,.106926],
     [205.775,289.825,.1078,.9942],[192.0,305.65,.9995,.0327]];
   const inchPitch=1.66*.0254*7;
@@ -103,7 +114,10 @@ test('the warning shader perturbs only resolved relief, preserves the far ochre 
   const s={vertexShader:T.ShaderLib.standard.vertexShader,fragmentShader:T.ShaderLib.standard.fragmentShader,uniforms:{}};
   m.onBeforeCompile(s,{});
   const code=s.fragmentShader;
-  const relief=code.split('if(panelCoord.x>1024.){')[1].split('#include <clearcoat_normal_fragment_begin>')[0];
+  const normalHook=code.split('#include <normal_fragment_maps>')[1].split('#include <clearcoat_normal_fragment_begin>')[0];
+  const guard=/if\s*\(\s*panelCoord\.x\s*>\s*1024\.\s*&&\s*panelCoord\.x\s*<\s*7680\.\s*\)\s*\{/.exec(normalHook);
+  assert.ok(guard,'normal relief must be restricted to the warning UV band');
+  const relief=normalHook.slice(guard.index+guard[0].length,normalHook.indexOf('}',guard.index));
   assert.ok(code.includes('if(panelCoord.x<1024.){')&&code.includes('diffuseColor.rgb*=.90052;'));
   assert.ok(relief.includes('smoothstep(.11,.47,footprint)')&&relief.includes('flank*detail'));
   assert.ok(relief.includes('normal=normalize(')&&!s.vertexShader.includes('displacement='));

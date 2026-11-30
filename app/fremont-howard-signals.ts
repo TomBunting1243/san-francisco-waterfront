@@ -18,6 +18,8 @@ function landing(u:number,v:number,y=.045){
 export const fremontPoles={ne:landing(391,140),nw:landing(266,135),sw:landing(252,303),se:landing(411,303,.04353575)};
 const north=new Vector3(.98849,0,-.15131),east=new Vector3(.15131,0,.98849),up=new Vector3(0,1,0);
 type Pole=keyof typeof fremontPoles;
+const shaftBase=.0075,shaftTop=.0042;
+const shaftHeight=(pole:Pole)=>.06*(pole==='se'?3.25:6.18);
 type Arm={pole:Pole;reach:number;along:Vector3;face:Vector3;axis:0|1;blade?:string};
 const arms:Arm[]=[
   {pole:'ne',reach:5.8,along:east.clone().negate(),face:north.clone().negate(),axis:0,blade:'Howard'},
@@ -38,7 +40,9 @@ export const fremontVehicleHeads=[
 ];
 function pedestrian(from:Pole,to:Pole,parallelToFremont:boolean){
   const p=fremontPoles[from],q=fremontPoles[to];
-  return {x:p.x,y:p.y,z:p.z,side:.028,angle:Math.atan2(q.x-p.x,q.z-p.z),
+  // Fit the button housing to the widest shaft section its plate covers.
+  const buttonPoleRadius=shaftBase+(shaftTop-shaftBase)*.0545/shaftHeight(from);
+  return {x:p.x,y:p.y,z:p.z,side:.028,buttonPoleRadius,angle:Math.atan2(q.x-p.x,q.z-p.z),
     clockOffset:fremontClockOffset+(parallelToFremont?38:0)};
 }
 export const fremontPedestrianHeads=[
@@ -54,8 +58,8 @@ export function addFremontStandards(a:StreetAssembly){
     shaft.quaternion.setFromUnitVectors(up,d.normalize());
     return shaft;
   }
-  for(const [id,p] of Object.entries(fremontPoles)){
-    const shaft=tube(p,p.clone().addScaledVector(up,.06*(id==='se'?3.25:6.18)),.0075,.0042);
+  for(const id of Object.keys(fremontPoles) as Pole[]){
+    const p=fremontPoles[id],shaft=tube(p,p.clone().addScaledVector(up,shaftHeight(id)),shaftBase,shaftTop);
     if(id==='nw'||id==='ne'){
       // The sloping north aprons pass beneath these surveyed plan seats.
       // Trim only the cylinder sole; the head, blade and arm keep their poses.

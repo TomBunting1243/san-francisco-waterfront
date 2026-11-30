@@ -30,7 +30,7 @@ export const marketPedestrianHeads=[
   {...westFoot,y:westCityLandingGround(westFoot.x,westFoot.z)!,angle:westBearing},
   {x:-.5303,z:-5.3864,y:.04099,angle:Math.PI+westBearing},
 ] as const;
-type Head={x:number;y:number;z:number;angle:number;side?:number;clockOffset?:number;interiorCrossing?:boolean};
+type Head={x:number;y:number;z:number;angle:number;side?:number;buttonPoleRadius?:number;clockOffset?:number;interiorCrossing?:boolean};
 const pedestrianHeads:Head[]=[...marketPedestrianHeads,...chestnutPedestrianHeads,...howardPedestrianHeads,...bealePedestrianHeads,...fremontPedestrianHeads,...fremontInteriorPedestrianHeads];
 const lensY=.156,lensZ=.0071;
 function point(h:Head,u:number,y:number,v:number){
@@ -57,8 +57,9 @@ export function addMarketPedestrianHousings(a:StreetAssembly){
     box(u,lensY+.015,.010,.038,.0013,.010,'#353e40');
     for(const edge of [-1,1])box(u+.018*edge,lensY+.005,.009,.0012,.020,.006,dark);
     // Accessible button, on the side facing the waiting area behind the pole.
-    box(0,.062,-.0043,.010,.015,.003,'#495456');
-    box(0,.061,-.006,.0058,.0043,.001,'#b59a68');
+    const front=h.buttonPoleRadius===undefined?.0058:h.buttonPoleRadius+.00024;
+    box(0,.062,.0015-front,.010,.015,.003,'#495456');
+    box(0,.061,-front-.0002,.0058,.0043,.001,'#b59a68');
   }
 }
 

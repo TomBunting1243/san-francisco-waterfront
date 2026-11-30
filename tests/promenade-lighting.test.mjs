@@ -113,7 +113,7 @@ test('both curb rows stand on their registered supporting surfaces, including bo
 test('HALS plaza flags, black fountain lanterns, curb acorns and park-road standards emit at their physical heads',()=>{
   const added=root.children.slice(146+58).filter(m=>!m.name.startsWith('Rincon'));
   assert.equal(added.length,21);
-  assert.equal(halos.length/3,225+42+12);
+  assert.equal(halos.length/3,225+42+13);
   let first=225,triangles=0;
   for(const mesh of added){
     const count=mesh.name.startsWith('Plaza traction')?2:mesh.name.startsWith('Park approach')?1:3;
@@ -136,7 +136,7 @@ test('HALS plaza flags, black fountain lanterns, curb acorns and park-road stand
   assert.ok(triangles<7000,triangles);
 });
 
-test('the twelve SFPUC Rincon street fixtures sit on finished surfaces and light their own streets',async()=>{
+test('the thirteen SFPUC Rincon street fixtures sit on finished surfaces and light their own streets',async()=>{
   const {addSurveyBlocks}=await import('../app/survey-blocks.ts');
   const {createStreetField}=await import('../app/street-illumination.ts');
   const streets=new THREE.Group(),surface=new THREE.MeshBasicMaterial();
@@ -145,6 +145,7 @@ test('the twelve SFPUC Rincon street fixtures sit on finished surfaces and light
   });
   streets.updateMatrixWorld(true);
   const sampled=new Map([
+    [286608,[-28.89148,-11.65912,'Spear']],
     [283133,[-25.5965,-5.6721,'Steuart']],[283134,[-27.074,-6.3699,'Steuart']],
     [284262,[-25.0696,-4.2232,'Howard']],[284263,[-23.9811,-4.9346,'Howard']],
     [284265,[-24.3683,-7.1484,'Howard']],[295606,[-36.101,-7.8235,'Folsom']],
@@ -164,7 +165,7 @@ test('the twelve SFPUC Rincon street fixtures sit on finished surfaces and light
     ray.ray.origin.set(x,.14,z);
     const hit=ray.intersectObject(streets).find(h=>h.face.normal.y>.6);
     const bounds=new THREE.Box3().setFromObject(fixture);
-    assert.ok(hit&&Math.abs(bounds.min.y-hit.point.y)<.00002,'grade '+id);
+    assert.ok(hit&&Math.abs(bounds.min.y-hit.point.y+(id===286608?.00288:0))<.00002,'grade '+id);
     const foot=new THREE.Vector3(x,hit.point.y,z);
     const fluted=id===283133||id===283134;
     assert.equal(fixture.name.includes('fluted'),fluted);
@@ -192,4 +193,43 @@ test('the twelve SFPUC Rincon street fixtures sit on finished surfaces and light
   assert.equal(sampled.size,0);
   assert.equal(value(-29,-10),0);
   field.dispose();
+});
+
+test('the Spear steel standard lights the brick sidewalk and shares its road footprint with the municipal atlas',async()=>{
+  const {createLandscape}=await import('../app/landscape.ts');
+  const {createStreetField,createStreetIllumination}=await import('../app/street-illumination.ts');
+  const {default:atlas}=await import('../public/data/authored-street-lamps.json',{with:{type:'json'}});
+  // The road-only atlas has the original SFPUC pole pin rounded to .01 units.
+  const records=Buffer.from(atlas.coordinates,'base64'),x=-28.89148,z=-11.65912;
+  let pins=0;
+  for(let i=0;i<records.length;i+=4)if(Math.hypot(records.readInt16LE(i)/100-x,records.readInt16LE(i+2)/100-z)<.003)pins++;
+  assert.equal(pins,1);
+  const world=createLandscape();world.root.updateMatrixWorld(true);
+  const all=world.streetGlobes,other=[],source=[];
+  for(let i=0;i<all.length;i+=3){
+    const pt=all.slice(i,i+3);
+    (Math.hypot(pt[0]-x,pt[2]-z)<.17?source:other).push(...pt);
+  }
+  assert.equal(source.length,3);
+  const before=createStreetField(other),result=createStreetIllumination(world.root,all,world.waterMaterial);
+  const p=new THREE.Vector3(-28.89,.075,-11.54);
+  const ray=new THREE.Raycaster(p,new THREE.Vector3(0,-1,0),0,.05);
+  const hit=ray.intersectObjects(world.architectureChunks.filter(m=>ray.ray.intersectsBox(new THREE.Box3().setFromObject(m))))[0];
+  assert.ok(hit.object.geometry.hasAttribute('walkPanel'));
+  const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};
+  hit.object.material.onBeforeCompile(shader,{});
+  assert.match(shader.fragmentShader,/float border=/);
+  assert.match(shader.fragmentShader,/field\.r\*lampZ/);
+  const field=shader.uniforms.waterfrontStreetField.value;
+  const sample=(f,xx,zz)=>f.image.data[4*(f.image.width*Math.floor((zz+64)/.12)+Math.floor((xx+56)/.12))];
+  assert.equal(sample(before,p.x,p.z),0);assert.ok(sample(field,p.x,p.z)>135);
+  assert.ok(sample(field,-28.49,-11.56)>60);assert.ok(sample(field,-29.1,-12.1)>100);
+  assert.equal(shader.uniforms.waterfrontStreetNight.value,0);
+  result.update(0,1);assert.equal(shader.uniforms.waterfrontStreetNight.value,1);
+  const asphaltRay=new THREE.Raycaster(new THREE.Vector3(-29.1,.065,-12.1),new THREE.Vector3(0,-1,0),0,.05);
+  const street=asphaltRay.intersectObjects(world.architectureChunks.filter(m=>asphaltRay.ray.intersectsBox(new THREE.Box3().setFromObject(m))))[0];
+  const roadShader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};
+  street.object.material.onBeforeCompile(roadShader,{});
+  assert.match(roadShader.fragmentShader,/max\(0\.,flux-existingRoadLamp\)/);
+  result.dispose();before.dispose();
 });

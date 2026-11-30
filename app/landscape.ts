@@ -37,6 +37,7 @@ import {addHyattRegency} from './hyatt-regency.ts';
 import {addFinancialDistrictBuilding} from './financial-district.ts';
 import {backgroundFrontage} from './background-frontages.ts';
 import {addSurveyBlocks,addSurveyFront,outsideSurveyRoads,surveyedHeight} from './survey-blocks.ts';
+import {addSpearEntranceTrees} from './spear-entrance-trees.ts';
 import {howardShopLanding} from './howard-express.ts';
 import {addHowardParking} from './howard-parking.ts';
 import {addHowardBikeway} from './howard-bikeway.ts';
@@ -224,6 +225,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     geometry.computeVertexNormals();mesh(geometry,color,0,0,0).userData.roadExposure=1;
   }
   addSurveyBlocks(mesh);
+  addSpearEntranceTrees(mesh);
   addHowardParking(root);
   root.add(howardShopLanding());
   addHowardBikeway(root);

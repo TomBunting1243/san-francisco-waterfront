@@ -1,3 +1,4 @@
+import {addSpearEntranceWalk} from './spear-entrance-walk.ts';
 import {howardMissionAsphalt} from './howard-mission-bikeway.ts';
 import {cutCurbPalmBed,curbPalmBeds,medianPalmBeds,openMedianSidewalk} from './median-palm-sites.ts';
 import {addMedianBedSurface} from './median-bed-surface.ts';
@@ -274,6 +275,7 @@ export function addSurveyBlocks(mesh:Surface){
   for(const [kind,polygons] of Object.entries(survey.streets)){
     const [height,color]=pavement[kind];
     for(const [i,polygon] of polygons.entries())for(const piece of fremontPlazaRemainder(kind,i)??fremontPavingRemainder(kind,i)??natomaPavingRemainder(kind,i)??folsomPavement[kind]?.[i]??replacementPavement(kind,i,polygon)){
+      if(kind==='sidewalk'&&(i===229||i===234)&&addSpearEntranceWalk(i,piece,mesh,p=>at(p).top(p,height,color)))continue;
       if(kind==='sidewalk'&&piece[0].some(([x,z])=>x>=-56&&x<=30&&z>=-8&&z<=2)){
         const id=Math.floor(piece[0][0][0]/12);let tile=walkTiles.get(id);
         if(!tile)walkTiles.set(id,tile=new Tile());

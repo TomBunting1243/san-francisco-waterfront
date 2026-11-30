@@ -127,6 +127,7 @@ const units={
  'approach-soma':'buildings:building features roads:road features ramps:ramp features',
 };
 function measures(key,d){
+  if(key==='spear-entrance-trees')return num(d.length)+' registered street trees with measured trunk diameters and lidar-derived canopy heights';
   if(key==='authored-street-lamps'){
     assert.equal(Buffer.from(d.coordinates,'base64').length,4*d.count,'two signed 16-bit coordinates per pole');
     return num(d.count)+' SFPUC streetlight pole locations';

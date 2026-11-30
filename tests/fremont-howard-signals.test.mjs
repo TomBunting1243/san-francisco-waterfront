@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
+import {addMarketPedestrianHousings} from '../app/market-crossing-signals.ts';
 import {StreetAssembly} from '../app/street-amenities.ts';
 import {addFremontStandards,fremontPedestrianHeads,fremontPoles,fremontVehicleHeads} from '../app/fremont-howard-signals.ts';
 import {createStreetIllumination,createSignalHousings,signalLensCenter} from '../app/street-illumination.ts';
@@ -132,4 +133,31 @@ test('both sedan axles stay on asphalt inside the Fremont turn pocket and the si
     }
   }
   assert.deepEqual([...arrowHits].sort(),[378,475]);assert.ok(eastSamples>300);
+});
+
+
+test('all eight accessible button plates clear the shafts and remain mounted from the waiting side',()=>{
+  const a=new StreetAssembly();addFremontStandards(a);addMarketPedestrianHousings(a);
+  for(const m of a.parts)m.updateMatrixWorld();
+  for(const h of fremontPedestrianHeads){
+    const intoPole=new T.Vector3(Math.sin(h.angle),0,Math.cos(h.angle));
+    const across=new T.Vector3(Math.cos(h.angle),0,-Math.sin(h.angle));
+    function hits(u,y){
+      const from=new T.Vector3(h.x,h.y+y,h.z).addScaledVector(intoPole,-.04).addScaledVector(across,u);
+      return new T.Raycaster(from,intoPole,0,.05).intersectObjects(a.parts,false);
+    }
+    for(const y of [.0546,.056,.067,.0694])for(const u of [-.0048,0,.0048]){
+      const visible=hits(u,y);
+      assert.equal(visible[0].object.material.color.getHexString(),'495456','visible backing across the whole width');
+      if(u===0){
+        const mast=visible.find(m=>m.object.material.color.getHexString()==='89918b');
+        const clearance=mast.distance-visible[0].distance;
+        assert.ok(clearance>.00020&&clearance<.00125,'front clears shaft while rear remains embedded');
+      }
+    }
+    const button=hits(0,.061);
+    assert.equal(button[0].object.material.color.getHexString(),'b59a68');
+    assert.equal(button[1].object.material.color.getHexString(),'495456');
+    assert.ok(Math.abs(button[1].distance-button[0].distance-.0007)<1e-6);
+  }
 });
