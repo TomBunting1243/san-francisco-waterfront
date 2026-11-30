@@ -66,7 +66,7 @@ function contactMaterial(cast:{value:THREE.Vector3}){
 }
 
 /** Painted miniature pedestrians with view-facing contours and world-space foot contact. */
-export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCount){
+export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCount,courtPlayers:readonly number[]=[]){
   const group=new THREE.Group();
   const paper=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:1,side:THREE.DoubleSide});
   paper.userData.paintedPedestrian=true;
@@ -138,15 +138,17 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
   const contacts=batch('Foot contact shadows',new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),count*2,contactMaterial(castOffset));
   contacts.renderOrder=2;
 
+  const trainingKit=new Uint8Array(count);
+  for(const slot of courtPlayers)trainingKit[slot]=1;
   const hasSeat=(i:number)=>i>=seatedStart&&i<seatedStart+seatedCount;
   const thighIndex=(i:number,side:number)=>(count+i-seatedStart)*2+side;
   for(let i=0;i<count;i++){
     const person=cast[i%cast.length];
-    const coat=i%6===0?accents[Math.floor(i/6)%accents.length]:person.coat;
-    const hem=i%6===0?new THREE.Color(coat).multiplyScalar(.76):person.hem;
+    const coat=trainingKit[i]?(i%2?'#97bca9':'#c67759'):i%6===0?accents[Math.floor(i/6)%accents.length]:person.coat;
+    const hem=trainingKit[i]?new THREE.Color(coat).multiplyScalar(.89):i%6===0?new THREE.Color(coat).multiplyScalar(.76):person.hem;
     for(const [mesh,color] of [
       [bodies,coat],[hems,hem],[hands,person.light],[lapels,person.accent],
-      [heads,person.ink],[cheeks,person.light],[hats,i%3===0?person.hem:person.ink],
+      [heads,trainingKit[i]?person.light:person.ink],[cheeks,person.light],[hats,trainingKit[i]?(i%2?'#545b57':'#5b4642'):i%3===0?person.hem:person.ink],
       [bags,person.bag],[straps,person.bag],
     ] as const)mesh.setColorAt(i,new THREE.Color(color));
     for(const side of [0,1]){
@@ -155,7 +157,7 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
       legs.setColorAt(index,trouserInk);
       if(hasSeat(i))legs.setColorAt(thighIndex(i,side),trouserInk);
       sleeves.setColorAt(index,new THREE.Color(coat).multiplyScalar(side?1:.84));
-      shoes.setColorAt(index,new THREE.Color(person.ink).multiplyScalar(side?.94:.79));
+      shoes.setColorAt(index,new THREE.Color(trainingKit[i]?'#dedbd0':person.ink).multiplyScalar(side?.94:.79));
     }
   }
 
@@ -210,18 +212,19 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
       const dx=(ax-bx)*paperWidth,dy=ay-by;
       pose(m,index,(ax+bx)*paperWidth/2,(ay+by)/2,layer,width,Math.hypot(dx,dy),-Math.atan2(dx,dy));
     }
-    const shoulder=.384+bob, bodyY=.298+bob, long=person.cut!=='jacket';
-    pose(bodies,i,0,bodyY,.008,1,long?1.07:.89,-lean);
+    const shoulder=.384+bob, bodyY=.298+bob, long=!trainingKit[i]&&person.cut!=='jacket';
+    // Carry the shoulder of a short jacket under the neck, including in profile.
+    pose(bodies,i,0,bodyY+(long?0:.009),.008,1,long?1.07:.99,-lean);
     const hemLength=person.cut==='trench'?1.18:person.cut==='skirt'?.93:.85;
     // The short team jackets have a narrow waistband. The longer coats end in a swept-out hem.
     pose(hems,i,long?-.008:-.004,bodyY-(long?.106:.090),.010,
-      person.cut==='skirt'?1.18:long?1.04:.76,long?hemLength:.32,-lean+sway*.12*(1-rest));
-    pose(lapels,i,.005,.417+bob,.019,.89,style%2===0?1.02:.72,-lean);
+      long?(person.cut==='skirt'?1.18:1.04):.76,long?hemLength:trainingKit[i]?.19:.32,-lean+(trainingKit[i]?0:sway*.12*(1-rest)));
+    pose(lapels,i,.005,.417+bob,.019,trainingKit[i]?0:.89,style%2===0?1.02:.72,-lean);
     pose(heads,i,.019,.482+bob,.014,style===3?1.08:1,.96,-lean);
     pose(cheeks,i,.016,.483+bob,.020,style===3?.89:1,.92,-lean);
-    const hasHat=style===1||style===4;
+    const hasHat=!!trainingKit[i]||style===1||style===4;
     pose(hats,i,.012,.500+bob,.023,hasHat?(style===4?1.06:.94):style===3?.43:0,hasHat?.77:style===3?.83:0,style===3?.69:-lean);
-    const hasBag=style===0||style===2||style===5;
+    const hasBag=!trainingKit[i]&&(style===0||style===2||style===5);
     const bagX=style===0?-.074:-.089, bagY=(style===0?.302:.237)+bob;
     pose(bags,i,bagX,bagY,.022,hasBag?(style===0?.73:.92):0,hasBag?1:0,.12-sway*.15*(1-rest));
     if(hasBag)reach(straps,i,-.020,.405+bob,bagX+.012,bagY+.039,.024,.91);

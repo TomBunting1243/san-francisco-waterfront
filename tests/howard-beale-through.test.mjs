@@ -61,3 +61,37 @@ test('all four through-ride treads clear the opposing and left-turn pockets and 
   }
   assert.ok(west>200&&east>90);
 });
+
+test('the southeast ramp has one continuous shoulder in the reported oblique view and through the tight inner bend',async()=>{
+  const {addEastCutEdge,eastCutEdgeName}=await import('../app/east-cut-edge.ts');
+  const parcel=new T.Group();addEastCutEdge(parcel);
+  const [ox,oz]=howardBealePlate(970,319);
+  // Same eye, target, film aspect and focal angle as the 1200 × 704 capture.
+  const point=(s,d,h)=>new T.Vector3(ox+.06*(.151*s-.9885*d),.045+.06*h,oz+.06*(.9885*s+.151*d));
+  const camera=new T.PerspectiveCamera(52,1200/704,.013,1800);
+  camera.position.copy(point(-3,-8,1.52));camera.lookAt(point(21,20,2));camera.updateMatrixWorld(true);
+  const nearby=[...meshes.filter(m=>m.geometry.boundingBox.distanceToPoint(camera.position)<1.5),parcel.getObjectByName(eastCutEdgeName)];
+  const shot=new T.Raycaster();shot.far=1.5;
+  for(let x=850;x<=1100;x+=5)for(const offset of [-3,-1,0,1,3]){
+    const y=499+(x-850)*.161+offset;
+    shot.setFromCamera(new T.Vector2((x+.5)/600-1,1-(y+.5)/352),camera);
+    const hit=shot.intersectObjects(nearby,false)[0];
+    assert.ok(hit&&hit.point.y>.039&&hit.point.y<=.045101&&hit.face.normal.y>.95,'open shoulder at '+[x,y]);
+  }
+  const path=(await import('../app/curb-survey.ts')).curbRuns.find(([id])=>id===3827191)[2];
+  const back=(await import('../app/howard-beale-through.ts')).howardBealeRampBack.map(([s,d])=>howardBealePlate(970+7*s,319+7*d));
+  const polygon=[...path.map(([x,z,nx,nz])=>[x-.011*nx,z-.011*nz]),...back.reverse()];
+  const inside=(x,z)=>polygon.reduce((v,[px,pz],i)=>{
+    const [qx,qz]=polygon[(i+1)%polygon.length];
+    return (pz>z)!==(qz>z)&&x<(qx-px)*(z-pz)/(qz-pz)+px?!v:v;
+  },false);
+  let samples=0;
+  for(let s=-2.23;s<.92;s+=.0741)for(let d=-3.375;d<1.226;d+=.0729){
+    const [x,z]=howardBealePlate(970+7*s,319+7*d);if(!inside(x,z))continue;
+    shot.set(new T.Vector3(x,.08,z),new T.Vector3(0,-1,0));
+    const shoulders=shot.intersectObjects(nearby,false).filter(h=>h.point.y>.0314);
+    assert.equal(shoulders.length,1,'overlapping caps / open shoulder '+[s,d]);
+    assert.ok(shoulders[0].face.normal.y>.90,'steep facet '+[s,d]);samples++;
+  }
+  assert.ok(samples>1000);
+});

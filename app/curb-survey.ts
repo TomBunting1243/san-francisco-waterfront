@@ -1,3 +1,4 @@
+import {howardBealePlate,howardBealeRampBack} from './howard-beale-through.ts';
 import {howardWaterfrontCurb} from './howard-waterfront-corner.ts';
 import {cutCurbPalmBed} from './median-palm-sites.ts';
 import * as THREE from 'three';
@@ -186,6 +187,29 @@ export function addSurveyCurbs(mesh:MeshFactory){
   }
   const apronCuts:Record<string,{warning:boolean;points:number[][]}[]>=data.bealeAprons;
   for(const [source,median,path] of curbRuns){
+    if(source===3827191){
+      // Keep the measured curb, gutter and lip. Partition the shoulder
+      // at its flares and share its back edge with the public footway.
+      // Offsetting each segment separately left an open vertical seam
+      // when the shoulder depth changed from 0.031 to 0.157 world units.
+      const lip=path.map(p=>curbSection(p,median,.031)[3]);
+      const rear=howardBealeRampBack.map(([s,d]):Vec=>{
+        const [x,z]=howardBealePlate(970+7*s,319+7*d);return [x,.0451,z];
+      });
+      const stations=[[0,0],[1,1],[2,2],[4,3],[5,4],[8,7],[12,11],[14,13]];
+      for(let i=1;i<stations.length;i++){
+        const [p,a]=stations[i-1],[q,b]=stations[i];
+        if(p===1){
+          // The rear widens along the old transverse station here. Its
+          // two rear vertices must connect to the next lip station.
+          triangle(lip[p],rear[a],lip[q],'#c9c5b3');
+          triangle(lip[q],rear[a],rear[b],'#c9c5b3');continue;
+        }
+        const ring=[...lip.slice(p,q+1),...rear.slice(a,b+1).reverse()];
+        for(const [j,k,l] of THREE.ShapeUtils.triangulateShape(ring.map(v=>new THREE.Vector2(v[0],v[2])),[]))
+          triangle(ring[j],ring[k],ring[l],'#c9c5b3');
+      }
+    }
     for(let i=1;i<path.length;i++){
       const start=path[i-1],end=path[i];
       const back=Math.min(start[4],end[4])<1?.157:.031;
@@ -211,7 +235,7 @@ export function addSurveyCurbs(mesh:MeshFactory){
         continue;
       }
       for(let j=0;j<4;j++){
-        if(source===-202402&&j===3)continue;
+        if((source===-202402||source===3827191)&&j===3)continue;
         if((source===3803776||source===3800838)&&howardWaterfrontCurb(source,j,a[j],b[j],b[j+1],a[j+1],triangle))continue;
         if(source===3833285&&j===3){
           const outside=(data.ferryRefugeAprons as Record<string,number[][][]>)[i-1];

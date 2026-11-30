@@ -13,6 +13,15 @@ const pigment:Record<string,string>={white:'#dedbd0',green:'#749580',yellow:'#dd
 export function howardBealePlate(u:number,v:number):Point{
   return [-27.00800104+.0012973094*u-.0084729829*v,-33.37263659+.0084728164*u+.0012965840*v];
 }
+// Interior edge of the southeast curb ramp, in metres along Howard and
+// Beale from the venue corner. This is the existing footway seam around the
+// municipal curb. Its short inside radius folds a plain normal-offset strip.
+export const howardBealeRampBack:[number,number][]=[
+  [-1.88975,1.22673],[-1.88072,-.15443],[.21926,-.14731],[.21253,-.50407],
+  [.25873,-.57633],[.26220,-.60802],[.28320,-.62760],[.31686,-.66973],
+  [.68254,-.93523],[.68924,-.92326],[.69710,-.93360],[.71522,-.94424],
+  [.73830,-.94000],[.91601,-.94849],
+];
 // North sidewalk between the Beale and Main corner returns. Its streetward seam
 // follows the existing DPW curb 3817469, including its 0.031-unit shoulder.
 const walk=[howardBealePlate(1006,142.39),howardBealePlate(1560,139.52),

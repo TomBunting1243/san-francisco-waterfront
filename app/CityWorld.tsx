@@ -851,7 +851,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const tramPose=driver?.body??streetcarPose(station);
         const callChanged=platformTime!==previousPlatformTime;
         const patioSheltered=snowfall||rain>.35;
-        if(motionChanged||callChanged||lastTransitMinute!==localMinutes||patioSheltered!==lastPatioSheltered){
+        const shelterChanged=patioSheltered!==lastPatioSheltered;
+        if(motionChanged||callChanged||lastTransitMinute!==localMinutes||shelterChanged){
           const expressSeconds=customEpoch===undefined?Date.now()/1000+expressWallOffset:expressEpochSeconds+elapsed;
           world.transit?.update(elapsed,localMinutes,patioSheltered,ferryClock.date,platformTime,tramPose,passengerTime,expressSeconds,roadSeconds,mode==='bridge',camera);
           lastTransitMinute=localMinutes;lastPatioSheltered=patioSheltered;
@@ -860,7 +861,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         streetIllumination.update(roadSeconds,duskAmount,true,world.rainOnStone.value,coachAge);
         const viewerChanged=camera.position.x!==figureViewX||camera.position.z!==figureViewZ;
         const pyxisPose=world.ferries.length&&(motionChanged||viewerChanged)?ferryPose(elapsed,0,ferryClock):null;
-        if(motionChanged||viewerChanged||attendanceChanged||howardChanged||courtyardChanged||loadingChanged||visitorHourChanged){
+        if(motionChanged||viewerChanged||attendanceChanged||howardChanged||courtyardChanged||loadingChanged||visitorHourChanged||shelterChanged){
           figureViewX=camera.position.x;figureViewZ=camera.position.z;
           world.people.setViewer(figureViewX,figureViewZ);
           for(let i=0;i<world.walkerCount;i++){
@@ -894,6 +895,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           if(world.fremontCrossingStart>=0)updateFremontCrossingWalkers(world.people,world.fremontCrossingStart,roadSeconds,figureViewX,figureViewZ,hoveredPerson);
           if(world.paystationSlot>=0)updateHowardPaystationVisitor(world.people,world.paystationSlot,roadSeconds,lighting.hours,
             figureViewX,figureViewZ,hoveredPerson,paystationSunday);
+          world.updateEastCutVisitors(roadSeconds,lighting.hours,patioSheltered,figureViewX,figureViewZ,hoveredPerson);
           if(world.parkTowerSlot>=0)updateParkTowerPlazaVisitor(world.people,world.parkTowerSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.arcadeVisitorSlot>=0)updateArcadeVisitor(world.people,world.arcadeVisitorSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.foundrySlot>=0)updateFoundryVisitor(world.people,world.foundrySlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
