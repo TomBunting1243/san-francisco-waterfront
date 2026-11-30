@@ -160,3 +160,27 @@ test('the t251 passenger sees the 400 Howard pale plinth against the ochre corne
   assert.equal(seen(31.7,115.3,.49),'c4c4b9');
   assert.equal(seen(23.4,100,1.45),'42544c');
 });
+
+test('no sky is visible through upper spandrels or rails along either street at either Foundry building',()=>{
+  const camera=new T.Vector3(-28.5127025742,.1668,-30.7404179672);
+  const cases=[[136104348,[32,134],[33,-205],32.6], [136104348,[-394,132],[32,134],32.6],
+    [136104349,[30,312],[-393,311],31.6],[136104349,[27,893],[30,312],31.6]];
+  for(const [id,a,b,base] of cases){
+    const {mesh}=model(id),du=b[0]-a[0],dv=b[1]-a[1],length=Math.hypot(du,dv);
+    const at=(f,h,d=0)=>point(a[0]+du*f-7*d*dv/length,a[1]+dv*f+7*d*du/length,h);
+    if(id===136104348&&a[0]===32){
+      const formerlyOpen=at(.045,12.51);
+      const hit=new T.Raycaster(camera,formerlyOpen.clone().sub(camera).normalize(),0,camera.distanceTo(formerlyOpen)*1.28).intersectObject(mesh)[0];
+      assert.ok(hit,'westbound photo eye through the third-storey rail');
+    }
+    const missed=[];
+    for(const [fraction,eye] of [[.045,camera],[.065,camera],[.115,at(.215,1.62,5.5)],[.895,at(.84,1.4,6.25)]]){
+      for(let h=6.1;h<base;h+=.061){
+        const dest=at(fraction,h),max=eye.distanceTo(dest)*1.33+.012;
+        const hit=new T.Raycaster(eye,dest.clone().sub(eye).normalize(),0,max).intersectObject(mesh)[0];
+        if(!hit)missed.push([fraction,+h.toFixed(3)]);
+      }
+    }
+    assert.equal(missed.length,0,JSON.stringify({id,a,misses:missed.length,first:missed.slice(0,4)}));
+  }
+});

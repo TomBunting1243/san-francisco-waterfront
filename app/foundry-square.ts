@@ -87,12 +87,12 @@ function foundryCornerBay(f:FacadePanels,at:Wall,s:number,t:number,l:number,r:nu
   for(let i=0;i<4;i++)light.set(n+i,i<2?[8,9,7]:[16,17,13]);
   for(let i=0;i<count;i++){
     const a=l+step*i,b=a+step-.075;
-    panel(f,at,a,b,vision,2.30,'#394f46',d);
-    panel(f,at,a,b,2.30,3.48,'#546e5e',d);
-    panel(f,at,a,b,3.48,3.76,'#344b43',d);
-    panel(f,at,a,b,3.76,4.88,'#566f60',d);
-    panel(f,at,a,b,4.88,5.13,'#354b41',d);
-    panel(f,at,a,b,5.13,head,i%2?'#627a67':'#586f61',d);
+    panel(f,at,a,a+step,vision,2.30,'#394f46',d);
+    panel(f,at,a,a+step,2.30,3.48,'#546e5e',d);
+    panel(f,at,a,a+step,3.48,3.76,'#344b43',d);
+    panel(f,at,a,a+step,3.76,4.88,'#566f60',d);
+    panel(f,at,a,a+step,4.88,5.13,'#354b41',d);
+    panel(f,at,a,a+step,5.13,head,i%2?'#627a67':'#586f61',d);
     panel(f,at,b,a+step,sill,head,'#344b42',d+.03);
     if(i<count-1){
       const x=a+step;
@@ -103,7 +103,7 @@ function foundryCornerBay(f:FacadePanels,at:Wall,s:number,t:number,l:number,r:nu
   // Silver head rail and the shorter office window above it are distinct
   // in both frames. The next regular office course resumes at hi.
   panel(f,at,l,r,head,head+.15,'#b3bbb3',d+.03);
-  panel(f,at,l,r,head+.15,hi-.37,'#435855',d);
+  panel(f,at,l,r,head,hi,'#435855',d);
   panel(f,at,l,r,hi-.37,hi,stone);
   f.quad(at(l,hi-.37,d),at(r,hi-.37,d),at(r,hi-.37),at(l,hi-.37),'#ad935f');
   panel(f,at,(l+r)/2-.04,(l+r)/2+.04,head+.15,hi-.37,frame,d+.023);
@@ -112,7 +112,7 @@ function foundryCornerBay(f:FacadePanels,at:Wall,s:number,t:number,l:number,r:nu
 function streetWall(f:FacadePanels,a:Plan,b:Plan,base:number,stone:string,alongHoward:boolean,windows:Window[],southBuilding:boolean,light:Spill){
   const {at,length}=makeWall(a,b);
   const bays=Math.max(1,Math.round(length/(alongHoward?7.65:5.95))),pitch=length/bays;
-  const edge=Math.min(.80,pitch*.11);
+  const edge=Math.min(.80,pitch*.11),pierTop=alongHoward?base-.18:base;
   let previousStart=0;
   for(let i=0;i<bays;i++){
     const s=pitch*i,t=s+pitch;
@@ -128,10 +128,10 @@ function streetWall(f:FacadePanels,a:Plan,b:Plan,base:number,stone:string,alongH
     const start=base*firstFloor/7;
     // The neighboring half-piers form one stone face wherever their
     // ground-floor treatments end at the same height.
-    if(i>0&&previousStart!==start)panel(f,at,s-edge,s,previousStart,base,stone);
+    if(i>0&&previousStart!==start)panel(f,at,s-edge,s,previousStart,pierTop,stone);
     const pierLeft=i>0&&previousStart===start?s-edge:s;
-    panel(f,at,pierLeft,l,start,base,stone);
-    if(i===bays-1)panel(f,at,r,t,start,base,stone);
+    panel(f,at,pierLeft,l,start,pierTop,stone);
+    if(i===bays-1)panel(f,at,r,t,start,pierTop,stone);
     previousStart=start;
     // Continuous stone reveals give the retail/reception bays visible depth
     // from an oblique passenger eye. Above, the dark floors are paired by
@@ -146,18 +146,22 @@ function streetWall(f:FacadePanels,a:Plan,b:Plan,base:number,stone:string,alongH
       // The head of one office bay and the sill above it share finish
       // and plane. Keep the retail/office transition as separate faces.
       if(floor===firstFloor||floor===1)panel(f,at,l,r,lo,sill,bulk);
-      panel(f,at,l,r,head,floor>0&&floor<6?hi+.24:hi,bulk);
+      if(floor<6||!alongHoward)panel(f,at,l,r,head,floor>0&&floor<6?hi+.24:hi,bulk);
       const rail=sill+(head-sill)*.72;
-      // One pane behind the physical mullion keeps the same two visible
-      // lights while eliminating three hidden splits in each office bay.
-      panel(f,at,l,r,sill,rail,floor?officeGlass:groundGlass,recess);
+      // Close the recessed window plane behind the projecting masonry
+      // and rails. Each pane meets the next at exactly its floor boundary.
+      panel(f,at,l,r,lo,rail,floor?officeGlass:groundGlass,recess);
       panel(f,at,l,r,rail,rail+.08,frame,recess+.018);
-      panel(f,at,l,r,rail+.08,head,floor?'#698080':'#4b6362',recess);
+      panel(f,at,l,r,rail,hi,floor?'#698080':'#4b6362',recess);
       if((i*7+floor*3+(alongHoward?2:0))%9===1)for(const [x,y] of [[l,mid-.05],[mid+.05,r]])
         addWindow(at,x+.018,y-.018,sill+.018,rail-.018,recess,windows);
       panel(f,at,mid-.05,mid+.05,sill,head,frame,recess+.025);
     }
   }
+  // Close the top reveal where an upward view can pass below the roof.
+  // The Howard head is stone across the piers as well as the openings.
+  if(alongHoward)panel(f,at,0,length,pierTop,base,stone);
+  f.quad(at(0,base,-.32),at(length,base,-.32),at(length,base),at(0,base),stone);
 }
 type Slice=[number,number];
 function upper(f:FacadePanels,west:number,east:number,slices:Slice[],lo:number,isSouth:boolean,windows:Window[]){

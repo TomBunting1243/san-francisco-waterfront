@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "sourceCommit": "6b2ee32c863077bce8a1b92388102fcb0cac3031",
-  "treeHash": "3c6f55598f8be54eb8b489f26864372de98a9f7e83e3cdd5772f03223b012df2",
+  "sourceCommit": "c10d62d4c7156f0c3dcd746c23b5df19335ba49d",
+  "treeHash": "510b182a5c64f65756606f24f503ee4a1b1a0828608848763a21d86fe5c39f79",
   "files": {
     ".github/workflows/check.yml": "6c70a8c7d87048a4fce02ad15c5a4fac974eaa4e21e01345b73f36edbe2af2f4",
     ".gitignore": "ecd5010a3402cecec47b1b1a958bdf052e2aefabcc3be0a2a36a2292d7a4d8f7",
@@ -111,7 +111,7 @@
     "app/foundry-plaza-crowns.ts": "f4d24b9edd2c9b319e4a7860b5c450975c8477c891e364578918bbfde304571f",
     "app/foundry-plaza-gardens.ts": "a0994bca56e25d1901dbc44163dab4d2a9056b285b9ac832e1307b7895d242d8",
     "app/foundry-plaza-glass.ts": "ffe70a1fa7a3497e76e4e6b0fa476a3bca376e5058d41bb8a7ef96e277c4e6ef",
-    "app/foundry-square.ts": "b350dd65cc6179a39c75b3eff7665ee2ae79f38ee852a60871efbdaee93f27b4",
+    "app/foundry-square.ts": "805ce4c6a43a51157995e81e6fc80b7f971d62731638287aa210ee8ea34b532d",
     "app/foundry-trees.ts": "c9cfc93c7618eed594fe7c1a18607a3af8ac299042bddf935e8777a068165626",
     "app/foundry-visitor.ts": "a70016cc2bfe171b84e51f2b00ad579afeef69caf0b7c76b1ecd81cd78adf066",
     "app/fountain-flow.ts": "50cec0a850f72ab9abc18545b99ebab8fe3c72ab4cf50cd7ce96092bb3ac036d",
@@ -539,7 +539,7 @@
     "tests/foundry-bank.test.mjs": "af474daf8d4e442ef844e98e96cd54952fb6822cf5454cfb4c7f0d44bbb4b053",
     "tests/foundry-plaza-apron.test.mjs": "279f17edebc1328e2bcdd49e3270d085607c4bf43406539e00a1215786b505f8",
     "tests/foundry-plaza-gardens.test.mjs": "89eeeca2e31d268d36b02a3c766956185f55f20b6b3011104872065f05b3e00b",
-    "tests/foundry-square.test.mjs": "f8cdce9ea2d4dca06dfa11bb3b503a5b9ce944915b48e7a30b6317b5de5f5057",
+    "tests/foundry-square.test.mjs": "152eb936a37e43e3ff8feebb7e381d6eb19a93ca2b2e68e99f3cadb3e669b93b",
     "tests/foundry-visitor.test.mjs": "8a5039b16dd3831cba880f3102c20abf9fc03284e2ee2f746a00f92c1b8ffb74",
     "tests/four-center-retail.test.mjs": "5f3f7124cf10a8c565d98afc7d677a46faf213cbf878688ab7f79b56d70e9a66",
     "tests/fremont-approach-curbs.test.mjs": "e29bdf4ecfe3aceec09c9d5b5c5e9cece7db372692709c7009893acff4056d6f",
