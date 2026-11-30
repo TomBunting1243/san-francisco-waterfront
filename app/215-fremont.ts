@@ -116,6 +116,24 @@ function arcadeDeck(f:FacadePanels){
   }
   f.quad(point(0,0,0),point(arcade,0,0),point(arcade,.16,0),point(0,.16,0),'#bcb9a9');
 }
+// The JLL p.10 street photograph resolves two pale diagonal members
+// between the outer piers. Their section and setback are fitted to the guard
+// and column faces. The occupied walkway runs behind this structural line.
+function arcadeBraces(f:FacadePanels){
+  for(const [bay,rising] of [[1,false],[3,true]] as const){
+    const a=bay*pitch,b=a+pitch;
+    const lo=porchHeight(rising?a:b)+.12;
+    const h0=rising?lo:4.12,h1=rising?4.12:lo;
+    const half=.115/Math.hypot(pitch,h1-h0),ds=-(h1-h0)*half,dh=pitch*half;
+    const section=(t:number)=>[point(a-ds,t,h0-dh),point(b-ds,t,h1-dh),
+      point(b+ds,t,h1+dh),point(a+ds,t,h0+dh)];
+    const front=section(.39),back=section(.60);
+    f.quad(front[0],front[1],front[2],front[3],'#a4afae');
+    f.quad(back[3],back[2],back[1],back[0],'#858f8f');
+    f.quad(front[2],back[2],back[3],front[3],'#b3b9b3');
+    f.quad(front[0],back[0],back[1],front[1],'#737f80');
+  }
+}
 function arcadeGuard(f:FacadePanels,glazing:FacadePanels){
   // Two exterior views show the parapet across the corner span and the
   // separate clear panels between subsequent piers. Leave the lobby end open.
@@ -221,13 +239,13 @@ function retailArcade(f:FacadePanels,g:FacadePanels,light:OfficeGlass){
   }
   shop(hw,0,13.7,undefined,false,()=>0);
   panel(f,hw,0,13.7,.44,floor(9.80),'#8f9088',-.012);
-  // The photo has dark individual letters on the pale Fremont fascia.
-  // Keep the use legible without identifying a current tenant.
+  // JLL p.10 shows light lettering on a dark rectangular corner plaque.
   const sign=wall(0,0,1,0),font=new FontLoader().parse(harborFont);
-  for(const shape of font.generateShapes('CAFE',.31)){
+  panel(f,sign,2.40,4.18,4.23,4.57,'#343f42',.018);
+  for(const shape of font.generateShapes('CAFE',.25)){
     const {shape:outline,holes}=shape.extractPoints(3),vertices=outline.concat(...holes);
-    const at=(i:number)=>sign(2.55+vertices[i].x,4.29+vertices[i].y,.025);
-    for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(outline,holes))f.triangle(at(a),at(b),at(c),'#36413f');
+    const at=(i:number)=>sign(2.86+vertices[i].x,4.275+vertices[i].y,.029);
+    for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(outline,holes))f.triangle(at(a),at(b),at(c),'#c9ccc1');
   }
   const interiorStart=f.positions.length/3;
   for(const [i,[l,r,door]] of suites.entries()){
@@ -420,12 +438,15 @@ export function add215Fremont(building:{id:number},root:THREE.Group,windows:Pane
   // open retail arcade. Use the actual arcade pitch on both levels.
   for(let i=0;i<=7;i++){
     const s=i*pitch,half=.30;
-    box(f,Math.max(0,s-half),.03,s+half,.70,0,4.12,'#acafa7');
+    // The fascia and soffit close the column heads.
+    const a=Math.max(0,s-half),b=s+half;
+    sides(f,[[a,.03],[b,.03],[b,.70],[a,.70]],0,4.12,'#acafa7');
   }
   const guards=new FacadePanels();
   arcadeDeck(f);
   const [insideStart,insideEnd]=retailArcade(f,guards,rooms);
   arcadeGuard(f,guards);
+  arcadeBraces(f);
   // Closed side of the arcade where the southern flush frontage begins.
   panel(f,wall(arcade,2.7,0,-1),0,2.7,0,4.12,stone);
   const streetFrontEnd=f.positions.length/3;

@@ -3,7 +3,8 @@ import {bakeRigidChunk,sourceBounds} from './city-blocks.ts';
 
 type PaintedMesh=THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>;
 type Plant={parts:PaintedMesh[];bounds:THREE.Box3};
-export type TreeBatch={mesh:THREE.Mesh;high:THREE.BufferGeometry;low:THREE.BufferGeometry;height:number;draw?:{batch:THREE.BatchedMesh;instance:number;fine:number;coarse:number}};
+type PlantRange={bounds:THREE.Box3;fine:number;coarse:number};
+export type TreeBatch={mesh:THREE.Mesh;high:THREE.BufferGeometry;low:THREE.BufferGeometry;height:number;ranges?:PlantRange[];draw?:{batch:THREE.BatchedMesh;instance:number;fine:number;coarse:number}};
 const tileWidth=4.5;
 const box=new THREE.Box3(),point=new THREE.Vector3();
 
@@ -60,19 +61,25 @@ export function bakeTreeBatches(meshes:PaintedMesh[],material:THREE.MeshStandard
     const foliage=new Uint8Array(high.getAttribute('position').count);
     high.setAttribute('foliageMask',new THREE.BufferAttribute(foliage,1,true));
     for(const [name,attr] of Object.entries(high.attributes))low.setAttribute(name,attr);
-    let start=0;
-    for(const part of parts){
-      const g=part.geometry,n=g.getAttribute('position').count,index=g.index;
-      const isCrown=part.userData.plantCrown||g.userData.plantCrown;
-      if(isCrown)foliage.fill(part.userData.waterfrontPlant==='palm'?128:g.userData.planeLeaf?224:255,start,start+n);
-      // Low nonzero masks select date-palm bark without classifying the shaft as foliage.
-      else if(g.userData.datePalmAxis)foliage.fill(16,start,start+n);
-      if(isCrown&&(index?.count??n)>300)reducedCrown(high,part,start,indices);
-      else for(let i=0;i<(index?.count??n);i++)indices.push(start+(index?index.getX(i):i));
-      start+=n;
+    const ranges:PlantRange[]=[];
+    let start=0,fineCount=0;
+    for(const tree of trees){
+      for(const part of tree.parts){
+        const g=part.geometry,n=g.getAttribute('position').count,index=g.index;
+        const isCrown=part.userData.plantCrown||g.userData.plantCrown;
+        if(isCrown)foliage.fill(part.userData.waterfrontPlant==='palm'?128:g.userData.planeLeaf?224:255,start,start+n);
+        // Low nonzero masks select date-palm bark without classifying the shaft as foliage.
+        else if(g.userData.datePalmAxis)foliage.fill(16,start,start+n);
+        if(isCrown&&(index?.count??n)>300)reducedCrown(high,part,start,indices);
+        else for(let i=0;i<(index?.count??n);i++)indices.push(start+(index?index.getX(i):i));
+        start+=n;fineCount+=index?.count??n;
+      }
+      // Allow for Float32 positions when comparing the baked surface to
+      // the original part bounds. Keep the tile's original LOD dimensions.
+      ranges.push({bounds:tree.bounds.clone().expandByScalar(.0001),fine:fineCount,coarse:indices.length});
     }
     low.setIndex(indices);low.boundingBox=high.boundingBox;low.boundingSphere=high.boundingSphere;
-    batches.push({mesh,high,low:indices.length<high.index!.count?low:high,height:Math.max(...trees.map(t=>t.bounds.max.y-t.bounds.min.y))});
+    batches.push({mesh,high,ranges,low:indices.length<high.index!.count?low:high,height:Math.max(...trees.map(t=>t.bounds.max.y-t.bounds.min.y))});
   }
   return batches;
 }
@@ -98,6 +105,7 @@ export function createTreeDraw(tiles:TreeBatch[],material:THREE.Material){
   for(const [name,attribute] of Object.entries(tiles[0].high.attributes)){
     fineIndices.setAttribute(name,new THREE.BufferAttribute(attribute.array.subarray(0,0),attribute.itemSize,attribute.normalized));
   }
+  const spans=new Map<number,{plants:PlantRange[];end:'fine'|'coarse';instance:number}>();
   for(const tile of tiles){
     let fine:number,coarse:number;
     if(tile.high===tile.low){
@@ -111,6 +119,40 @@ export function createTreeDraw(tiles:TreeBatch[],material:THREE.Material){
       coarse=batch.addGeometry(coarseVertices);
     }
     tile.draw={batch,instance:batch.addInstance(fine),fine,coarse};tile.mesh.geometry=tile.high;
+    if(tile.ranges&&tile.ranges.length>1){
+      for(const id of new Set([fine,coarse])){
+        const range=batch.getGeometryRangeAt(id)!;
+        if(range.count>=3072)spans.set(range.start,{plants:tile.ranges,end:id===fine?'fine':'coarse',instance:tile.draw.instance});
+      }
+    }
+  }
+  if(spans.size){
+    // Native tile culling has already assembled the ordered multi-draw list.
+    // Shorten its entries at whole-tree boundaries; preserve interior order,
+    // geometry IDs, source ranges, raycasts and the active tile LOD.
+    const clip=new THREE.Matrix4(),model=new THREE.Matrix4(),localClip=new THREE.Matrix4(),identity=new THREE.Matrix4();
+    const frustum=new THREE.Frustum(),localFrustum=new THREE.Frustum();
+    batch.sortObjects=true;
+    batch.setCustomSort((list,camera)=>{
+      if((camera as THREE.ArrayCamera).isArrayCamera||!batch.perObjectFrustumCulled)return;
+      clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(batch.matrixWorld);
+      frustum.setFromProjectionMatrix(clip,camera.coordinateSystem,camera.reversedDepth);
+      for(const entry of list){
+        const span=spans.get(entry.start);
+        // Three supplies the instance index in its multi-draw list. If a
+        // client reassigns this geometry to a different instance, keep it whole.
+        if(!span||(entry as {index?:number}).index!==span.instance)continue;
+        batch.getMatrixAt(span.instance,model);
+        const f=model.equals(identity)?frustum:localFrustum.setFromProjectionMatrix(localClip.multiplyMatrices(clip,model),camera.coordinateSystem,camera.reversedDepth);
+        const {plants,end}=span;
+        let first=0,last=plants.length-1;
+        while(first<=last&&!f.intersectsBox(plants[first].bounds))first++;
+        while(first<=last&&!f.intersectsBox(plants[last].bounds))last--;
+        if(first>last){entry.count=0;continue;}
+        const skip=first===0?0:plants[first-1][end];
+        entry.start+=skip;entry.count=plants[last][end]-skip;
+      }
+    });
   }
   batch.computeBoundingBox();batch.computeBoundingSphere();
   return batch;

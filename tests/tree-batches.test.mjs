@@ -136,6 +136,23 @@ test('production renderer submits a bounded subset on the fixed desktop and phon
       assert.ok(triangles<full*(zoom===1?.68:.22),`${width}px ${zoom}× submitted ${triangles} of ${full}`);
     }
   }
+  const {driverPose}=await import('../app/driver-rides.ts'),{placePassenger}=await import('../app/ride-interior.ts');
+  const c=new THREE.PerspectiveCamera(52,1200/704,.013,1800),{eye,look}=driverPose('bridge',251);
+  c.position.set(eye.x,eye.y,eye.z);c.lookAt(look.x,look.y,look.z);placePassenger(c,'sedan');
+  const d=c.getWorldDirection(new THREE.Vector3()),heading=-8*Math.PI/180;
+  c.rotateY(Math.atan2(d.z,d.x)-heading);c.rotateX(-.035);c.updateMatrixWorld();
+  // Match the captured ride after its overview, with the distant trees coarse.
+  for(const tile of world.treeBatches){
+    tile.mesh.geometry=tile.low;draw.setGeometryIdAt(tile.draw.instance,tile.draw.coarse);
+  }
+  updateTreeBatches(world.treeBatches,c,704);
+  function submit(trim){
+    draw.sortObjects=trim;draw.onBeforeRender(null,null,c,draw.geometry,draw.material);
+    return draw._multiDrawCounts.subarray(0,draw._multiDrawCount).reduce((a,b)=>a+b,0)/3;
+  }
+  const baseline=submit(false),entries=draw._multiDrawCount,trimmed=submit(true);
+  assert.equal(draw._multiDrawCount,entries);assert.ok(trimmed<.95*baseline);
+  t.diagnostic(`t251 Fremont triangle count ${baseline} → ${trimmed} in ${entries} tile entries`);
 });
 
 test('canopy detail uses a filtered relief texture on foliage and leaves ordinary bark unmarked',async()=>{
@@ -268,4 +285,51 @@ test('all measured plane crowns retain the original ordered point assignments fo
     assert.deepEqual(groups,reference(points));
     assert.equal(observedSprays(points),groups);
   }
+});
+
+test('tree range trimming preserves visible triangles and LOD for translated instances, counterviews, shadows and picking',()=>{
+  const parts=[];
+  for(let i=0;i<8;i++)parts.push(...plant(.3+i*.55,'#668254'));
+  const [tile]=bakeTreeBatches(parts,material),draw=createTreeDraw([tile],material);
+  const transform=new THREE.Matrix4().makeRotationY(.21).setPosition(8,0,-3);
+  draw.setMatrixAt(tile.draw.instance,transform);draw.getMatrixAt(tile.draw.instance,transform);
+  draw.position.set(-2,.4,.5);draw.updateMatrixWorld();
+  const world=draw.matrixWorld.clone().multiply(transform),local=new THREE.Vector3();
+  const buffer=draw.geometry,indices=buffer.index,position=buffer.attributes.position;
+  const view=(x,width)=>{
+    const camera=new THREE.OrthographicCamera(-width,width,4,-4,.01,100);
+    camera.position.copy(local.set(x,1,8).applyMatrix4(world));
+    camera.lookAt(local.set(x,1,0).applyMatrix4(world));camera.updateMatrixWorld();
+    return camera;
+  };
+  for(const [id,geom] of [[tile.draw.fine,tile.high],[tile.draw.coarse,tile.low]]){
+    draw.setGeometryIdAt(tile.draw.instance,id);
+    const source=draw.getGeometryRangeAt(id);
+    for(const target of [.4,2.25,4.05]){
+      const c=view(target,.22),clip=new THREE.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse).multiply(world);
+      const frustum=new THREE.Frustum().setFromProjectionMatrix(clip);
+      draw.onBeforeRender(null,null,c,buffer,material);
+      assert.equal(draw._multiDrawCount,1);
+      const first=draw._multiDrawStarts[0]/indices.array.BYTES_PER_ELEMENT,last=first+draw._multiDrawCounts[0];
+      assert.ok(first>=source.start&&last<=source.start+source.count&&last>first);
+      assert.ok(last-first<.9*source.count,'offscreen trees removed from '+(id===tile.draw.fine?'fine':'coarse'));
+      for(let j=source.start;j<source.start+source.count;j+=3){
+        if(j>=first&&j<last)continue;
+        const corners=[0,1,2].map(k=>new THREE.Vector3().fromBufferAttribute(position,indices.getX(j+k)));
+        assert.ok(frustum.planes.some(p=>corners.every(q=>p.distanceToPoint(q)<0)));
+      }
+      assert.equal(draw.getGeometryIdAt(tile.draw.instance),id);
+      const sun=view(2.25,8);
+      draw.onBeforeShadow(null,null,c,sun,buffer,material);
+      assert.equal(draw._multiDrawCount,1);assert.equal(draw._multiDrawCounts[0],source.count);
+      draw.onBeforeRender(null,null,c,buffer,material);
+      assert.equal(draw._multiDrawCounts[0],last-first);
+      const x=target<2?4.15:.3;
+      const ray=new THREE.Raycaster(local.set(x,.4,5).applyMatrix4(world).clone(),new THREE.Vector3(0,0,-1).transformDirection(world));
+      const intact=new THREE.Mesh(geom,material);intact.matrixWorld.copy(world);
+      assert.ok(ray.intersectObject(intact).length>0);
+      assert.deepEqual(ray.intersectObject(draw).map(h=>h.distance),ray.intersectObject(intact).map(h=>h.distance));
+    }
+  }
+  draw.dispose();
 });

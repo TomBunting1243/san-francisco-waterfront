@@ -277,3 +277,37 @@ test('the bayward passenger sees three matching Spear signal lenses in front of 
     for(const channel of ['r','g','b'])assert.ok(Math.abs(found[channel]-wanted[channel])<.00001);
   }
 });
+
+test('the ride beam reaches paper pigments after their base fill, independently of billboard rotation',async()=>{
+  const {createPeople}=await import('../app/people.ts');
+  const people=createPeople(2),group=new T.Group(),road=new T.MeshStandardMaterial(),water=new T.MeshStandardMaterial();
+  group.add(people.group,new T.Mesh(new T.PlaneGeometry(1,1),road));
+  const paper=people.group.getObjectByName('Shoes').material;
+  const city=createStreetIllumination(group,[],water,true);
+  try{
+    const paint=compile(paper),opaque=compile(road);
+    const fragment=paint.fragmentShader,start=fragment.indexOf('if(cabLampIntensity>.08)'),end=fragment.indexOf('if(waterfrontStreetNight>.001',start);
+    const beam=fragment.slice(start,end);
+    assert.ok(start>fragment.indexOf('outgoingLight=diffuseColor.rgb;'),'beam must survive the paper fill');
+    assert.ok(end>start&&end<fragment.indexOf('#include <opaque_fragment>'));
+    assert.match(beam,/outgoingLight\s*\+=\s*waterfrontStreetNight\s*\*\s*BRDF_Lambert\(diffuseColor.rgb\)\s*\*\s*cabIrradiance/);
+    assert.doesNotMatch(beam,/\b(normal|viewMatrix|cameraPosition|RE_Direct)\b/);
+    assert.match(beam,/if\(distance2<5\.4\*5\.4/);
+    const cone=beam.match(/getSpotAttenuation\([^;]+/)[0];
+    const falloff=beam.match(/vec3 cabIrradiance=[^;]+/)[0];
+    assert.ok(opaque.fragmentShader.includes(cone)&&opaque.fragmentShader.includes(falloff));
+    assert.match(beam,/if\(cone>0\.\)/);
+    assert.ok(beam.includes('getDistanceAttenuation(distanceToCab,5.4,0.)'));
+    assert.ok(opaque.fragmentShader.includes('RE_Direct(cab,geometryPosition,geometryNormal'));
+    assert.notEqual(paper.customProgramCacheKey(),road.customProgramCacheKey());
+    const u=paint.uniforms;
+    city.setCabLamp(new T.Vector3(1,2,3),new T.Vector3(0,0,-2),2.1);
+    assert.equal(u.cabLampIntensity,opaque.uniforms.cabLampIntensity);
+    assert.deepEqual(u.cabLampDirection.value.toArray(),[0,0,-1]);
+    city.update(251,0);assert.equal(u.waterfrontStreetNight.value,0);
+    city.update(251,1);assert.equal(u.waterfrontStreetNight.value,1);
+    city.setCabLamp(new T.Vector3(),new T.Vector3(),0);assert.equal(u.cabLampIntensity.value,0);
+    assert.equal(group.getObjectsByProperty('isLight',true).length,0);
+  }finally{city.dispose();}
+  assert.ok(!compile(paper).fragmentShader.includes('cabLampIntensity'));
+});

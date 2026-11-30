@@ -3,6 +3,7 @@
 is 37.78932357434, -122.39498414125. The surveyed first-floor wall belongs
 to 215 Fremont. Its threshold meets the civic sidewalk at u206, v311.
 """
+import argparse
 import bisect
 import json
 import math
@@ -57,12 +58,21 @@ over = {}
 vertices = []
 indices = {}
 index = {}
+shoulder_elevations = {}
 def emit(points, color, face=None):
     ids = []
     if face is None and Polygon([(u, v) for u, h, v in points]).exterior.is_ccw:
         points = points[::-1]
     for u, y, v in points:
         key = (round(u, 3), round(v, 3), round(y, 6))
+        if color == 'shoulder':
+            # Inward normals can meet behind a convex curb. At a junction the
+            # earlier strip owns the surface, including the grade at its edge.
+            # Keep sub-millimetre variations at real curb-cap transitions.
+            xy = key[:2]
+            previous = shoulder_elevations.setdefault(xy, key[2])
+            if previous - key[2] > .00001:
+                key = (*xy, previous)
         if key not in index:
             index[key] = len(vertices)
             vertices.append(key)
@@ -203,6 +213,7 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
     first_station = axis.project(Point(240, 287.6))
     last_station = axis.project(Point(188.5, 336))
     covered = []
+    level_joins = []
     for start, end in zip(stations, stations[1:]):
         first_section, last_section = (section(start), section(end))
         # Winding gives outward-facing vertical road side for each side's travel.
@@ -223,16 +234,24 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
                 if foot.area < 1e-05:
                     continue
                 r = foot.intersection(outer)
-                # Avoid tiny overlaps at sharp changes of tangent near the ramp shoulders.
+                # A later normal can fold back across several short stations.
+                # Clip against every previously owned footprint on this curb.
                 if covered:
-                    r = r.difference(unary_union(covered[-8:]))
+                    r = r.difference(unary_union(covered))
                 triCoords = [(u, v) for u, h, v in facet]
                 h0 = facet[0][1]
                 u0, v0 = triCoords[0]
                 du1, dv1 = (triCoords[1][0] - u0, triCoords[1][1] - v0)
                 du2, dv2 = (triCoords[2][0] - u0, triCoords[2][1] - v0)
                 denom = du1 * dv2 - du2 * dv1
+                # Where two inset curb profiles fold together, the clipped
+                # shoulder can acquire a new vertex midway along an earlier
+                # level rear edge. Carry that edge's grade through the T
+                # junction so the adjacent walk and shoulder meet flush.
+                joins = [line for line in level_joins if j == 2 and line.distance(r) < 1e-7]
                 def grade(u, v):
+                    if joins and any(line.distance(Point(u, v)) < 1e-7 for line in joins):
+                        return .045
                     return h0 + ((u - u0) * dv2 - (v - v0) * du2) / denom * (facet[1][1] - h0) + (du1 * (v - v0) - dv1 * (u - u0)) / denom * (facet[2][1] - h0)
                 if not r.is_empty:
                     apron = 'warning' if j == 2 and min((abs((start + end) / 2 - p) for p in centers)) <= 4.2 else 'shoulder'
@@ -246,6 +265,11 @@ for side, wi, ci, lo, hi in [('west', 224, 350, -16, 90), ('east', 226, 349, 165
                             fill(r, grade, 'cap')
                         else:
                             fill(plant_cutouts(r, grade), grade, 'shoulder')
+                    if side == 'west' and j == 2:
+                        rear = LineString([(pts[k][0], pts[k][2]) for k in (2, 3)])
+                        join = r.buffer(1e-8).intersection(rear)
+                        if join.length > 1e-6:
+                            level_joins.append(join)
                     covered.append(r)
     if repaired:
         back = [(row[2][0], row[2][2]) for row in repaired]
@@ -438,6 +462,8 @@ for site,u,v in [('ne',391,140),('nw',266,135)]:
     z=-30.979132+.008473203*(u-455)+.001297019*(v-245)
     soles[site]=[sole_height(x,z)]+[sole_height(x+.0075*math.sin(i*math.pi/4),z+.0075*math.cos(i*math.pi/4)) for i in range(8)]
 payload['northPoleSoles']=soles
-dst = BASE / 'fremont-approach-curbs.json'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--output', type=Path, default=BASE / 'fremont-approach-curbs.json')
+dst = parser.parse_args().output
 dst.write_text(json.dumps(payload, separators=(',', ':')) + '\n')
 print('verts/triangles', len(vertices), sum(map(len, indices.values())) // 3, 'bytes', dst.stat().st_size)

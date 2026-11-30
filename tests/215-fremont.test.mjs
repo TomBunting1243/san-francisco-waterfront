@@ -70,7 +70,7 @@ test('the t251 passenger sees the office ceiling bands behind the sash and diago
   assert.equal(straight(1.50,mid+.15).object,rooms);
   assert.equal(straight(3.05,(head+sill)/2).object,mesh);
   assert.equal(straight(2.85,1.75).object,root.getObjectByName(fremontGuardGlassName));
-  assert.equal(straight(2.85,4.55).object,rooms);
+  assert.equal(straight(2.10,4.55).object,rooms);
   assert.equal(straight(20,4.55).object,mesh);
   assert.equal(straight(3.05+3*6.10,26.8).object,mesh,'dark upper run');
   assert.equal(panes.length,25,'only the upper office panes get separate occupancy cards');
@@ -296,4 +296,25 @@ test('corner café floor edge has an opaque rim and the Howard soffit meets a si
     assert.equal(faces.length,1,s);
     assert.ok(faces[0].face.normal.y<-.99);
   }
+});
+
+test('the Fremont arcade has two opposing outer braces and a clear passage behind both',()=>{
+  const {mesh}=model();
+  const pigment=hit=>new T.Color().fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a).getHexString();
+  for(const [s,h] of [[7.625,3.29],[10.675,1.58],[19.825,1.48],[22.875,3.24]]){
+    const face=sample(mesh,point(s,.37,h),point(s,.70,h));
+    assert.ok(face.point.distanceTo(point(s,.39,h))<1e-5,[s,h]);
+    assert.equal(pigment(face),'a4afae');
+    assert.equal(mesh.geometry.attributes.roadExposure.getX(face.face.a),5);
+    const back=sample(mesh,point(s,.80,h),point(s,.40,h));
+    assert.ok(back.point.distanceTo(point(s,.60,h))<1e-5);
+  }
+  const mid=sample(mesh,point(15,.37,2.4),point(15,3,2.4));
+  assert.ok(mid.distance>2*.06);
+  const start=point(7,1.25,2),end=point(24,1.25,2);
+  const passage=new T.Raycaster(start,end.clone().sub(start).normalize(),0,start.distanceTo(end));
+  assert.equal(passage.intersectObject(mesh).length,0);
+  const plaque=sample(mesh,point(2.46,-1,4.4),point(2.46,.1,4.4));
+  assert.equal(pigment(plaque),'343f42');
+  assert.ok(plaque.point.distanceTo(point(2.46,-.018,4.4))<1e-5);
 });

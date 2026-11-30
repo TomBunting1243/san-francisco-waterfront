@@ -316,7 +316,7 @@ const roadIllumination=`
 // the scene's light count when a driver enters or leaves a ride.
 const cabColor=new THREE.Color('#fff0cf');
 const cabUniforms='uniform vec3 cabLampPosition; uniform vec3 cabLampDirection; uniform float cabLampIntensity;\n';
-const cabIllumination=`
+function cabIllumination(paper:boolean){return `
   if(cabLampIntensity>.08){
     vec3 lampToSurface=waterfrontLightPosition-cabLampPosition;
     float distance2=dot(lampToSurface,lampToSurface);
@@ -325,15 +325,17 @@ const cabIllumination=`
       vec3 ray=lampToSurface/distanceToCab;
       float cone=getSpotAttenuation(${Math.cos(.35).toFixed(9)},${Math.cos(.35*(1-.78)).toFixed(9)},dot(ray,cabLampDirection));
       if(cone>0.){
+        vec3 cabIrradiance=vec3(${cabColor.toArray().map(v=>v.toFixed(8)).join(',')})*cabLampIntensity*cone*getDistanceAttenuation(distanceToCab,5.4,0.);
+        ${paper?'outgoingLight+=waterfrontStreetNight*BRDF_Lambert(diffuseColor.rgb)*cabIrradiance;':`
         IncidentLight cab;
         cab.visible=true;
         cab.direction=-(mat3(viewMatrix)*ray);
-        cab.color=vec3(${cabColor.toArray().map(v=>v.toFixed(8)).join(',')})*cabLampIntensity*cone*getDistanceAttenuation(distanceToCab,5.4,0.);
-        RE_Direct(cab,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+        cab.color=cabIrradiance;
+        RE_Direct(cab,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);`}
       }
     }
   }
-`;
+`;}
 
 /** One field lookup for nearby opaque surfaces. The same shader evaluates
  * current instance/batch coordinates for moving coats, cars and the tram. */
@@ -347,6 +349,7 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
   const roads=roadMaterials.size?authoredStreetField():undefined;
   const restore:Array<()=>void>=[];
   for(const mat of materials){
+    const paper=mat.userData.paintedPedestrian===true;
     const previous=mat.onBeforeCompile,cache=mat.customProgramCacheKey,key=cache.call(mat);
     mat.onBeforeCompile=(shader:Shader,renderer)=>{
       previous.call(mat,shader,renderer);
@@ -356,8 +359,12 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
         Object.assign(shader.uniforms,{cabLampPosition:cabPosition,cabLampDirection:cabDirection,cabLampIntensity:cabIntensity});
       }
       if(enableRides&&!shader.fragmentShader.includes(cabUniforms)){
-        shader.fragmentShader=cabUniforms+shader.fragmentShader.replace('#include <lights_fragment_begin>',
-          '#include <lights_fragment_begin>\n'+cabIllumination);
+        // Paper figures restore their painted fill at opaque_fragment. Apply the
+        // diffuse beam there so their camera-facing normals cannot modulate it.
+        const beam=cabIllumination(paper);
+        shader.fragmentShader=cabUniforms+(paper?
+          shader.fragmentShader.replace('#include <opaque_fragment>',beam+'\n#include <opaque_fragment>'):
+          shader.fragmentShader.replace('#include <lights_fragment_begin>','#include <lights_fragment_begin>\n'+beam));
       }
       if(shader.fragmentShader.includes(marker))return;
       const hasWorldPosition=shader.fragmentShader.includes('varying vec3 harborPosition;');
@@ -383,7 +390,7 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
       shader.fragmentShader=uniforms+shader.fragmentShader.replace('#include <opaque_fragment>',surfaceLight+'\n#include <opaque_fragment>');
     };
     const installed=mat.onBeforeCompile;
-    mat.customProgramCacheKey=()=>key+(roadMaterials.has(mat)?'|authored-road-v1':'')+(enableRides?'|street-surface-cab-v2':'|street-surface-light-v2');mat.needsUpdate=true;
+    mat.customProgramCacheKey=()=>key+(roadMaterials.has(mat)?'|authored-road-v1':'')+(paper&&enableRides?'|paper-cab-v1':'')+(enableRides?'|street-surface-cab-v2':'|street-surface-light-v2');mat.needsUpdate=true;
     restore.push(()=>{if(mat.onBeforeCompile===installed){mat.onBeforeCompile=previous;mat.customProgramCacheKey=cache;mat.needsUpdate=true;}});
 
   }

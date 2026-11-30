@@ -25,6 +25,7 @@ import { harborStars, starVisibility } from './sky';
 import {updateFremontHallPassenger} from './fremont-hall-passenger';
 import {updateFremontPassenger} from './fremont-plaza-passengers';
 import {updateArcadeVisitor} from './fremont-arcade-visitor';
+import {updateFremontCrossingWalkers} from './fremont-crossing-walkers';
 import {updateFoundryCafeVisitor} from './foundry-cafe-visitor';
 import {updateFoundryVisitor} from './foundry-visitor';
 import {updatePier14Visitors} from './pier14-visitors';
@@ -883,6 +884,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
             const open=updateFremontHallPassenger(world.people,world.fremontHallSlot,roadSeconds,coachAge,figureViewX,figureViewZ,hoveredPerson);
             world.updateFremontDoor(open);
           }
+          if(world.fremontCrossingStart>=0)updateFremontCrossingWalkers(world.people,world.fremontCrossingStart,roadSeconds,figureViewX,figureViewZ,hoveredPerson);
           if(world.arcadeVisitorSlot>=0)updateArcadeVisitor(world.people,world.arcadeVisitorSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.foundrySlot>=0)updateFoundryVisitor(world.people,world.foundrySlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);
           if(world.cafeVisitorSlot>=0)updateFoundryCafeVisitor(world.people,world.cafeVisitorSlot,world.cafeStaffSlot,roadSeconds,lighting.hours,figureViewX,figureViewZ,hoveredPerson);

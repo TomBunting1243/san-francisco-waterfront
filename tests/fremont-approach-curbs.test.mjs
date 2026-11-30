@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import * as T from 'three';
 import {addSurveyBlocks} from '../app/survey-blocks.ts';
 import natoma from '../public/data/natoma-landings.json' with {type:'json'};
@@ -252,5 +257,74 @@ test('both Howard frontages carry the sidewalk from the Fremont corner to the Fi
     const wall=30-3*(v-312)/581;
     walk(wall+.17,v);walk(32.13,v);walk(40.43,v);
     assert.equal(sample(wall-.17,v).length,0,'Fremont paving ends at 405 wall');
+  }
+});
+
+
+test('the 405 ramp and the bend east on Howard have a single curb or shoulder over each former fold',()=>{
+  // These heights are the previous *upper* surfaces. Some probes also
+  // intersect the intentionally lower municipal road below its stone cap.
+  const shoulder='c7c1b1',cap='d2cdc0';
+  function top(u,v){
+    const hits=sample(u,v).filter(h=>[shoulder,cap].includes(tone(h)));
+    assert.equal(hits.length,1,'single curb surface at '+[u,v]);
+    return hits[0];
+  }
+  for(const [u,v,y,color] of [
+    [43,310.55,.040346,shoulder],[454.1,290.31,.044232,shoulder],
+    [454.3,289.85,.043644,shoulder],[454.27,289.14,.044114,shoulder],
+    [455.55,289.32,.0407,cap],[454.8,289.78,.04198,shoulder],
+  ]){
+    const hit=top(u,v);
+    assert.equal(tone(hit),color);
+    assert.ok(Math.abs(hit.point.y-y)<.00001);
+  }
+  // Either side of the join behind the 405 ramp, about 2.3 mm apart.
+  // The faulty join had a 6.6 mm jump here and a 12.5 mm jump at its end.
+  const a=top(41.525,311.779),b=top(41.533,311.793);
+  assert.ok(Math.abs(a.point.y-b.point.y)<.000035);
+});
+
+test('the 405 walk and shoulder close the oblique camera rays behind the warning strip',async()=>{
+  const eye=point(29,318,.0864);
+  // Direction samples from the passenger close-up. Before the fix
+  // each of these reached the terrain 1.4m below the flat sidewalk.
+  for(const direction of [
+    [.60411291965,-.34754441975,.71711955532],
+    [.58523840274,-.35860118643,.72725593917],
+    [.59552382962,-.34935974531,.72339417796],
+    [.59681375012,-.35295476500,.72058051704],
+    [.57833226291,-.36146227373,.73135273183],
+    [.57406119754,-.36170540644,.73459032149],
+    [.57458910750,-.36412149162,.73298219411],
+    [.60716843742,-.35221820072,.71224211310],
+  ]){
+    const hit=new T.Raycaster(eye,new T.Vector3(...direction),0,.18).intersectObjects(meshes)[0];
+    assert.ok(hit&&hit.point.y>.04498&&hit.face.normal.y>.999);
+  }
+  const {fremontPoles}=await import('../app/fremont-howard-signals.ts');
+  for(let i=0;i<=8;i++){
+    const p=fremontPoles.sw.clone();
+    if(i<8){p.x+=.0075*Math.sin(i*Math.PI/4);p.z+=.0075*Math.cos(i*Math.PI/4);}
+    p.y+=.01;
+    const hit=new T.Raycaster(p,down,0,.02).intersectObjects(meshes)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-fremontPoles.sw.y)<.00001);
+  }
+});
+
+test('the survey importer rebuilds the committed paving byte for byte',t=>{
+  const python=process.env.PYTHON??'python3';
+  if(spawnSync(python,['-c','from shapely import constrained_delaunay_triangles']).status!==0){
+    t.skip('Requires the survey importer’s Python and Shapely environment');
+    return;
+  }
+  const script=fileURLToPath(new URL('../scripts/import-fremont-approach-curbs.py',import.meta.url));
+  const expected=readFileSync(new URL('../public/data/fremont-approach-curbs.json',import.meta.url));
+  const work=mkdtempSync(join(tmpdir(),'fremont-paving-'));
+  t.after(()=>rmSync(work,{recursive:true,force:true}));
+  const generated=join(work,'paving.json');
+  for(let i=0;i<2;i++){
+    execFileSync(python,[script,'--output',generated]);
+    assert.deepEqual(readFileSync(generated),expected);
   }
 });

@@ -66,9 +66,10 @@ function contactMaterial(cast:{value:THREE.Vector3}){
 }
 
 /** Painted miniature pedestrians with view-facing contours and world-space foot contact. */
-export function createPeople(count=22,seatedCount=0){
+export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCount){
   const group=new THREE.Group();
   const paper=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:1,side:THREE.DoubleSide});
+  paper.userData.paintedPedestrian=true;
   // The figure's painted face follows the viewer. Its pigment must not turn
   // brighter or darker with that artificial rotation. Local lamp spill is
   // added later by the same street-light shader as the rest of the scene.
@@ -137,6 +138,8 @@ export function createPeople(count=22,seatedCount=0){
   const contacts=batch('Foot contact shadows',new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),count*2,contactMaterial(castOffset));
   contacts.renderOrder=2;
 
+  const hasSeat=(i:number)=>i>=seatedStart&&i<seatedStart+seatedCount;
+  const thighIndex=(i:number,side:number)=>(count+i-seatedStart)*2+side;
   for(let i=0;i<count;i++){
     const person=cast[i%cast.length];
     const coat=i%6===0?accents[Math.floor(i/6)%accents.length]:person.coat;
@@ -150,7 +153,7 @@ export function createPeople(count=22,seatedCount=0){
       const index=i*2+side;
       const trouserInk=new THREE.Color(person.trousers).multiplyScalar(side?1:.82);
       legs.setColorAt(index,trouserInk);
-      if(i>=count-seatedCount)legs.setColorAt((i+seatedCount)*2+side,trouserInk);
+      if(hasSeat(i))legs.setColorAt(thighIndex(i,side),trouserInk);
       sleeves.setColorAt(index,new THREE.Color(coat).multiplyScalar(side?1:.84));
       shoes.setColorAt(index,new THREE.Color(person.ink).multiplyScalar(side?.94:.79));
     }
@@ -170,7 +173,7 @@ export function createPeople(count=22,seatedCount=0){
     for(const side of [0,1]){
       const limb=i*2+side;
       for(const mesh of [legs,sleeves,shoes,contacts])mesh.setMatrixAt(limb,collapsed);
-      if(i>=count-seatedCount)legs.setMatrixAt((i+seatedCount)*2+side,collapsed);
+      if(hasSeat(i))legs.setMatrixAt(thighIndex(i,side),collapsed);
     }
   }
   function update(i:number,x:number,z:number,t:number,direction:number,ground=0,wave=0,standing=false,bearing=direction>0?0:Math.PI,routeSample?:RouteSample,seat?:{amount:number;height:number;footReach:number;pace:number},crouch=0){
@@ -251,7 +254,7 @@ export function createPeople(count=22,seatedCount=0){
         // At full rest the thigh is almost level and the shin extends to the planted shoe.
         knee.x+=pathX*.072*size*rest;knee.z+=pathZ*.072*size*rest;
         knee.y=THREE.MathUtils.lerp(knee.y,base+seat.height+.012*size,rest);
-        legSegment((i+seatedCount)*2+side,hip,knee,side);
+        legSegment(thighIndex(i,side),hip,knee,side);
         legSegment(index,knee,foot,side);
       }else legSegment(index,hip,foot,side);
       place(shoes,index,foot.x,foot.y,foot.z,paperWidth,1,swing&&!standing?-Math.sin(2*Math.PI*u)*.105:0);
