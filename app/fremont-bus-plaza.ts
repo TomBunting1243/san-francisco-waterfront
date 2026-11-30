@@ -8,7 +8,9 @@ import {plazaPoint} from './fremont-station-frame.ts';
 export {plazaPoint};
 
 type Tile={vertices(points:FacadePoint[],color:string):number;indices:number[];roadClass:number};
-const pigment:Record<string,string>={apron:'#a09f96',stripe:'#e4e2d7',platform:'#b7b4a9',warning:'#c8a24c',curb:'#aca99f'};
+const remainders:Record<string,number[][][][]>=paving.remainder;
+export function fremontPlazaRemainder(kind:string,index:number){return remainders[kind+index];}
+const pigment:Record<string,string>={street:'#899692',walk:'#cac6b3',walkLip:'#d1cbb6',walkFace:'#aeaa9f',apron:'#a09f96',stripe:'#e4e2d7',platform:'#b7b4a9',warning:'#c8a24c',curb:'#aca99f'};
 
 export function addFremontPlazaPaving(tile:Tile,warningTile:Tile){
   const uv:number[]=[],prior=tile.roadClass;tile.roadClass=1;warningTile.roadClass=1;

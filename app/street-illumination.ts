@@ -120,9 +120,10 @@ export function collectStreetGlobes(root:THREE.Object3D,promenade:number[]){
   return all;
 }
 
-export function createStreetField(globes:number[],ferryPools:readonly FerryWalkPool[]=[],shelterPools:readonly FerryWalkPool[]=[]){
+export function createStreetField(globes:number[],ferryPools:readonly FerryWalkPool[]=[],shelterPools:readonly FerryWalkPool[]=[],
+  ceilingPools:readonly FerryWalkPool[]=[]){
   const pixels=new Uint8Array(width*height*4);
-  const stamp=(x:number,y:number,z:number,r:number,channel:number,heading?:number,plaza=false,strength=1)=>{
+  const stamp=(x:number,y:number,z:number,r:number,channel:number,heading?:number,plaza=false,strength=1,broad=false)=>{
     const north=x>=northX;
     const first=north?coreRows+2:0,last=north?height-1:coreRows-1;
     const col=(x-(north?northX:minX))/pitch-.5,row=first+(z-(north?northZ:minZ))/pitch-.5,bound=r/pitch;
@@ -136,7 +137,7 @@ export function createStreetField(globes:number[],ferryPools:readonly FerryWalkP
           // Blend the contributions from adjacent heads into the existing
           // single texture. A soft shoulder preserves the pedestrian-scale
           // pool between standards without lighting the whole neighborhood.
-          const shoulder=Math.max(0,d*r-.085)/(r*.29);
+          const shoulder=Math.max(0,d*r-.085)/(r*(broad?.56:.29));
           const edge=1-THREE.MathUtils.smoothstep(d,.57,1);
           const beam=heading===undefined||d*r<.09?1:.08+.92*THREE.MathUtils.smoothstep((dx*Math.sin(heading)+dz*Math.cos(heading))/(d*r),-.6,.8);
           const weight=strength*beam*edge/(1+shoulder*shoulder);
@@ -170,6 +171,10 @@ export function createStreetField(globes:number[],ferryPools:readonly FerryWalkP
   // empty channels locally: this preserves the boulevard spill above the roof
   // and lets the white shelter lamps cut off separately at their own height.
   for(const {x,y,z,radius,strength} of shelterPools)stamp(x,y,z,radius,2,undefined,true,strength);
+  // The high, shielded Fremont ceiling lights overlap on the road. Use the
+  // vacant local signal channels for intensity and mounting height, as at Bay E.
+  // A wider falloff than the low shelter lamps reaches the two sidewalks.
+  for(const {x,y,z,radius,strength} of ceilingPools)stamp(x,y,z,radius,2,undefined,true,strength,true);
   const texture=new THREE.DataTexture(pixels,width,height,THREE.RGBAFormat);
   texture.minFilter=texture.magFilter=THREE.LinearFilter;texture.generateMipmaps=false;texture.needsUpdate=true;
   return texture;
@@ -256,7 +261,7 @@ const illumination=`
       vec3 shelterSpill=vec3(0.);
       if((waterfrontLightPosition.z> -9.4 && waterfrontLightPosition.z< -8.0 &&
          waterfrontLightPosition.x> -13.1 && waterfrontLightPosition.x< -2.4) ||
-         (waterfrontLightPosition.z> -33.2 && waterfrontLightPosition.z< -27.9 &&
+         (waterfrontLightPosition.z> -34.45 && waterfrontLightPosition.z< -27.9 &&
           waterfrontLightPosition.x> -24.9 && waterfrontLightPosition.x< -20.4)){
         float belowRoof=1.-smoothstep(field.g-.045,field.g+.001,waterfrontLightPosition.y);
         shelterSpill=vec3(.90,.85,.73)*field.b*belowRoof;
@@ -328,7 +333,7 @@ const cabIllumination=`
 /** One field lookup for nearby opaque surfaces. The same shader evaluates
  * current instance/batch coordinates for moving coats, cars and the tram. */
 export function createStreetIllumination(root:THREE.Group,globes:number[],water:THREE.Material,enableRides=false){
-  const field=createStreetField(globes,root.userData.ferryWalkPools,[...(root.userData.shelterPools??[]),...(root.userData.fremontShelterPools??[])]),night={value:0},wet={value:0},main={value:new THREE.Color()},cross={value:new THREE.Color()};
+  const field=createStreetField(globes,root.userData.ferryWalkPools,[...(root.userData.shelterPools??[]),...(root.userData.fremontShelterPools??[])],root.userData.fremontPassagePools),night={value:0},wet={value:0},main={value:new THREE.Color()},cross={value:new THREE.Color()};
   const cabPosition={value:new THREE.Vector3()},cabDirection={value:new THREE.Vector3(0,0,-1)},cabIntensity={value:0};
   const lenses=signalLenses();root.add(lenses.mesh);
   const materials=new Set<THREE.MeshStandardMaterial>(),roadMaterials=new Set<THREE.Material>();
@@ -373,7 +378,7 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
       shader.fragmentShader=uniforms+shader.fragmentShader.replace('#include <opaque_fragment>',surfaceLight+'\n#include <opaque_fragment>');
     };
     const installed=mat.onBeforeCompile;
-    mat.customProgramCacheKey=()=>key+(roadMaterials.has(mat)?'|authored-road-v1':'')+(enableRides?'|street-surface-cab-v1':'|street-surface-light-v1');mat.needsUpdate=true;
+    mat.customProgramCacheKey=()=>key+(roadMaterials.has(mat)?'|authored-road-v1':'')+(enableRides?'|street-surface-cab-v2':'|street-surface-light-v2');mat.needsUpdate=true;
     restore.push(()=>{if(mat.onBeforeCompile===installed){mat.onBeforeCompile=previous;mat.customProgramCacheKey=cache;mat.needsUpdate=true;}});
 
   }

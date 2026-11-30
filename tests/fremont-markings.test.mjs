@@ -83,4 +83,43 @@ test('eight skewed Natoma bars and the separate incoming stop line are visible f
     assert.ok(surfaces.some(h=>Math.abs(h.point.y-.031)<.00002),'asphalt under paint');
   }
   assert.ok(!hasPaint(-1,40.5)&&!hasPaint(-1,43),'separate stop line');
+  // Reconstructed owner-photo camera, above the skewed Natoma bars.
+  const streetEye=station(-.13,34.2);streetEye.y=.031+1.62*.06;
+  const targets=[[-4.14,23.17],[.60,23.17],[1.02,-.5]].map(([s,d])=>station(s,d));
+  const box=new THREE.Box3().setFromPoints([streetEye,...targets]).expandByScalar(.015);
+  const nearby=[];
+  root.traverse(o=>{if(o.isMesh&&new THREE.Box3().setFromObject(o).intersectsBox(box))nearby.push(o);});
+  for(const target of targets){
+    const direction=target.clone().sub(streetEye),distance=direction.length();
+    const hit=new THREE.Raycaster(streetEye,direction.normalize(),.003,distance+.0005).intersectObjects(nearby,false)[0];
+    assert.equal(hit?.object,paint,'windshield ray reaches the stencil or central zebra');
+    assert.ok(Math.abs(hit.distance-distance)<.0001);
+  }
+});
+
+test('the three KEEP stencils face incoming traffic beyond Natoma and the central zebra stops at its curb',async()=>{
+  const {plazaPoint}=await import('../app/fremont-station-frame.ts');
+  function white(s,d){
+    ray.ray.origin.fromArray(plazaPoint(s,d,.5));
+    return ray.intersectObject(markings[0],false).length;
+  }
+  for(const center of [-7.44,-2.90,1.84]){
+    // Lower upright of K, middle arms of both E's, opening in P.
+    assert.equal(white(center-1.24,23.17),1);
+    assert.equal(white(center-.38,22.04),1);
+    assert.equal(white(center+.29,22.04),1);
+    assert.equal(white(center+1.01,21.25),0);
+    assert.equal(white(center+1.18,23.15),0);
+    assert.equal(white(center,19.95),0);
+  }
+  for(const [s,d] of [[-.744,29.44],[-.730,27.26],[-.693,25.10],[-4.56,25.10]]){
+    assert.equal(white(s,d),1,'individual broken separator '+[s,d]);
+    assert.equal(white(s+.20,d),0);
+  }
+  for(const s of [5.53,3.96,2.49,1.02,-.46,-2.03,-3.50,-4.98,-6.45]){
+    assert.equal(white(s,-.5),1,'one paint layer on central crossing at '+s);
+    assert.equal(white(s-.6,-.5),0);
+  }
+  assert.equal(white(-6.45,3.4),0,'short bar at west curb return');
+  assert.equal(white(-.46,4.6),0,'central-island crossing stays within its traced length');
 });

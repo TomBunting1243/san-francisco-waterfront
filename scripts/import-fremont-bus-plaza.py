@@ -9,6 +9,7 @@ from pathlib import Path
 from shapely import Polygon, Point, LineString, box, constrained_delaunay_triangles, get_parts, union_all
 from shapely.affinity import affine_transform
 from shapely.geometry.polygon import orient
+from fremont_passage_paving import hall_floor, natoma_cut, passage_domain, street_passage
 
 base = Path(__file__).resolve().parents[1] / 'public/data'
 def read(name):
@@ -40,20 +41,30 @@ to_local=[ex/.06,ez/.06,-ez/.06,ex/.06,-(ex*ox+ez*oz)/.06,(ez*ox-ex*oz)/.06]
 blocks=read('survey-blocks')['streets']
 curbs=read('curb-survey')['overrides']; natoma=read('natoma-landings')
 fremont=read('fremont-approach-curbs')['remainder']
-boundary=box(-4.7,-28.4,104.7,30.15)
+boundary=box(-4.7,-28.4,104.7,30.15).union(passage_domain)
+to_scene=[.06*ex,-.06*ez,.06*ez,.06*ex,ox,oz]
+corner_parcels={('curb',345),('sidewalk',222),('street',78)}
+remainder={}
 tower=next(b for b in read('sf-waterfront')['buildings'] if b['id']==445566153)
 existing=[affine_transform(Polygon(tower['p']),to_local)]
 for kind,plans in blocks.items():
     for i,plan in enumerate(plans):
+        retained=[]
         for rings_ in fremont.get(kind+str(i),natoma['remainder'].get(kind+str(i),curbs.get(kind,{}).get(str(i),[plan]))):
             poly=affine_transform(Polygon(rings_[0],rings_[1:]),to_local)
+            if (kind,i) in corner_parcels:
+                poly=poly.difference(natoma_cut)
+                for piece in get_parts(affine_transform(poly,to_scene)):
+                    if piece.geom_type=='Polygon':
+                        retained.append([list(r.coords)[:-1] for r in [piece.exterior,*piece.interiors]])
             if poly.intersects(boundary):existing.append(poly.buffer(0))
+        if (kind,i) in corner_parcels:remainder[kind+str(i)]=retained
 for kind,ids in natoma['faces'].items():
     if kind=='face':continue
     for i in range(0,len(ids),3):
         pts=[natoma['vertices'][j] for j in ids[i:i+3]]
         existing.append(Polygon([((u-414)/24,(v+543)/24) for u,v,_ in pts]))
-domain=boundary.difference(union_all(existing))
+domain=boundary.difference(union_all(existing)).difference(hall_floor)
 vertices=[];lookup={};faces={}
 def vertex(s,d,h):
     pt=(round(s,8),round(d,8),round(h,6))
@@ -76,7 +87,8 @@ def top(s,d):return .15
 # lanes just behind the noses. Each lowered island side receives a brass-yellow
 # warning; keep vehicle lanes disjoint from boarding surfaces.
 walk_lo,walk_hi=17.0,19.8
-road=domain.difference(union_all(list(islands.values())))
+west_walk=street_passage(domain,fill,tri)
+road=domain.difference(union_all([west_walk,*islands.values()]))
 # Full-width white rectangles stop on the concrete road surface, clear of curb.
 stripes=[]
 for lower,upper in zip('ABCDE','BCDE '):
@@ -91,7 +103,11 @@ for lower,upper in zip('ABCDE','BCDE '):
         d=d0+(j+.5)*step
         stripes.append(box(walk_lo,d-.23,walk_hi,d+.23))
 stripe=road.intersection(union_all(stripes))
-fill(road.difference(stripe),'apron',zero);fill(stripe,'stripe',zero)
+paved=road.difference(stripe)
+fremont_road=box(-20,-30,5.9,31)
+fill(paved.intersection(fremont_road),'street',zero)
+fill(paved.difference(fremont_road),'apron',zero)
+fill(stripe,'stripe',zero)
 
 for key,island in islands.items():
     island=orient(island.intersection(domain),sign=1)
@@ -128,6 +144,13 @@ for key,island in islands.items():
                 fill(region.difference(warn),'platform',height)
                 ramps.append((region,height))
                 field=field.difference(region)
+    if key=='C':
+        from fremont_island_landing import central_landing
+        nose=central_landing(field,sd)
+        for region,height in nose:
+            fill(region,'platform',height)
+        ramps.extend(nose)
+        field=field.difference(union_all([region for region,_ in nose]))
     fill(field,'platform',top)
     # Reconcile vertical edge heights with the exact ramps just triangulated.
     for a,b in zip(island.exterior.coords,list(island.exterior.coords)[1:]):
@@ -154,6 +177,6 @@ for key,island in islands.items():
                       [(*A.coords[0],0),(*A.coords[0],h(A)),(*B.coords[0],h(B))]]:
                 tri('curb',t)
 # Fixtures use the same exhibit registration as their platforms.
-out={'vertices':vertices,'faces':faces, 'fixtureFit':{'origin':minna,'scale':(tower_edge-minna)/(29.8-minna)}}
+out={'vertices':vertices,'faces':faces,'remainder':remainder, 'fixtureFit':{'origin':minna,'scale':(tower_edge-minna)/(29.8-minna)}}
 (base/'fremont-bus-plaza.json').write_text(json.dumps(out,separators=(',',':'))+'\n')
 print('surfaces', {k:len(v)//3 for k,v in faces.items()})

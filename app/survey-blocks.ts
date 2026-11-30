@@ -9,7 +9,7 @@ import {addDonCheeVent} from './don-chee-vent.ts';
 import {stationPavingCut} from './embarcadero-station-sites.ts';
 import {addPromenadeCrossings,walkPanelCoordinates} from './promenade-pavement.ts';
 import {addTransbayCrossings} from './transbay-crossings.ts';
-import {addFremontPlazaPaving,fremontPlazaFixtures} from './fremont-bus-plaza.ts';
+import {addFremontPlazaPaving,fremontPlazaFixtures,fremontPlazaRemainder} from './fremont-bus-plaza.ts';
 import {addNatomaLandings,natomaPavingRemainder} from './natoma-landings.ts';
 import {addFremontApproachCurbs,fremontPavingRemainder} from './fremont-approach-curbs.ts';
 import {addHowardBealeThroughPaint,addHowardBealeWalk,cutHowardBealeWalk} from './howard-beale-through.ts';
@@ -272,7 +272,7 @@ export function addSurveyBlocks(mesh:Surface){
   addSurveyCurbs(mesh);addPromenadeCrossings(mesh);addTransbayCrossings(mesh);addFremontMarkings(mesh);addHowardBealeThroughPaint(mesh);
   for(const [kind,polygons] of Object.entries(survey.streets)){
     const [height,color]=pavement[kind];
-    for(const [i,polygon] of polygons.entries())for(const piece of fremontPavingRemainder(kind,i)??natomaPavingRemainder(kind,i)??folsomPavement[kind]?.[i]??replacementPavement(kind,i,polygon)){
+    for(const [i,polygon] of polygons.entries())for(const piece of fremontPlazaRemainder(kind,i)??fremontPavingRemainder(kind,i)??natomaPavingRemainder(kind,i)??folsomPavement[kind]?.[i]??replacementPavement(kind,i,polygon)){
       if(kind==='sidewalk'&&piece[0].some(([x,z])=>x>=-56&&x<=30&&z>=-8&&z<=2)){
         const id=Math.floor(piece[0][0][0]/12);let tile=walkTiles.get(id);
         if(!tile)walkTiles.set(id,tile=new Tile());

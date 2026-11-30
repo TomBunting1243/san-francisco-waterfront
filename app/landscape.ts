@@ -1008,6 +1008,7 @@ export function createCityVignette(variant:'street'|'plaza'):ReturnType<typeof c
   root.userData.ferryWalkPools=source.root.userData.ferryWalkPools;
   root.userData.shelterPools=source.root.userData.shelterPools;
   root.userData.fremontShelterPools=source.root.userData.fremontShelterPools;
+  root.userData.fremontPassagePools=source.root.userData.fremontPassagePools;
   const bounds=variant==='street'?new THREE.Box3(new THREE.Vector3(-62,-5,-28),new THREE.Vector3(-15,40,14)):new THREE.Box3(new THREE.Vector3(-22,-5,-32),new THREE.Vector3(32,40,22));
   const facadeClock=createFacadeClock();
   const streetGlobes:number[]=[];

@@ -116,3 +116,28 @@ test('apron, paint, boarding decks and warning pads each own their horizontal su
     }
   }
 });
+
+test('the central Fremont zebra reaches a flush island C throat and rises continuously to the boarding deck',()=>{
+  const height=(s,d)=>{
+    const hits=down(s,d).filter(h=>!h.object.geometry.userData.roadPaint);
+    assert.equal(hits.length,1,'one landing surface at '+[s,d]);
+    return (hits[0].point.y-.031)/.06;
+  };
+  for(const d of [-.58,.58,2.12]){
+    let previous=height(7.03,d);
+    for(let s=7.09;s<10.18;s+=.057){
+      const h=height(s,d);
+      assert.ok(h>=previous-.00005&&h-previous<.057/12+.00005,'continuous grade at '+[s,d,h,previous]);
+      if(s<7.74)assert.ok(Math.abs(h)<.00005);
+      if(s>9.87)assert.ok(Math.abs(h-.15)<.00005);
+      previous=h;
+    }
+    assert.equal(ray(at(7,d,.015),at(7.75,d,.015),ground).filter(h=>tone(h)==='aca99f').length,0,'no curb across throat');
+    assert.notEqual(down(8.31,d)[0].object,warnings);
+  }
+  for(const d of [-1.45,3.45]){
+    const h=height(8.40,d);
+    assert.ok(h>.035&&h<.15,'side flare transitions at '+d);
+  }
+  assert.ok(Math.abs(height(11,1.43)-.15)<.00005);
+});

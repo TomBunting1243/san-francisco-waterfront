@@ -4,6 +4,7 @@ import * as T from 'three';
 import {addSurveyBlocks} from '../app/survey-blocks.ts';
 import natoma from '../public/data/natoma-landings.json' with {type:'json'};
 import survey from '../public/data/fremont-approach-curbs.json' with {type:'json'};
+import {plazaPoint} from '../app/fremont-station-frame.ts';
 import {driverPose} from '../app/driver-rides.ts';
 
 const meshes=[];
@@ -187,4 +188,33 @@ test('both northern returns have a continuous roadward face and a sloping entran
     }
   }
   assert.ok(faceCount>90&&topCount>500);
+});
+
+
+test('the west half of Fremont has continuous road, curb and sidewalk below the transit deck',()=>{
+  const at=(s,d,h)=>new T.Vector3(...plazaPoint(s,d,h));
+  const ground=(s,d)=>{
+    const r=new T.Raycaster(at(s,d,.38),down,0,.029);
+    const hits=r.intersectObjects(meshes).filter(h=>!h.object.geometry.userData.roadPaint && h.face.normal.y>.75);
+    assert.equal(hits.length,1,'single supporting surface at '+[s,d]);
+    return (hits[0].point.y-.031)/.06;
+  };
+  for(const d of [-15.17,-8.27,8.19,13.63,17.71]){
+    for(const s of [-9.44,-7.22,-4.79,-4.61,-1.13,3.79])assert.ok(Math.abs(ground(s,d))<.0001,'road at grade');
+    assert.ok(Math.abs(ground(-10.15,d)-.15)<.012,'sidewalk above street');
+    const start=at(-7.27,d,.08),end=at(-10.20,d,.08),delta=end.clone().sub(start);
+    const curb=new T.Raycaster(start,delta.clone().normalize(),0,delta.length()).intersectObjects(meshes)[0];
+    assert.ok(curb&&tone(curb)==='aeaa9f'&&curb.face.normal.dot(delta.normalize())<-.90,'curb visible from approaching traffic');
+  }
+  assert.ok(Math.abs(ground(-14.96,.38)-.13)<.001,'Grand Hall sill meets the municipal walk');
+  for(const d of [-1.24,1.45,3.15]){
+    let previous=ground(-9.54,d);
+    for(let s=-9.66;s>-11.4;s-=.11){
+      const h=ground(s,d);
+      assert.ok(h>=previous-.0001&&h-previous<.011,'uninterrupted curb ramp to the hall at '+[s,d,h,previous]);
+      previous=h;
+    }
+    assert.ok(Math.abs(ground(-11.406,d)-.15)<.001,'level top behind the ramp');
+  }
+  assert.ok(Math.abs(ground(-4.55,25.10))<.0001,'obsolete west curb removed at the Natoma return');
 });

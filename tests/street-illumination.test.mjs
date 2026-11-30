@@ -6,6 +6,7 @@ import {createStreetField,createStreetIllumination,createSignalHousings,signalLe
 import fixtures from '../public/data/promenade-lights.json' with {type:'json'};
 import grades from '../public/data/promenade-light-grades.json' with {type:'json'};
 import {northWaterfrontGrade} from '../app/north-quay-grade.ts';
+import {plazaPoint} from '../app/fremont-station-frame.ts';
 import {addSurveyBlocks} from '../app/survey-blocks.ts';
 
 const channelAt=(field,x,z,c=0)=>{
@@ -91,6 +92,23 @@ test('field derives from the scene globes, is local, and reaches the same shader
   // The shader decodes local roof lights only in this empty part of the signal field.
   for(let x=-13.16;x<=-2.34;x+=.06)for(let z=-9.46;z<=-7.94;z+=.06)
     for(const c of [1,2])assert.equal(channelAt(unlit,x,z,c),0);
+  const ceiling=scene.root.userData.fremontPassagePools;
+  const station=createStreetField(globes,ferryWalkPools,shelterPools,ceiling);
+  for(const {x,y,z} of ceiling){
+    assert.equal(channelAt(unlit,x,z,2),0);
+    assert.ok(channelAt(station,x,z,2)>170,'pavement lit beneath the diffuser');
+    assert.ok(Math.abs(channelAt(station,x,z,1)/255-y)<.003);
+    assert.equal(channelAt(station,x,z),channelAt(unlit,x,z),'independent street lamps retained');
+  }
+  for(const [s,d] of [[-9,0],[9,0],[0,8],[0,-8]]){
+    const [x,,z]=plazaPoint(s,d,0);
+    assert.ok(channelAt(station,x,z,2)>90,'continuous spill between rows and onto both walks');
+  }
+  for(const [s,d] of [[0,36],[0,-36],[-20,0]]){
+    const [x,,z]=plazaPoint(s,d,0);
+    assert.equal(channelAt(station,x,z,2),channelAt(unlit,x,z,2),'no passage spill beyond its frontage');
+  }
+  station.dispose();
   steuart.dispose();unlit.dispose();
   const plazaSamples=[
     ['Harry Bridges median',0,-4.65,150],['western carriageway',2,-5,190],

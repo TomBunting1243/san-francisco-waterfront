@@ -11,8 +11,8 @@ glassMaterial.forceSinglePass=true;
 // TJPA July 2018 construction update, p7, and Mishalov's Fremont view:
 // glazed mezzanine behind the raking columns, white shelter with a level glass
 // roof at E, overhead lamps under both. Heights and spacing are photo fits.
-export function addFremontPlazaHall(f:FacadePanels,lights:Map<number,number>,root:THREE.Group){
-  const pools:FerryWalkPool[]=[],glass=new FacadePanels();
+export function addFremontPlazaHall(f:FacadePanels,lights:Map<number,number>,root:THREE.Group,glass=new FacadePanels()){
+  const pools:FerryWalkPool[]=[];
   const metal='#adbbb5',trim='#758984';
   const level=(s:number,t:number,d:number,e:number,h:number,ink:string,down=false)=>{
     const a=pt(s,d,h),b=pt(t,d,h),c=pt(t,e,h),v=pt(s,e,h);

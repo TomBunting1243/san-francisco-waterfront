@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {transitScreenMaterial,transitScreenName} from './transit-center-screen.ts';
+import {addFremontPassage,addGrandHallFremontFront,fremontHemHeight,fremontPassageLamps,outsidePassage,passageEdgeHeight,passageHalfSpan,splitPassageEdges} from './fremont-street-passage.ts';
+import {addFremontPlazaWires} from './fremont-plaza-wires.ts';
 import {addFremontPlazaHall} from './fremont-plaza-hall.ts';
 import {plazaPoint,plazaPlan} from './fremont-station-frame.ts';
 import {FacadePanels,type FacadePoint} from './facade-panels.ts';
@@ -39,7 +41,7 @@ function portalLeg(f:FacadePanels,s:number,d:number){
 export function addSalesforceTransitCenter(b:{id:number;p:number[][]},root:THREE.Group,night={value:0}){
   if(b.id!==542375290)return false;
   const f=new FacadePanels(),lights=new Map<number,number>();
-  const verts=b.p.map(plazaPlan);
+  let verts=b.p.map(plazaPlan);
   if(Math.hypot(verts[0][0]-verts.at(-1)![0],verts[0][1]-verts.at(-1)![1])<.01)verts.pop();
   if(!THREE.ShapeUtils.isClockWise(verts.map(([s,d])=>new THREE.Vector2(s,d))))verts.reverse();
   // Existing surveyed perimeter preserves the lobed aluminium screen on both
@@ -47,22 +49,37 @@ export function addSalesforceTransitCenter(b:{id:number;p:number[][]},root:THREE
   const screen=new FacadePanels(),uv:number[]=[];
   const hem=roof-44*.3048;
   let along=0;
+  verts=splitPassageEdges(verts);
   const inner=verts.map(([s,d]):Plan=>[s,d*.90]);
   const tris=THREE.ShapeUtils.triangulateShape(verts.map(v=>new THREE.Vector2(...v)),[]);
   for(const [i,j,k] of tris){
     f.triangle(point(verts[k],roof),point(verts[j],roof),point(verts[i],roof),'#839572');
-    const first=f.positions.length/3;
-    f.triangle(point(inner[i],soffit),point(inner[j],soffit),point(inner[k],soffit),'#bdc4bc');
-    for(let n=first;n<first+3;n++)lights.set(n,.13);
   }
+  for(const side of [-1,1]){
+    const half=outsidePassage(inner,side);
+    const faces=THREE.ShapeUtils.triangulateShape(half.map(v=>new THREE.Vector2(...v)),[]);
+    for(const [i,j,k] of faces){
+      const first=f.positions.length/3;
+      f.triangle(point(half[i],soffit),point(half[j],soffit),point(half[k],soffit),'#bdc4bc');
+      for(let n=first;n<first+3;n++)lights.set(n,.13);
+    }
+  }
+  addFremontPassage(f,lights,inner,soffit);
+  addFremontPlazaWires(f);
+  root.userData.fremontPassagePools=fremontPassageLamps.map(lamp=>{
+    const [x,y,z]=plazaPoint(lamp.s,lamp.d,lamp.h);
+    return {x,y,z,radius:.78,strength:.73};
+  });
   for(let i=0;i<verts.length;i++){
     const k=(i+1)%verts.length,a=verts[i],b=verts[k],c=inner[i],d=inner[k];
     const aHem:Plan=[a[0],a[1]*.96],bHem:Plan=[b[0],b[1]*.96];
-    f.quad(point(c,soffit),point(d,soffit),point(bHem,hem),point(aHem,hem),'#b6beb8');
+    const h=Math.abs((a[0]+b[0])/2)<passageHalfSpan?passageEdgeHeight:soffit;
+    const ah=fremontHemHeight(a[0],hem),bh=fremontHemHeight(b[0],hem);
+    f.quad(point(c,h),point(d,h),point(bHem,bh),point(aHem,ah),'#b6beb8');
     const width=Math.hypot(b[0]-a[0],b[1]-a[1]),join=soffit+.5;
     // The lower edge returns toward the interior. Each panel has an opaque
     // depth-writing surface; the open fraction is in the minified pigment.
-    screen.quad(point(aHem,hem),point(bHem,hem),point(b,join),point(a,join),'#e7eae4');
+    screen.quad(point(aHem,ah),point(bHem,bh),point(b,join),point(a,join),'#e7eae4');
     screen.quad(point(a,join),point(b,join),point(b,roof-.20),point(a,roof-.20),'#f0f1e9');
     for(const [lo,hi] of [[hem,join],[join,roof-.20]]){
       uv.push(along/4.8,(lo-hem)/4.8,(along+width)/4.8,(lo-hem)/4.8,
@@ -83,7 +100,15 @@ export function addSalesforceTransitCenter(b:{id:number;p:number[][]},root:THREE
       for(let x=s+1.6;x<t-1;x+=4.0)block(f,x,x+.28,d-.13,e+.13,9.25,'#bbc3b8');
     }
   }
-  block(f,-94,-15,-13,13,soffit,'#688988');
+  // The east end is a glazed entrance. Leave this side of the shell open.
+  const grandHall:Plan[]=[[-15,-13],[-94,-13],[-94,13],[-15,13]];
+  for(let i=0;i<3;i++){
+    f.quad(point(grandHall[i],0),point(grandHall[i+1],0),
+      point(grandHall[i+1],soffit),point(grandHall[i],soffit),'#688988');
+  }
+  floor(f,-94,-15,-13,13,soffit,'#a9b5af');
+  const glass=new FacadePanels();
+  addGrandHallFremontFront(f,glass,lights);
   for(let x=-92;x<=-16;x+=4.5)for(const d of [-13.15,13])block(f,x,x+.20,d,d+.15,soffit,'#b6c1b9');
   // Exhibit A, p98: Beale elevator enclosure on the central island.
   block(f,79.1,85.1,-3.38,5.93,soffit,'#829797');
@@ -91,12 +116,12 @@ export function addSalesforceTransitCenter(b:{id:number;p:number[][]},root:THREE
     for(const d of [-17,17])portalLeg(f,x,d);
   }
   // Recessed downlights in the traffic crossings, spanning the soffit.
-  for(const s of [-110,0])for(const x of [-7,0,7])for(const d of [-18,-9,0,9,18]){
+  for(const s of [-110])for(const x of [-7,0,7])for(const d of [-18,-9,0,9,18]){
     const first=f.positions.length/3;
     floor(f,s+x-.52,s+x+.52,d-.28,d+.28,soffit-.06,'#efe9d5',true);
     for(let i=first;i<first+4;i++)lights.set(i,.83);
   }
-  addFremontPlazaHall(f,lights,root);
+  addFremontPlazaHall(f,lights,root,glass);
   // Model the rooftop perimeter path as one continuous inset loop. The
   // planted roof, paths and deck all share the existing architecture batch.
   const path=(s:number,d:number,inset:number):Plan=>[(s+110)*(1-inset/220)-110,d*(1-inset/25)];
