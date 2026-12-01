@@ -127,3 +127,32 @@ test('two 30-inch disks face into the rail mouth; the 48-by-16-inch ONE WAY poin
   }
   h.geometry.dispose();
 });
+
+test('Howard rail opening has two continuous contact wires and no cantilever feet on the turn or crosswalk',()=>{
+  const wires=[],feet=[],parts=[];
+  buildStreetcarTrack(()=>new T.Object3D(),(a,b,r)=>{
+    const part=new T.Object3D();
+    parts.push({a,b,r,part});
+    if(a.y<.07&&b.y>.30)feet.push(a);
+    return part;
+  });
+  // Municipal aerial crop origin (3870,300), 132 px per scene unit.
+  // Both pavement samples are between the existing median nose standards.
+  for(const [u,v] of [[341,170],[423,293]]){
+    const x=-56+(3870+u)/132,z=2-(300+v)/132;
+    assert.ok(feet.every(p=>Math.hypot(p.x-x,p.z-z)>.08),'clear pavement at '+[u,v]);
+  }
+  const lo=howardPoles[3].x,hi=howardPoles[14].x;
+  for(const section of parts.filter(({a,b})=>a.x<=hi&&b.x>=lo)){
+    if(section.part.name==='Contact wire')wires.push(section);
+    else assert.ok(section.a.x<lo||section.a.x>hi,'no extra rail hardware in opening');
+  }
+  for(let x=lo+.002;x<hi;x+=.04){
+    const crossing=wires.filter(({a,b})=>a.x<=x&&b.x>x);
+    assert.equal(crossing.length,2);
+    for(const {a,b} of crossing){
+      const wireY=a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x);
+      assert.ok(wireY-.031>5.7*.06,'wire clears the roadway');
+    }
+  }
+});

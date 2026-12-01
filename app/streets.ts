@@ -114,6 +114,11 @@ export function buildStreetcarTrack(box:TrackBox,pole:TrackPole){
         // One cantilever per track, on the outside of the pair.
         const side=original===trackCenterlines[0]?1:-1;
         const sx=x+nx*side*.25,sz=z+nz*side*.25;
+        // ET-14.0 and the 2024 aerial put the Howard rail opening between
+        // the existing median standards (plate u=4068 and 4351). Keep the
+        // turn and its crosswalk clear of procedural cantilever feet.
+        const howardU=(sx+56)*132;
+        if(howardU>4068&&howardU<4351)continue;
         pole(new THREE.Vector3(sx,.032+(sx>64?northWaterfrontGrade(sx)-.054:0),sz),new THREE.Vector3(sx,wireY+.04,sz),.0055,'#345564');
         pole(new THREE.Vector3(sx,wireY+.035,sz),new THREE.Vector3(x,wireY,z),.0028,'#345564');
       }
