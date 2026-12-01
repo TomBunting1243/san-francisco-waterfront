@@ -16,10 +16,12 @@ export const restaurantFasciaHeight=.036;
 export function addWaterfrontRestaurantShell(root:THREE.Group,plan:number[][],rearRoof:number,mesh:AddMesh){
   const shell=footprintGeometry(plan,restaurantStreetRoof);
   const {position,normal}=shell.attributes;
-  // Set back only the two backing triangles behind the recessed front.
+  // Set back the backing triangles behind each registered elevation.
   // The original roof edge and the outer planes of the side walls stay put.
   for(let i=0;i<position.count;i++){
-    if(normal.getZ(i)<-.99&&position.getZ(i)<-1.6){
+    const west=normal.getZ(i)<-.99&&position.getZ(i)<-1.6;
+    const south=normal.getX(i)<-.99&&position.getX(i)<32;
+    if(west||south){
       position.setXYZ(i,position.getX(i)-revealDepth*normal.getX(i),position.getY(i),position.getZ(i)-revealDepth*normal.getZ(i));
     }
   }
@@ -99,4 +101,48 @@ export function addWaterfrontRestaurantFront(face:THREE.Group,width:number,mesh:
   cloth.setAttribute('position',new THREE.Float32BufferAttribute(triangles.flatMap(i=>vertices.slice(3*i,3*i+3)),3));
   cloth.computeVertexNormals();
   mesh(cloth,'#343c3a',0,0,0,face);
+}
+
+/** The south oblique published in March 2026 and the 2025 legacy filing
+ * (pp. 10–11) show two three-light ribbons in a shallow continuous recess. */
+export function addWaterfrontRestaurantSouthEnd(face:THREE.Group,width:number,mesh:AddMesh){
+  const box=staticBoxes(mesh,face),field=-.003,glass=-.007;
+  const outer='#d6d2be',stone='#cdc5ae',sash='#536267';
+  const height=(metres:number)=>threshold+metres*scale;
+  const panel=(left:number,right:number,bottom:number,top:number,depth:number,color:string)=>{
+    const back=-revealDepth;
+    box((right-left)*width,top-bottom,depth-back,((left+right)/2-.5)*width,(bottom+top)/2,(back+depth)/2,color);
+  };
+  const soffit=restaurantCoping-restaurantFasciaHeight;
+  const left=.093,right=.907,fieldHead=height(9.10);
+  panel(0,left,0,soffit,0,outer);
+  panel(right,1,0,soffit,0,outer);
+  panel(left,right,fieldHead,soffit,0,outer);
+  box(width,restaurantFasciaHeight,.06,0,restaurantCoping-restaurantFasciaHeight/2,.03,'#dedbca');
+
+  let lastHead=0;
+  for(const [fraction,sillMetres,headMetres] of [[.46,3.35,5.10],[.53,6.60,8.76]]){
+    const start=(1-fraction)/2,end=1-start,sill=height(sillMetres),head=height(headMetres);
+    panel(left,right,lastHead,sill,field,stone);
+    panel(left,start,sill,head,field,stone);
+    panel(end,right,sill,head,field,stone);
+    panel(start,end,sill,head,glass,'#43585e');
+    const clearWidth=width*fraction;
+    for(const side of [-1,1])box(.006,head-sill,.003,side*clearWidth/4,(sill+head)/2,glass+.0015,sash);
+
+    // B23 resolves an upper projection of 0.33–0.43 m; the lower scan
+    // mixes lip and wall. Both photo views show a single hood per ribbon.
+    const tip=.37*scale,hoodWidth=clearWidth+.022;
+    const section=new THREE.Shape();
+    section.moveTo(field,0);
+    section.lineTo(tip,-.002);
+    section.lineTo(tip,.002);
+    section.lineTo(field,.016);
+    section.closePath();
+    const hood=new THREE.ExtrudeGeometry(section,{depth:hoodWidth,bevelEnabled:false});
+    hood.rotateY(-Math.PI/2);
+    mesh(hood,'#414746',hoodWidth/2,head,0,face);
+    lastHead=head;
+  }
+  panel(left,right,lastHead,fieldHead,field,stone);
 }

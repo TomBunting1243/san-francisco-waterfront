@@ -1075,3 +1075,37 @@ test('Pier 7 street face has paired recessed entrances below one steep fabric ca
   assert.ok(Math.abs(cheek.point.clone().sub(a).dot(right)/a.distanceTo(b)-.367)<.004,'solid triangular side');
   assert.equal(windows.filter(w=>new THREE.Vector3(Math.sin(w.ry),0,Math.cos(w.ry)).dot(out)>.99).length,0);
 });
+
+test('Pier 7 south short end has two unequal three-light ribbons with shallow hoods',async()=>{
+  const {referenceArchitecture}=await import('../app/reference-architecture.ts');
+  const building=mappedBuildings.find(b=>b.id===32016321);
+  const {root,windows}=referenceArchitecture(building,mappedBuildings,null);
+  root.updateMatrixWorld(true);
+  const street=new THREE.Vector3(31.722,0,-1.628),bay=new THREE.Vector3(31.720,0,-.852);
+  const along=bay.clone().sub(street).normalize(),out=new THREE.Vector3(-along.z,0,along.x);
+  const y=m=>.031+.06*m;
+  function depth(u,height){
+    const point=street.clone().lerp(bay,u).setY(y(height));
+    const ray=new THREE.Raycaster(point.clone().addScaledVector(out,.3),out.clone().negate());
+    const hit=ray.intersectObject(root,true)[0];
+    assert.ok(hit,'end wall must close behind each sample');
+    return hit.point.sub(point).dot(out);
+  }
+  // The upper opening is wider than the lower. Three lights have a broad
+  // middle pane; both mullions sit between the glass and the outer surround.
+  for(const [level,width] of [[7.6,.53],[4.25,.46]]){
+    const glass=depth(.5,level),wall=depth(.04,level),field=depth(.16,level);
+    assert.ok(glass<field-.001&&field<wall-.001,'two physical recesses');
+    for(const u of [.5-width*.25,.5+width*.25]){
+      assert.ok(depth(u,level)>glass+.001&&depth(u+.018,level)<field-.001);
+    }
+  }
+  assert.ok(depth(.248,7.6)<depth(.248,4.25)-.001,'upper jamb outboard of lower jamb');
+  for(const h of [5.10,8.76]){
+    const section=Array.from({length:32},(_,i)=>depth(.50,h-.16+i*.025));
+    assert.ok(Math.max(...section)>.019&&Math.max(...section)<.026,'hood tip in measured depth range');
+    assert.ok(Math.min(...section)<-.003,'recess below hood');
+    assert.ok(depth(.08,h)<.001&&depth(.92,h)<.001,'hood stops before end piers');
+  }
+  assert.equal(windows.filter(w=>new THREE.Vector3(Math.sin(w.ry),0,Math.cos(w.ry)).dot(out)>.99&&w.x<32).length,0);
+});

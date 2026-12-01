@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {ferryWalkLens} from './ferry-walk-lights.ts';
-import {addWaterfrontRestaurantFront,addWaterfrontRestaurantShell,restaurantCoping,restaurantFasciaHeight,restaurantStreetRoof} from './waterfront-restaurant.ts';
+import {addWaterfrontRestaurantFront,addWaterfrontRestaurantSouthEnd,addWaterfrontRestaurantShell,restaurantCoping,restaurantFasciaHeight,restaurantStreetRoof} from './waterfront-restaurant.ts';
 import {staticBoxes} from './static-boxes.ts';
 import {facadeExposure} from './facade-exposure.ts';
 import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
@@ -181,6 +181,10 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
     }
     if(profile==='waterfront'&&nz<-.99&&len>1.9){
       addWaterfrontRestaurantFront(face,len,mesh);
+      continue;
+    }
+    if(profile==='waterfront'&&nx<-.99&&mx<32){
+      addWaterfrontRestaurantSouthEnd(face,len,mesh);
       continue;
     }
     if(['broadcast','bryant','spear','waterfront','davis'].includes(profile||'')){
