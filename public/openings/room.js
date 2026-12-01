@@ -17,7 +17,7 @@ function selection() {
   return {
     src: new URL(name + '.mp4', document.baseURI).href,
     poster: name + '.webp',
-    label: (bridge ? 'City to Bay Bridge' : 'Bay Bridge to city') + ', ' + light,
+    label: (bridge ? 'City to Bay Bridge' : 'Ferry Building to skyline') + ', ' + light,
     href: '../?opening=' + opening + '&film=' + light,
   };
 }

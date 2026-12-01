@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as THREE from 'three';
+import {FontLoader} from 'three/addons/loaders/FontLoader.js';
+import fontData from '../app/harbor-font.json' with {type:'json'};
+import {ferryHall} from '../app/ferry-architecture.ts';
 import {selectFilmEdition} from '../app/cinematic-edition.ts';
 import {cinematicOrbit} from '../app/cinematic-camera.ts';
 import {openingSeconds,waterfrontShotPose} from '../app/waterfront-shot.ts';
@@ -40,9 +43,10 @@ for(const shot of ['city-to-bridge','bridge-to-city']){
   });
 }
 
-test('bearing, pullback and lens move together from frame one through the landing',()=>{
+test('the alternative city-to-bridge orbit turns, retreats and widens from frame one',()=>{
   assert.equal(openingSeconds,8);
-  for(const shot of ['bridge-to-city','city-to-bridge'])for(const [w,h] of [[1280,720],[720,1280]]){
+  const shot='city-to-bridge';
+  for(const [w,h] of [[1280,720],[720,1280]]){
     function cameraAt(frame){
       const pose=waterfrontShotPose(shot,frame/191,w,h);
       const x=pose.eye[0]-pose.look[0],z=pose.eye[2]-pose.look[2];
@@ -52,12 +56,65 @@ test('bearing, pullback and lens move together from frame one through the landin
     for(let frame=1;frame<=191;frame++){
       const next=cameraAt(frame);
       const turn=Math.atan2(Math.sin(next.bearing-previous.bearing),Math.cos(next.bearing-previous.bearing));
-      assert.ok(shot==='bridge-to-city'?turn<0:turn>0);
+      assert.ok(turn>0);
       assert.ok(next.distance>previous.distance,'pullback at frame '+frame);
       assert.ok(next.lens<previous.lens,'widening lens at frame '+frame);
       previous=next;
     }
-    if(shot==='bridge-to-city')assert.ok(Math.abs(previous.bearing-1.225)<1e-8);
+  }
+});
+
+test('the default take holds every red letter inside the covered viewport for the opening read',()=>{
+  const {root}=ferryHall(new FontLoader().parse(fontData));
+  root.updateMatrixWorld(true);
+  const sign=root.getObjectByName('SAN FRANCISCO');
+  const {position,normal}=sign.geometry.attributes;
+  const caps=[];
+  for(let i=0;i<position.count;i++)if(normal.getZ(i)>.99){
+    caps.push(new THREE.Vector3().fromBufferAttribute(position,i).applyMatrix4(sign.matrixWorld));
+  }
+  assert.ok(caps.length>100);
+  const projected=new THREE.Vector3(),eye=new THREE.Vector3();
+  for(const [w,h] of [[1280,720],[1001,1000],[2560,1080],[720,1280],[390,844],[320,768],[320,932],[1000,1000]]){
+    for(let frame=0;frame<=36;frame++){
+      const orbit=cinematicOrbit('bridge-to-city',frame/191,w,h);
+      orbitOffset(orbit,orbit.yaw,0,eye);
+      eye.add(new THREE.Vector3(...orbit.target));
+      assert.ok(eye.z>caps[0].z,'camera faces the red bay-side caps');
+      const c=camera(eye.toArray(),orbit.target,orbit.focalLength,orbit.shiftX,orbit.shiftY,w,h);
+      const bounds=new THREE.Box2();
+      for(const cap of caps){
+        projected.copy(cap).project(c);
+        assert.ok(projected.z>-1 && projected.z<1);
+        bounds.expandByPoint(projected);
+      }
+      assert.ok(bounds.min.x>-.90 && bounds.max.x<.90);
+      assert.ok(bounds.min.y>-.90 && bounds.max.y<.90);
+      assert.ok((bounds.max.x-bounds.min.x)*w/2>.44*Math.min(w,h),'letters fill the opening');
+    }
+  }
+});
+
+test('default camera rises around the clock before widening to the original panorama',()=>{
+  for(const [w,h] of [[1280,720],[720,1280]]){
+    const pose=t=>waterfrontShotPose('bridge-to-city',t,w,h);
+    const first=pose(0),shoulder=pose(.46),last=pose(1);
+    assert.ok(shoulder.eye[0]>first.eye[0]+2 && shoulder.eye[1]>first.eye[1]+.9);
+    assert.equal(shoulder.focalLength,first.focalLength);
+    let previous=first,velocity=new THREE.Vector3();
+    for(let i=1;i<=768;i++){
+      const next=pose(i/768);
+      const step=new THREE.Vector3(...next.eye).sub(new THREE.Vector3(...previous.eye));
+      assert.ok(step.length()<.05);
+      assert.ok(step.distanceTo(velocity)<.002,'continuous eye velocity');
+      assert.ok(next.focalLength<=previous.focalLength);
+      velocity=step;previous=next;
+    }
+    const portrait=h>w,r=portrait?14.6:17.9;
+    assert.deepEqual(last.look,[-.7,3.3,-.45]);
+    assert.ok(new THREE.Vector3(...last.eye).distanceTo(new THREE.Vector3(-.7+r*Math.sin(1.225),portrait?4.85:5.35,-.45+r*Math.cos(1.225)))<1e-10);
+    assert.ok(Math.abs(last.focalLength-(portrait?14.5:17.3))<1e-10);
+    assert.ok(Math.abs(last.shiftX-(portrait?.005:.045)*w)<1e-10);
   }
 });
 

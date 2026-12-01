@@ -11,11 +11,13 @@ const markup=await readFile(new URL('index.html',room),'utf8');
 
 test('the gallery selects one native frame, preserves its scrubbed second and cancels an obsolete switch',async()=>{
   assert.match(markup,/<source media="\(orientation: portrait\)" src="\.\/bridge-to-city-portrait\.mp4"/);
+  assert.match(markup,/<video[^>]*aria-label="Ferry Building to skyline, day"/);
+  assert.match(markup,/value="skyline" aria-label="Ferry Building to skyline" checked><span>Ferry Building <i aria-hidden="true">→<\/i> Skyline<\/span>/);
   assert.doesNotMatch(markup,/<video[^>]+\bsrc=/);
   const baseURI='https://example.test/openings/',portrait=Object.assign(new EventTarget(),{matches:true});
   const movie=Object.assign(new EventTarget(),{currentSrc:baseURI+'bridge-to-city-portrait.mp4',
     duration:8,currentTime:7.25,readyState:2,paused:true,seekable:{length:1,end:()=>8},dataset:{},
-    setAttribute(){},load(){this.currentTime=0;},play(){this.paused=false;return Promise.resolve();}});
+    setAttribute(name,value){this[name]=value;},load(){this.currentTime=0;},play(){this.paused=false;return Promise.resolve();}});
   const enter={},errorLink={},error={hidden:true,querySelector:()=>errorLink},groups=[new EventTarget(),new EventTarget()];
   const direction={value:'skyline'},light={value:'day'},requests=[];
   const document={baseURI,querySelector(q){
@@ -38,10 +40,12 @@ test('the gallery selects one native frame, preserves its scrubbed second and ca
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(movie.currentTime,7.25);assert.equal(movie.paused,true);
   assert.equal(movie.dataset.filmSrc,requests[1].src);assert.equal(blobs.length,1);
+  assert.equal(movie['aria-label'],'Ferry Building to skyline, night');
   assert.equal(enter.href,'../?opening=skyline&film=night');
   movie.ended=true;movie.currentTime=8;direction.value='bridge';groups[0].dispatchEvent(new Event('change'));
   requests[2].resolve();await new Promise(resolve=>setImmediate(resolve));
   assert.equal(movie.poster,'city-to-bridge-night.webp');assert.equal(movie.currentTime,8);
+  assert.equal(movie['aria-label'],'City to Bay Bridge, night');
   assert.equal(enter.href,'../?opening=bridge&film=night');
 });
 
