@@ -375,7 +375,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     }
     if((ribbed||hotel)&&!reference)
       downtownBuilding(mesh,b,h,buildingParents.has(b.id),color);
-    else mesh(footprintGeometry(b.p,h-minH),color,0,minH,0);
+    else if(reference!=='waterfront')mesh(footprintGeometry(b.p,h-minH),color,0,minH,0);
     if(detailedWaterfrontNames.has(b.name)){const detail=waterfrontLandmark(b,font);root.add(detail.root);windowPositions.push(...detail.windows);}
     if(characterBuildings.has(b.name)){const detail=buildingCharacter(b,detailedBuildings,font);root.add(detail.root);windowPositions.push(...detail.windows);}
     if(reference){const detail=referenceArchitecture(b,detailedBuildings,font);root.add(detail.root);windowPositions.push(...detail.windows);}

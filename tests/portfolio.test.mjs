@@ -1028,3 +1028,50 @@ test('the arrival lens widens about the west clock without moving the orbit came
     assert.deepEqual(camera.projectionMatrix.elements,normal.elements);
   }
 });
+
+test('Pier 7 street face has paired recessed entrances below one steep fabric canopy',async()=>{
+  const {referenceArchitecture}=await import('../app/reference-architecture.ts');
+  const building=mappedBuildings.find(b=>b.id===32016321);
+  const {root,windows}=referenceArchitecture(building,mappedBuildings,null);
+  const a=new THREE.Vector3(33.684,0,-1.623),b=new THREE.Vector3(31.722,0,-1.628);
+  const right=b.clone().sub(a).normalize(),out=new THREE.Vector3(-right.z,0,right.x);
+  const at=(u,y,d)=>a.clone().lerp(b,u).setY(y).addScaledVector(out,d);
+  const project=p=>p.clone().sub(a).dot(out);
+  const first=(u,y)=>new THREE.Raycaster(at(u,y,1),out.clone().negate()).intersectObject(root,true)[0];
+  root.updateMatrixWorld(true);
+  const hit=(u,y)=>{
+    const h=first(u,y);assert.ok(h,`missing west face at ${u}, ${y}`);return project(h.point);
+  };
+  // Front photo has six individual openings through the lower wall. Both door
+  // heads and the masonry between them remain visible below the canopy.
+  for(const u of [.125,.24,.445,.555,.75,.865]){
+    assert.ok(hit(u,.28)<hit(u+.043,.28)-.018,'distinct recessed opening at '+u);
+  }
+  for(const u of [.11,.255,.745,.885]){
+    assert.ok(hit(u,.54)<hit(.33,.54)-.010,'upper glazing behind pilaster');
+  }
+  for(const u of [.44,.55]){
+    assert.ok(hit(u,.032)<-.016&&hit(u,.030)>-.001,'threshold meets promenade');
+  }
+  const profile=[.37,.42,.47,.52,.57].map(y=>hit(.5,y));
+  for(let i=1;i<profile.length;i++)assert.ok(profile[i-1]>profile[i]+.009,'cloth slopes out as it drops');
+  assert.ok(hit(.5,.348)>hit(.5,.33)+.071,'valance clears doorway');
+  for(const u of [.375,.625])assert.ok(hit(u,.395)>.060,'canopy covers inner station');
+  for(const u of [.355,.645])assert.ok(hit(u,.395)<.005,'canopy ends before flanking windows');
+  const down=(u,d)=>new THREE.Raycaster(at(u,1,d),new THREE.Vector3(0,-1,0)).intersectObject(root,true)[0].point.y;
+  assert.ok(Math.abs(down(.5,.015)-(.031+11.10*.06))<.001,'coping elevation');
+  assert.ok(Math.abs(down(.5,-.35)-(.031+10.81*.06))<.001,'street-block roof');
+  assert.ok(Math.abs(down(.5,-.98)-.84)<.001,'mapped rear wing elevation');
+  assert.ok(Math.abs(hit(.5,.348)-.084)<.001,'valance projection from mapped wall');
+  // Verify the public landscape assembly does not leave the old solid roof
+  // above the measured street volume, and that the lip clears the sidewalk.
+  const city=createLandscape();
+  city.root.updateMatrixWorld(true);
+  const cityDown=(u,d)=>new THREE.Raycaster(at(u,1,d),new THREE.Vector3(0,-1,0)).intersectObjects(city.architectureChunks,false)[0].point.y;
+  assert.ok(Math.abs(cityDown(.5,-.35)-down(.5,-.35))<.001);
+  assert.ok(Math.abs(cityDown(.5,.16)-.031)<.001);
+  const cheek=new THREE.Raycaster(at(.25,.39,.044),right).intersectObject(root,true)[0];
+  assert.ok(cheek?.face,'near cheek is front-sided');
+  assert.ok(Math.abs(cheek.point.clone().sub(a).dot(right)/a.distanceTo(b)-.367)<.004,'solid triangular side');
+  assert.equal(windows.filter(w=>new THREE.Vector3(Math.sin(w.ry),0,Math.cos(w.ry)).dot(out)>.99).length,0);
+});

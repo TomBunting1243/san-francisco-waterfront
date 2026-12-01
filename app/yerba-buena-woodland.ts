@@ -1,6 +1,21 @@
 import * as THREE from 'three';
 import survey from '../public/data/yerba-buena-woodland.json' with {type:'json'};
 
+// Exposed west bank below the service roads. Grid nodes are selected against
+// the ortho, local lidar grade and ground returns, then tinted on the original
+// island triangles. These offsets do not apply to roads or the shore polygon.
+export function tintYerbaBuenaBank(colors:Float32Array,cols:number){
+  const ochre=new THREE.Color('#af946e'),color=new THREE.Color();
+  const rows=[
+    [25,[46]], [26,[43,44]], [27,[39,40]], [28,[39]], [29,[37,38,39,40]],
+    [30,[34,36,37]], [33,[33]], [34,[32]], [35,[30]], [36,[30]],
+  ] as const;
+  for(const [row,columns] of rows)for(const col of columns){
+    const offset=(row*cols+col)*3;
+    color.fromArray(colors,offset).lerp(ochre,.78).toArray(colors,offset);
+  }
+}
+
 // USGS CA_SanFrancisco_1_B23 multi-return lidar, registered to SF's 2024
 // orthophoto. Each sample is a 5 m cell in the west slope's northern stand.
 // Coordinates are microdegrees relative to (-122, 37); the lower and upper
@@ -36,6 +51,17 @@ export function yerbaBuenaWoodland(
     }
   }
   for(const [a,b] of perimeter.values())indices.push(upper+b,upper+a,a,upper+b,a,b);
+  // The central crowns follow a closed 3D contour of the registered multiple
+  // echoes. A rim and underside can therefore turn back into the crown.
+  const centralStart=positions.length/3;
+  const pigment=new THREE.Color();
+  for(const [lon,lat,heightDm,localRank] of survey.central.samples){
+    const [x,z]=project(-122+lon/1e6,37+lat/1e6);
+    positions.push(x,ground(x,z)+heightDm*.006,z);
+    pigment.copy(shade).lerp(foliage,localRank/255);
+    colors.push(pigment.r,pigment.g,pigment.b);
+  }
+  for(const [a,b,c] of survey.central.faces)indices.push(centralStart+a,centralStart+b,centralStart+c);
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));

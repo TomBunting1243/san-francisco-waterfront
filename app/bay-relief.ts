@@ -1,4 +1,4 @@
-import {yerbaBuenaWoodland} from './yerba-buena-woodland.ts';
+import {tintYerbaBuenaBank,yerbaBuenaWoodland} from './yerba-buena-woodland.ts';
 import {reliefCover} from './relief-cover.ts';
 import {addWaterfrontPlaza,isWaterfrontPlazaFootprint} from './north-quay-inland.ts';
 import {distantRoomsGLSL} from './distant-rooms.ts';
@@ -45,6 +45,9 @@ function decodeGrid(grid: Grid) {
   const bytes = atob(grid.heights);
   const meters = new Int16Array(grid.cols * grid.rows);
   for (let i = 0; i < meters.length; i++) meters[i] = bytes.charCodeAt(i * 2) | (bytes.charCodeAt(i * 2 + 1) << 8);
+  // At this interior west-bank vertex the 2023 lidar ground plane is 36.71 m.
+  // All adjoining coast-mask nodes are dry. Keep shoreline controls in the original grid.
+  if (grid.name === 'islands') meters[29 * grid.cols + 39] = 37;
   // A relief vertex is immutable, including the tidal and downtown adjustments.
   // Keep the exact double used by the renderer. All three grids total 856 KiB.
   const groundY=new Float64Array(meters.length).fill(NaN);
@@ -296,6 +299,7 @@ function* terrain(grid: HeightGrid, material: THREE.Material, shouldYield:()=>bo
     landColor(point, color, grid.parks[i]).toArray(colors, i * 3);
     grid.groundY[i]=point.y;
   }
+  if(grid===islandGrid)tintYerbaBuenaBank(colors,grid.cols);
   for (let row = 0; row < grid.rows - 1; row++) {
     if(row%4===0&&shouldYield())yield;
     for (let col = 0; col < grid.cols - 1; col++) {

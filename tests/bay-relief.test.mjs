@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { bayReliefElevation, bayReliefGround, bayReliefPosition, bayReliefStages, createBayRelief } from '../app/bay-relief.ts';
 import { reliefCover } from '../app/relief-cover.ts';
 import survey from '../public/data/bay-relief.json' with {type:'json'};
+import woodland from '../public/data/yerba-buena-woodland.json' with {type:'json'};
+import {driverPose} from '../app/driver-rides.ts';
 import { bridgeLayout, bridgePoint } from '../app/bridge-layout.ts';
 import { waterSurface } from '../app/water-surface.ts';
 
@@ -265,7 +267,7 @@ test('the west slope woodland rises above the bank and leaves island ground supp
   const woods=relief.root.getObjectByName('Yerba Buena west slope canopy');
   assert.ok(woods?.isMesh);
   assert.equal(woods.material,relief.root.getObjectByName('OpenStreetMap island shoreline').material);
-  const geometry=woods.geometry,pos=geometry.attributes.position,n=pos.count/2;
+  const geometry=woods.geometry,pos=geometry.attributes.position,n=woodland.samples.length;
   let tallest=0;
   for(let i=0;i<n;i++){
     const x=pos.getX(i),z=pos.getZ(i),bank=bayReliefGround(x,z);
@@ -283,4 +285,72 @@ test('the west slope woodland rises above the bank and leaves island ground supp
   assert.ok(rayAt(-122.37142,37.81141).length>0,'crown faces visible from above');
   assert.equal(rayAt(-122.3722,37.8114).length,0,'western bank outside sample');
   assert.equal(rayAt(-122.3708,37.8114).length,0,'eastern edge outside stand');
+});
+
+test('the exposed west bank follows measured inland grade and carries a localized ochre wash',()=>{
+  const grid=survey.grids.find(grid=>grid.name==='islands');
+  const attributes=relief.root.getObjectByName('islands elevation').children[0].geometry.attributes;
+  const pigment=(row,col)=>new THREE.Color().fromBufferAttribute(attributes.color,row*grid.cols+col);
+  assert.ok(Math.abs(bayReliefElevation(-122.37025,37.80925)-37)<.01);
+  for(const [row,col] of [[29,39],[25,46],[30,36]]){
+    const {r,g,b}=pigment(row,col);
+    assert.ok(r>g && g>b,'exposure is warmer than the neighboring vegetation');
+  }
+  const inland=pigment(28,40);
+  assert.ok(inland.g>inland.r,'unmapped exposure does not extend uphill');
+});
+
+test('the central canopy tapers at the passenger window and the registered photo station',()=>{
+  const mesh=relief.root.getObjectByName('Yerba Buena west slope canopy');
+  const {position}=mesh.geometry.attributes;
+  const indices=mesh.geometry.index.array;
+  const controls=[
+    {eye:[-17.2266356007,4.3863,146.9252476164],rotation:[-.0105595882,-.7960657923,-.0138953801,.6049584017],fov:52,minX:820},
+    {eye:[-16.3575917574,4.3975,149.8764267888],rotation:[0,-.6513884106,0,.7587444488],fov:42.9840800667,minX:1200},
+  ];
+  for(const {eye,rotation,fov,minX} of controls){
+    const camera=new THREE.PerspectiveCamera(fov,1280/720,.013,1800);
+    camera.position.fromArray(eye);
+    camera.quaternion.fromArray(rotation);
+    camera.updateMatrixWorld();
+    const projected=Array.from({length:position.count},(_,i)=>{
+      const p=new THREE.Vector3().fromBufferAttribute(position,i).project(camera);
+      return new THREE.Vector2((1+p.x)*640,(1-p.y)*360);
+    });
+    const right=Math.floor(Math.max(...projected.map(p=>p.x))-.5)+.5;
+    assert.ok(right>minX,'measured foliage extends past the foreground pillar in the side view');
+    function thickness(x){
+      const heights=[];
+      for(let i=0;i<indices.length;i+=3){
+        for(let side=0;side<3;side++){
+          const a=projected[indices[i+side]],b=projected[indices[i+(side+1)%3]];
+          if((a.x<=x && x<b.x)||(b.x<=x && x<a.x)){
+            heights.push(a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x));
+          }
+        }
+      }
+      assert.ok(heights.length>0);
+      return Math.max(...heights)-Math.min(...heights);
+    }
+    assert.ok(thickness(right)<8,'terminal column tapers to a rounded end');
+    assert.ok(thickness(right-8)>20,'crown thickens back toward the stand');
+  }
+});
+
+test('central crown geometry clears the mapped service road and culls on the forward ride',()=>{
+  const mesh=relief.root.getObjectByName('Yerba Buena west slope canopy');
+  const [x,z]=bayReliefPosition(-122.370384,37.810019);
+  const roadRay=new THREE.Raycaster(new THREE.Vector3(x,100,z),new THREE.Vector3(0,-1,0));
+  assert.equal(roadRay.intersectObject(mesh).length,0);
+  for(const [aspect,fov] of [[1280/720,52],[780/1688,71]]){
+    const camera=new THREE.PerspectiveCamera(fov,aspect,.013,1800);
+    for(const t of [0,5,10,20,40]){
+      const {eye,look}=driverPose('bridge',t);
+      camera.position.set(eye.x,eye.y,eye.z);
+      camera.lookAt(look.x,look.y,look.z);
+      camera.updateMatrixWorld();
+      const frustum=new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      assert.equal(frustum.intersectsObject(mesh),false);
+    }
+  }
 });

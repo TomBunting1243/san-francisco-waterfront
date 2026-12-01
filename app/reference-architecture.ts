@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {ferryWalkLens} from './ferry-walk-lights.ts';
+import {addWaterfrontRestaurantFront,addWaterfrontRestaurantShell,restaurantCoping,restaurantFasciaHeight,restaurantStreetRoof} from './waterfront-restaurant.ts';
 import {staticBoxes} from './static-boxes.ts';
 import {facadeExposure} from './facade-exposure.ts';
 import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
@@ -89,6 +90,7 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
   const text=(s:string,size:number,x:number,y:number,z:number,parent:THREE.Object3D)=>{const g=new TextGeometry(s,{font,size,depth:.004,curveSegments:2});g.computeBoundingBox();g.translate(-g.boundingBox!.max.x/2,0,0);return mesh(g,'#526665',x,y,z,parent);};
   const cream='#dedbca',dark='#475f60',peers=buildings.filter(n=>n.id!==b.id&&n.p.some(p=>Math.hypot(p[0]-cx,p[1]-cz)<18));
   const raw=b.p.slice(0,-1),points=raw.filter((p,i)=>{const a=raw[(i+raw.length-1)%raw.length],q=raw[(i+1)%raw.length];return Math.abs((p[0]-a[0])*(q[1]-p[1])-(p[1]-a[1])*(q[0]-p[0]))>.006*Math.hypot(p[0]-a[0],p[1]-a[1])*Math.hypot(q[0]-p[0],q[1]-p[1]);});
+  if(profile==='waterfront')addWaterfrontRestaurantShell(root,b.p,b.h,mesh);
   const faces=[];
   for(let e=0;e<points.length;e++){
     const a=points[e],q=points[(e+1)%points.length],len=Math.hypot(q[0]-a[0],q[1]-a[1]);if(len<.10)continue;
@@ -177,8 +179,15 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
       }else {band(b.h+.024,.033,.14,'#b4c0b9');band(b.h-.068,.008,.065,'#90a3a2');}
       continue;
     }
+    if(profile==='waterfront'&&nz<-.99&&len>1.9){
+      addWaterfrontRestaurantFront(face,len,mesh);
+      continue;
+    }
     if(['broadcast','bryant','spear','waterfront','davis'].includes(profile||'')){
-      const floors=profile==='broadcast'||profile==='bryant'?3:2,step=(b.h-.07)/floors;
+      // Edges up to the two shoulders belong to the lower street block.
+      const streetBlock=profile==='waterfront'&&mz<=-.847;
+      const height=streetBlock?restaurantStreetRoof:b.h;
+      const floors=profile==='broadcast'||profile==='bryant'?3:2,step=(height-.07)/floors;
       const bays=Math.max(1,Math.round(len/(profile==='broadcast'?.28:profile==='bryant'?.49:.37))),spacing=len/bays;
       for(let f=0;f<floors;f++){
         const y=.035+(f+.5)*step;
@@ -199,12 +208,16 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
         for(let i=0;i<bays;i++){const x=-len/2+(i+.5)*spacing;if(exposed(x,.16))box(.011,.18,.035,x,.16,.065,cream,face);}
       }
       if(profile==='waterfront'){
-        band(.08,.045,.09,cream);band(b.h+.023,.06,.14,cream);
+        band(.08,.045,.09,cream);
+        if(streetBlock){
+          // Continue the west coping around the two returns.
+          box(len,restaurantFasciaHeight,.06,0,restaurantCoping-restaurantFasciaHeight/2,.03,cream,face);
+        }else band(b.h+.023,.06,.14,cream);
         for(let i=0;i<bays;i++){
           const x=-len/2+(i+.5)*spacing;
-          if(exposed(x,b.h*.72)){const awning=box(spacing*.84,.024,.15,x,b.h*.87,.12,'#344d4c',face);awning.rotation.x=.25;}
+          if(exposed(x,height*.72)){const awning=box(spacing*.84,.024,.15,x,height*.87,.12,'#344d4c',face);awning.rotation.x=.25;}
         }
-        if(len>.6&&nz<-.4){const awning=box(len+.06,.025,.29,0,b.h*.47,.13,'#3f5450',face);awning.rotation.x=.24;}
+        if(len>.6&&nz<-.4){const awning=box(len+.06,.025,.29,0,height*.47,.13,'#3f5450',face);awning.rotation.x=.24;}
       }
       continue;
     }
