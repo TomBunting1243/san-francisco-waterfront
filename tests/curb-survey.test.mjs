@@ -80,7 +80,7 @@ test('production paving descends to the actual roadway at each end, without a co
     assert.ok(Math.abs(height-gutterTop)<.005,`raised obstacle at ${x},${z}: ${height}`);
   }
   assert.ok(Math.abs(down(all,marketAxis(-5.75),-5.75)-.031)<.001);
-  for(const [x,z,ground] of [[-5.35,-1.84,.031],[-4.48,3.96,.096],[.33,-9.52,.116],[2.22,-8.74,.12614]]){
+  for(const [x,z,ground] of [[-5.35,-1.84,.0451],[-5.35,-2.32,.031],[-4.48,3.96,.096],[.33,-9.52,.116],[2.22,-8.74,.12614]]){
     assert.ok(Math.abs(down(all,x,z)-ground)<.001,`surface at (${x}, ${z})`);
   }
 });

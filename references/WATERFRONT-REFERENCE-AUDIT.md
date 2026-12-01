@@ -120,6 +120,8 @@ One Market, Audiffred, Pier 1, Hotel Griffon, Harbor Court / Army and Navy YMCA,
 
 The promenade tree models retain the mapped anchors and the existing median palms. The 332 tree nodes in the landscape extract lack species tags. Fork spacing, crowns, foliage colors and the forms of untagged trees are interpreted, with narrow poplar forms used in the western park planting where the previous reference pass called for them. The [city's 2025 existing-condition photographs](https://sfrecpark.org/DocumentCenter/View/25628/20250306_Embarcadero-Plaza-and-Sue-Bierman-Park-Renovation-Project_Community-Meeting-1) show the earlier park layout. [The city announced tree removals for the renovation in September 2026](https://www.sfrecpark.org/m/newsflash/Home/Detail/3054).
 
+Thirteen street-facing Ferry Building trunks occupy the two lines of six-foot sidewalk cutouts at 401 and 403 The Embarcadero. The September 2026 Public Works inventory identifies the individual wells. The 2024 municipal aerial places them on the building side of SFMTA curb faces 3801397 and 3801398. The corrected sidewalk panels follow those curb backs and the existing forecourt seams. Stall feet, cart wheels and shoppers follow the same finished surface. The paving heights, panel transitions and occupied market pitches are model fits. [Public Works tree inventory](https://data.sf.gov/d/tkzw-k3nq) · [SF 2024 aerial](https://tile.sf.gov/) · [SFMTA right-of-way survey](https://services.sfmta.com/arcgis/rest/services/ROW/rightofway/MapServer/1)
+
 ## Remembered waterfront
 
 | Place | Reference | Features represented and limits |

@@ -49,14 +49,14 @@ test('both market crews reverse setup at 2 pm and leave by 2:30 Pacific; artists
   assert.equal(packed.roofs.filter(m=>m[14]>-6).length,0);
   // At the flower pitch the outgoing cart carries four buckets, all twelve
   // blooms, a folded cloth and a flat placard. Check actual batch transforms.
-  const cartZ=-1.84+.12,tint=new THREE.Color();
-  const ix=packed.boxes.findIndex((m,i)=>{
+  const tint=new THREE.Color();
+  const deck=packed.boxes.find((m,i)=>{
     market.root.children[0].getColorAt(i,tint);
-    return tint.getHexString()==='7f8881'&&m[12]>2.50&&m[12]<2.85&&Math.abs(m[14]-cartZ)<.02;
+    return tint.getHexString()==='68726b'&&Math.abs(width(m)-.112)<1e-6&&
+      m[12]>2.50&&m[12]<2.85&&m[14]>-1.84&&m[14]<-1.65;
   });
-  assert.ok(ix>=0);
-  const bucket=packed.boxes[ix],cx=bucket[12]+.017;
-  const onCart=m=>Math.abs(m[12]-cx)<.073&&Math.abs(m[14]-cartZ)<.035;
+  assert.ok(deck);
+  const onCart=m=>Math.abs(m[12]-deck[12])<.056&&Math.abs(m[14]-deck[14])<.029;
   function cartParts(batch,matrices,color){
     return matrices.filter((m,i)=>{market.root.children[batch].getColorAt(i,tint);return onCart(m)&&tint.getHexString()===color;});
   }
@@ -245,6 +245,7 @@ test('the baked waterfront keeps populated farmers market batches in the opening
   market.update(+at('2026-11-19T20:00Z'));
   world.root.updateMatrixWorld(true);
   assert.equal(world.root.getObjectByName(market.root.name),market.root);
+  await checkFrontMarketContacts(world);
   const {frontMarketShopperPose,frontMarketShopperCount}=await import('../app/market-shoppers.ts');
   const down=new THREE.Vector3(0,-1,0),floorRay=new THREE.Raycaster();
   for(let i=0;i<frontMarketShopperCount;i++){
@@ -412,3 +413,51 @@ test('the print and clothing racks meet plaza grade and every display clears bot
       Math.max(0,b.min.z-p.z,p.z-b.max.z))>.025),'crossing shoulder clearance');
   }
 });
+
+async function checkFrontMarketContacts(world){
+  const {addSurveyBlocks}=await import('../app/survey-blocks.ts');
+  const pavement=new THREE.Group(),material=new THREE.MeshBasicMaterial();
+  addSurveyBlocks((g,c,x,y,z)=>{
+    const mesh=new THREE.Mesh(g,material);mesh.position.set(x,y,z);pavement.add(mesh);return mesh;
+  });
+  const {taylorTerrace}=await import('../app/taylors-refresher.ts');
+  pavement.add(new THREE.Mesh(taylorTerrace(),material));
+  pavement.updateMatrixWorld(true);
+  const market=createFerryMarket(),m=new THREE.Matrix4(),color=new THREE.Color();
+  const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+  const contacts=new Set(),heights=new Map();
+  const point=new THREE.Vector3();
+  function supportHeight(x,z){
+    const key=x.toFixed(6)+','+z.toFixed(6);
+    if(heights.has(key))return heights.get(key);
+    ray.ray.origin.set(x,.08,z);
+    const hit=ray.intersectObjects(pavement.children,false)[0]??
+      ray.intersectObjects(world.architectureChunks.filter(chunk=>ray.ray.intersectsBox(chunk.geometry.boundingBox)),false)[0];
+    assert.ok(hit,'missing foot support');
+    heights.set(key,hit.point.y);
+    return hit.point.y;
+  }
+  for(const clock of ['15:32','15:42','15:47','15:54','20:00','22:09','22:24']){
+    market.update(+at('2026-11-21T'+clock+'Z'));
+    for(const batch of market.root.children){
+      for(let i=0;i<batch.count;i++){
+        batch.getMatrixAt(i,m);const [x,,z]=position(m.elements);
+        if(z> -1.6||z< -2.1)continue;
+        batch.getColorAt(i,color);const c=color.getHexString(),w=width(m.elements);
+        const steel=c==='68726b'&&Math.abs(w-.003)<.00001;
+        const board=c==='a18260'&&Math.abs(w-.006)<.00001;
+        if(!steel&&!board&&c!=='424945'&&c!=='465453')continue;
+        let gap=Infinity;
+        const points=batch.geometry.attributes.position;
+        for(let j=0;j<points.count;j++){
+          point.fromBufferAttribute(points,j).applyMatrix4(m);
+          if(point.y>m.elements[13])continue;
+          gap=Math.min(gap,point.y-supportHeight(point.x,point.z));
+        }
+        assert.ok(Math.abs(gap)<.00035,'contact '+[clock,c,x,z,gap]);
+        contacts.add(board?'board':steel?'support':c);
+      }
+    }
+  }
+  assert.deepEqual(contacts,new Set(['support','board','424945','465453']));
+}

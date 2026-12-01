@@ -1,3 +1,5 @@
+import {ferryTreeWalkHeight} from './ferry-tree-walks.ts';
+
 // Adjacent front-plaza counters. Each visitor stays on one stretch of the
 // apron, clear of the entrance and vendors standing behind the tables.
 const visits=[
@@ -6,6 +8,19 @@ const visits=[
   {left:1.94,right:2.41,firstLook:11,secondLook:14,walk:8.8,offset:26},
   {left:3.65,right:4.12,firstLook:10,secondLook:8,walk:9.5,offset:5},
 ] as const;
+
+const stopZ=-1.944;
+const floorAt=(x:number,z:number)=>ferryTreeWalkHeight(x,z)??.031;
+const aisleBow=(returning:boolean)=>returning ? .058 : .081;
+// Sample the two curved tracks once. No panel search runs in the actor loop.
+const intervals=128;
+const grades=visits.map(({left,right})=>[false,true].map(returning=>{
+  const samples=Array.from({length:intervals+1},(_,i)=>{
+    const u=i/intervals,sine=Math.sin(Math.PI*u);
+    return floorAt(left+(right-left)*u,stopZ-aisleBow(returning)*sine*sine);
+  });
+  return samples.every(y=>y===samples[0])?[samples[0]]:samples;
+}));
 
 export const frontMarketShopperCount=visits.length;
 
@@ -37,20 +52,23 @@ export function frontMarketShopperPose(time:number,index:number){
   const {left,right,firstLook,secondLook,walk,offset}=visits[index];
   const period=firstLook+secondLook+walk*2;
   const phase=((time+offset)%period+period)%period;
-  const stopZ=-1.944,y=.031,faceCounter=Math.PI/2;
-  if(phase<firstLook)return {x:left,y,z:stopZ,heading:faceCounter,standing:true};
+  const faceCounter=Math.PI/2,forwardGrade=grades[index][0];
+  if(phase<firstLook)return {x:left,y:forwardGrade[0],z:stopZ,heading:faceCounter,standing:true};
   const returning=phase>=firstLook+walk;
   if(returning&&phase<firstLook+walk+secondLook)
-    return {x:right,y,z:stopZ,heading:faceCounter,standing:true};
+    return {x:right,y:forwardGrade[forwardGrade.length-1],z:stopZ,heading:faceCounter,standing:true};
 
   const t=(phase-(returning?firstLook+walk+secondLook:firstLook))/walk;
   // Ease to a stop, stepping out into the aisle between adjacent counters.
   const u=(1-Math.cos(Math.PI*t))/2,dx=returning?left-right:right-left;
-  const bow=returning ? .058 : .081,sine=Math.sin(Math.PI*u);
+  const bow=aisleBow(returning),sine=Math.sin(Math.PI*u);
   const x=(returning?right:left)+dx*u,z=stopZ-bow*sine*sine;
   const tangent=Math.atan2(-bow*Math.PI*Math.sin(2*Math.PI*u),dx);
   const turn=Math.min(t/.16,(1-t)/.16,1);
   const angle=tangent-faceCounter;
   const heading=faceCounter+Math.atan2(Math.sin(angle),Math.cos(angle))*turn*turn*(3-2*turn);
+  const grade=grades[index][Number(returning)];
+  const at=(returning?1-u:u)*(grade.length-1),i=Math.floor(at);
+  const y=grade[i]+((grade[i+1]??grade[i])-grade[i])*(at-i);
   return {x,y,z,heading,standing:false};
 }

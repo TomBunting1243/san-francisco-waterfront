@@ -1,3 +1,4 @@
+import {ferryTreeSites,ferryTreeWalkHeight} from './ferry-tree-walks.ts';
 import {medianPalmBeds} from './median-palm-sites.ts';
 import {medianBedSoilHeight} from './median-bed-surface.ts';
 import * as THREE from 'three';
@@ -7,7 +8,7 @@ import {addSteuartHotelTrees} from './steuart-hotel-trees.ts';
 import {addHowardTrees} from './howard-trees.ts';
 import {addFremontGinkgos} from './fremont-ginkgos.ts';
 import {addFoundryTrees} from './foundry-trees.ts';
-import {treeWell} from './tree-wells.ts';
+import {placedTreeWell,treeWell} from './tree-wells.ts';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
 import {createGatewayClub,gatewayClubGround} from './gateway-club.ts';
 import treeSurvey from '../public/data/waterfront-tree-survey.json' with {type:'json'};
@@ -118,7 +119,8 @@ export function waterfrontGardens(buildings:Building[],font?:Font){
   const green=medianPalmBeds.get(132074)!;
   const greenStem={id:132074,p:[green.x,green.z],species:'Phoenix canariensis',height:null,diameter:null};
   for(const node of [...waterfrontLandscape.trees,greenStem]){
-    const bed=medianPalmBeds.get(node.id),x=bed?.x??node.p[0],z=bed?.z??node.p[1],area=areaAt(node.p),inPark=insideBuilding(x,z,rinconPaving.p),y=area?(biermanParcel(area.id)?biermanGround(x,z):height(area)):inPark?.11:-.01;
+    const walk=ferryTreeSites.get(node.id),bed=medianPalmBeds.get(node.id);
+    const x=walk?.x??bed?.x??node.p[0],z=walk?.z??bed?.z??node.p[1],area=areaAt(node.p),inPark=insideBuilding(x,z,rinconPaving.p),y=area?(biermanParcel(area.id)?biermanGround(x,z):height(area)):inPark?.11:-.01;
     // Preserve street trees too, but never plant through a roof or traffic carriageway.
     if(solidAt(x,z,y)||gatewayClubGround(x,z)||ecAreas.some(a=>contains(node.p,a))||!area&&(z< -31||x< -45||x>56))continue;
     // Two 20-inch dates at Green are absent from the older OSM-to-DPW join.
@@ -131,7 +133,7 @@ export function waterfrontGardens(buildings:Building[],font?:Font){
     // The former Market street descends through the plaza; its seven trunks
     // follow this strip's grade, including the two ends below the terrace.
     const onMarketRamp=z>=-9.066&&z<=-6.249&&Math.abs(x-marketAxis(z))<.92;
-    const localGrade=bed?medianBedSoilHeight(bed):onMarketRamp?westMarketGround(x,z)+.00035:tramTreeFoot.get(node.id);
+    const localGrade=walk?ferryTreeWalkHeight(x,z):bed?medianBedSoilHeight(bed):onMarketRamp?westMarketGround(x,z)+.00035:tramTreeFoot.get(node.id);
     const support=localGrade??harryBridgesGround(x,z)??(area?(biermanParcel(area.id)?y:y+.024):inPark?.11:insideBuilding(x,z,brickPlaza.p)?.11:canopy?treePavingHeight(canopy):y);
     // At these two stems the surveyed curb back stops just short of the
     // sidewalk. Fill the narrow open joint beneath the roots with earth.
@@ -139,7 +141,8 @@ export function waterfrontGardens(buildings:Building[],font?:Font){
       const bed=mesh(new THREE.CylinderGeometry(.032,.032,.035,12),'#655947',x,support-.0175,z);
       bed.name='Tram median root soil';bed.castShadow=false;
     }
-    if(record&&!bed)treeWell(mesh,record.sfId,x,support,z,-Math.atan(.15));
+    if(walk)placedTreeWell(mesh,walk.siteId,x,support,z,0,['cutout',6,6]);
+    else if(record&&!bed)treeWell(mesh,record.sfId,x,support,z,-Math.atan(.15));
     if(canopy&&addSurveyedTree(mesh,root,canopy,x,support,z,palms,record?.species??node.species,trunkRadius)){
       treeAnchors.push({id:node.id,x,y:support,z});
     }else if(palms){

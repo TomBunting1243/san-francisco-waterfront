@@ -1,3 +1,4 @@
+import {ferryTreeWalkHeight} from '../app/ferry-tree-walks.ts';
 import {medianPalmBeds} from '../app/median-palm-sites.ts';
 import {medianBedSoilHeight} from '../app/median-bed-surface.ts';
 import {trackAt,trackCenterlines} from '../app/streets.ts';
@@ -130,4 +131,45 @@ test('33 median stems stand in individual physical openings with rail clearance 
     const maxBasalRadius=1.70*dbh*.0254*.03;
     assert.ok(clearance>pccDimensions.width/2+maxBasalRadius,'PCC side clears lower stem at '+bed.siteId);
   }
+});
+
+test('the thirteen Ferry Building trunks and their six-foot wells stand behind the bikeway curb on sidewalk',()=>{
+  const gardens=waterfrontGardens([]),ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
+  const citySites=[
+    [135622,5.2914,-2.0927],[135621,4.7773,-2.1036],[135620,4.2430,-2.1096],
+    [135619,3.7150,-2.1242],[135618,3.2085,-2.1229],[135617,2.6702,-2.1122],
+    [135616,2.1624,-2.1316],[195482,-3.1104,-2.1405],[195481,-3.6393,-2.1426],
+    [195480,-4.1713,-2.1400],[195479,-4.6826,-2.1099],[195478,-5.1869,-2.1004],
+    [195477,-5.7269,-2.0648],
+  ];
+  gardens.root.updateMatrixWorld(true);
+  for(const [i,[siteId,cityX,cityZ]] of citySites.entries()){
+    const stems=gardens.treeAnchors.filter(t=>t.id===12633116640+i);
+    assert.equal(stems.length,1);
+    const {x,y,z}=stems[0];
+    assert.ok(Math.hypot(x-cityX,z-cityZ)<.062,'public sidewalk registration '+siteId);
+    const wells=gardens.root.children.filter(o=>o.userData.treeSite===siteId);
+    assert.equal(wells.length,1,'one cutout at '+siteId);
+    assert.deepEqual([wells[0].position.x,wells[0].position.z],[x,z]);
+    assert.ok(Math.abs(wells[0].scale.x-6*.3048*.06)<1e-9);
+    const width=wells[0].scale.x/2;
+    for(const dx of [-width,0,width])for(const dz of [-width,0,width]){
+      const qx=x+dx,qz=z+dz;
+      ray.set(new THREE.Vector3(qx,.12,qz),down);
+      const hits=ray.intersectObjects(pavement.filter(m=>m.geometry.boundingBox.containsPoint(new THREE.Vector3(qx,m.geometry.boundingBox.min.y,qz))),false);
+      assert.ok(hits.length&&Math.abs(hits[0].point.y-y)<.0003,'sidewalk under entire well '+siteId);
+      assert.ok(hits.every(h=>!h.object.geometry.attributes.roadExposure?.getX(h.face.a)),'no ROW asphalt in replacement panel '+siteId);
+    }
+    assert.ok(Math.abs(firstSurface(x,.12,z-.22)-.031)<.001,'adjoining bikeway remains at road grade '+siteId);
+  }
+});
+
+test('Foodwise pitch contacts sample both triangles at the ends and back of each sidewalk panel',()=>{
+  for(const [x,z] of [[-6.12,-2.03],[-6.08,-1.65],[-5.35,-1.84],[-1.73,-1.84],
+    [1.805,-1.84],[1.85,-1.7],[2.5,-1.84],[5.51,-2.04],[5.55,-1.86]]){
+    const y=ferryTreeWalkHeight(x,z);
+    assert.ok(y!==undefined&&Math.abs(firstSurface(x,.12,z)-y)<1e-6,'walk triangle at '+[x,z]);
+  }
+  for(const [x,z] of [[0,-1.84],[-5.35,-2.32],[2.5,-2.35],[-7,-1.84],[2.5,-1.4]])
+    assert.equal(ferryTreeWalkHeight(x,z),undefined);
 });

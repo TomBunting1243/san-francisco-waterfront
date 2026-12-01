@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {ferryHallFloor} from './ferry-portico-access.ts';
+import {ferryTreeWalkHeight} from './ferry-tree-walks.ts';
 
 const pacific=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const clamp=(value:number)=>Math.max(0,Math.min(1,value));
@@ -58,12 +60,25 @@ const sites:Site[]=[
   {x:-6.64,z:1.66,floor:.106,section:'rear',turn:true},
   ...extensionRows.flatMap(([z,row])=>row.map(x=>({x,z,floor:.096,section:'rear' as const}))),
 ];
+function frontFloor(x:number,z:number){
+  const sidewalk=ferryTreeWalkHeight(x,z)??.031;
+  // The front strip of taylorTerrace() rises from its sidewalk toe to the
+  // picnic terrace. The southwest quad folds on its south-high/north-low diagonal.
+  if(x<3.34||x>5.848||z< -1.84||z> -1.568)return sidewalk;
+  const along=Math.min(1,(x-3.34)/.96),across=(z+1.84)/.272;
+  const approach=.030+.001*across+(ferryHallFloor-.031)*Math.max(0,along+across-1);
+  return Math.max(sidewalk,approach);
+}
+// Rigid counters and canopies share a level reference. Their legs reach the
+// individual contact points on the tapered ends of the sidewalk.
+for(const site of sites)if(site.section==='front')site.floor=frontFloor(site.x,site.z);
 const canvas=['#f2f1e9','#e8e7e2','#f4f0e2','#e9e5d7','#e2e4dd','#f1eae0'];
 const tablecloth=['#647c73','#a35437','#63738a','#9f824b'];
 const flowers=['#c46678','#dbb350','#b15c48','#a684ac'];
 const produce=['#af5240','#738852','#cd9c53','#9e6658'];
 const coats=['#566b77','#ae8268','#667969','#6f737f'];
 const range=(v:number,start:number,end:number)=>clamp((v-start)/(end-start));
+const legSin=Math.sin(.04),legCos=Math.cos(.04);
 
 export function createFerryMarket(){
   const root=new THREE.Group();root.name='Ferry Plaza farmers market and Market Street artists';
@@ -77,6 +92,8 @@ export function createFerryMarket(){
   const boxes=batch('Market furniture, frames and clothing',new THREE.BoxGeometry(),2400);
   const roofs=batch('Raised and folded market canvas',pyramid,sites.length);
   const rounds=batch('Market people, produce and trolley wheels',new THREE.IcosahedronGeometry(.5,0),1200);
+  rounds.geometry.computeBoundingBox();
+  const wheelRadius=.019*rounds.geometry.boundingBox!.max.y;
   const batches=[boxes,roofs,rounds],dummy=new THREE.Object3D(),colors=new Map<string,THREE.Color>();
   let lastSample=NaN,lastState='',revision=0;
   let activity={front:0,rear:0,artist:0};
@@ -102,29 +119,65 @@ export function createFerryMarket(){
         let tint=colors.get(color);if(!tint)colors.set(color,tint=new THREE.Color(color));
         mesh.setColorAt(mesh.count++,tint);
       }
+      const front=site.section==='front';
+      function rise(x:number,z:number){
+        return front?frontFloor(site.x+x,site.z+z)-site.floor:0;
+      }
+      // Seat a flat shoe or post on the high corner of its footprint.
+      function contact(x:number,z:number,halfWidth:number,halfDepth:number,roll=0){
+        if(!front)return 0;
+        const left=Math.max(rise(x-halfWidth,z-halfDepth),rise(x-halfWidth,z+halfDepth));
+        const right=Math.max(rise(x+halfWidth,z-halfDepth),rise(x+halfWidth,z+halfDepth));
+        return Math.max(left+halfWidth*roll,right-halfWidth*roll);
+      }
+      function support(x:number,z:number,top:number){
+        const bottom=contact(x,z,.0015,.0015);
+        shape(boxes,x,(top+bottom)/2,z,.003,top-bottom,.003,steel);
+      }
       const steel='#68726b',wood='#a18260';
-      const cartX=.28*(1-range(phase,0,.24))+.09,cartZ=.12;
-      const cartDeck=.0265;
+      const cartX=.28*(1-range(phase,0,.24))+.09;
+      // Roll the four northern carts beside their counter on the sidewalk.
+      // The previous loading line climbs the café approach behind the canopies.
+      const byCafe=front&&site.x>3.34,cartZ=byCafe ? .024 : front ? .096 : .12;
+      // Keep the dolly and its cargo level, with all wheel crowns entering the
+      // underside. Use the emitted wheel silhouette at its ground contact.
+      const wheelBase=front&&phase<.88?[-.025,.025].flatMap(dx=>
+        [-.021,.021].map(dz=>Math.max(rise(cartX+dx-.00447,cartZ+dz),rise(cartX+dx+.00447,cartZ+dz)))):undefined;
+      const cartRise=wheelBase?Math.min(...wheelBase)+2*wheelRadius-.0175:0;
+      const cartDeck=.0265+cartRise;
       const cargoBase=cartDeck+(phase<=.22?.010:0)+(phase<=.18?.011:0);
       if(phase<.88){
-        shape(boxes,cartX+(site.section==='front'?.016:0),.022,cartZ,site.section==='front'?.112:.071,.009,.058,steel);
-        shape(boxes,cartX+.031,.043,cartZ,.004,.044,.044,steel);
+        shape(boxes,cartX+(site.section==='front'?.016:0),.022+cartRise,cartZ,site.section==='front'?.112:.071,.009,.058,steel);
+        shape(boxes,cartX+.031,.043+cartRise,cartZ,.004,.044,.044,steel);
         if(phase<=.22)shape(boxes,cartX,cartDeck+.005,cartZ,.083,.010,.035,wood);
         if(phase<=.18)shape(boxes,cartX,cartDeck+.0155,cartZ,.093,.011,.018,'#d7d6c5');
-        for(const wheel of [-.025,.025])for(const axle of [-.021,.021])
-          shape(rounds,cartX+wheel,.010,cartZ+axle,.017,.019,.009,'#424945');
+        let wheelIndex=0;
+        for(const wheel of [-.025,.025])for(const axle of [-.021,.021]){
+          const y=wheelBase?wheelBase[wheelIndex++]+wheelRadius:.010;
+          shape(rounds,cartX+wheel,y,cartZ+axle,.017,.019,.009,'#424945');
+        }
       }
-      const workerX=cartX+.066-.13*range(phase,.42,.82),workerZ=cartZ-.05*range(phase,.4,.88);
+      const workerX=cartX+.066-.13*range(phase,.42,.82);
+      // Pass behind the trolley and the rear posts before approaching the table.
+      const loadingZ=byCafe ? .120 : cartZ+.046;
+      const workerZ=front?THREE.MathUtils.lerp(loadingZ,.070,range(phase,.88,1)):cartZ-.05*range(phase,.4,.88);
       function person(x:number,z:number,coat:string,reach=0){
-        for(const side of [-1,1])shape(boxes,x+side*.007,.021,z,.008,.042,.011,'#465453',side*.04);
-        shape(rounds,x,.059,z,.035,.050,.025,coat);
-        shape(rounds,x,.092,z,.022,.025,.022,'#b89175');
+        const ground=rise(x,z);
+        for(const side of [-1,1]){
+          const hip=ground+.042;
+          // The splayed lower leg shifts its sole toward the outside.
+          const soleX=x+side*(.007+.021*legSin);
+          const foot=front?contact(soleX,z,.004*legCos,.0055,side*legSin)-.021*(1-legCos):0;
+          shape(boxes,x+side*.007,(hip+foot)/2,z,.008,hip-foot,.011,'#465453',side*.04);
+        }
+        shape(rounds,x,ground+.059,z,.035,.050,.025,coat);
+        shape(rounds,x,ground+.092,z,.022,.025,.022,'#b89175');
         for(const side of [-1,1]){
           if(reach&&side===reach){
-            shape(boxes,x+side*.015,.067,z+reach*.006,.009,.023,.010,coat,0,-reach*.52);
-            shape(boxes,x+side*.015,.060,z+reach*.020,.008,.022,.009,coat,0,reach*1.43);
-            shape(rounds,x+side*.015,.061,z+reach*.033,.010,.009,.013,'#b89175');
-          }else shape(boxes,x+side*.016,.058,z-.003,.008,.034,.009,coat,side*.18);
+            shape(boxes,x+side*.015,ground+.067,z+reach*.006,.009,.023,.010,coat,0,-reach*.52);
+            shape(boxes,x+side*.015,ground+.060,z+reach*.020,.008,.022,.009,coat,0,reach*1.43);
+            shape(rounds,x+side*.015,ground+.061,z+reach*.033,.010,.009,.013,'#b89175');
+          }else shape(boxes,x+side*.016,ground+.058,z-.003,.008,.034,.009,coat,side*.18);
         }
       }
       const counterShift=printCounter ? .05 : 0;
@@ -152,7 +205,7 @@ export function createFerryMarket(){
       }else if(phase>.18&&site.shade!=='open'){
         for(const dx of [-1,1])for(const dz of [-1,1]){
           const x=dx*width*.47,z=dz*depth*.47;
-          shape(boxes,x,frame/2,z,.003,frame,.003,steel);
+          support(x,z,frame);
         }
         const height=.022+(artist ? .012 : .032)*spread;
         shape(roofs,0,frame+height/2,0,width,height,depth,cloth);
@@ -165,7 +218,8 @@ export function createFerryMarket(){
         shape(boxes,tableX,tableY,-.031+counterShift,topWidth,.007,.047,wood,(1-unfold)*.29);
         for(const side of [-1,1])for(const dz of [-.016,.016]){
           const x=tableX+side*topWidth*.375,z=-.031+dz+counterShift;
-          shape(boxes,x,tableY/2,z,.003,tableY,.003,steel);
+          const top=front?tableY+side*topWidth*.375*Math.tan((1-unfold)*.29):tableY;
+          support(x,z,top);
         }
       }
       const displayed=phase>=.65;
@@ -285,7 +339,8 @@ export function createFerryMarket(){
         }
         // A board behind the counter and a sampling bowl are visible across
         // the plaza, without occupying the public aisle in front of the table.
-        shape(boxes,-.042,.079,.041,.006,.105,.004,wood);
+        const boardFoot=contact(-.042,.041,.003,.002),boardTop=.1315;
+        shape(boxes,-.042,(boardTop+boardFoot)/2,.041,.006,boardTop-boardFoot,.004,wood);
         shape(boxes,-.042,.094,.038,.079,.057,.003,'#e9dcbc');
         shape(boxes,-.042,.110,.035,.074,.009,.002,cloth);
         if(site.stall==='tasting'){

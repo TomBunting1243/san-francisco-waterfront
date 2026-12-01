@@ -1,3 +1,4 @@
+import {addFerryTreeWalks,trimFerryTreeWalk} from './ferry-tree-walks.ts';
 import {addEssexGround,essexBuildingLift,essexFacadeLift,essexPavingRemainder} from './essex-ground.ts';
 import {addSpearEntranceWalk} from './spear-entrance-walk.ts';
 import {howardMissionAsphalt} from './howard-mission-bikeway.ts';
@@ -272,6 +273,7 @@ export function addSurveyBlocks(mesh:Surface){
     }
     tile.top([inner],.061,leaf);
   }
+  addFerryTreeWalks(tileAt);
   const walkTiles=new Map<number,Tile>();
   addSurveyCurbs(mesh);addPromenadeCrossings(mesh);addTransbayCrossings(mesh);addFremontMarkings(mesh);addHowardBealeThroughPaint(mesh);
   for(const [kind,polygons] of Object.entries(survey.streets)){
@@ -288,7 +290,7 @@ export function addSurveyBlocks(mesh:Surface){
         if(kind==='street'&&i===91){
           tile.top([...piece,howardMissionAsphalt],height,color);
           tile.top([howardMissionAsphalt],height,'#707e7d');
-        }else tile.top(kind==='sidewalk'?openMedianSidewalk(piece):piece,height,color);
+        }else tile.top(kind==='sidewalk'?openMedianSidewalk(piece):kind==='street'?trimFerryTreeWalk(i,piece):piece,height,color);
         if(kind==='curb'&&firstStreetCurbFaces[i]){
           tile.roadClass=1;
           const ring=piece[0];

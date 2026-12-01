@@ -29,6 +29,9 @@ test('all observed crowns are rendered on mapped stems at lidar height and sprea
     if(tree.userData.stationClearance){
       assert.ok(Math.abs(x-row.p[0])<.0015&&Math.abs(z-row.p[1])<.19,'small cross-track registration of obscured wells');
       assert.equal(gardens.treeAnchors.find(t=>t.id===row.id).z,z);
+    }else if(row.id>=12633116640&&row.id<=12633116652){
+      const well=gardens.root.children.find(o=>o.userData.treeSite===(row.id<=12633116646?135622-(row.id-12633116640):195482-(row.id-12633116647)));
+      assert.ok(well);assert.deepEqual([x,z],[well.position.x,well.position.z]);
     }else if(medianPalmBeds.has(row.id)){
       const bed=medianPalmBeds.get(row.id);
       assert.deepEqual([x,z],[bed.x,bed.z]);
@@ -213,8 +216,13 @@ test('the streetcar sees dry Ferry Building forecourt, stepped entry and open wa
   }
   cab.dispose();
   const down=new THREE.Vector3(0,-1,0);
-  for(const [x,z,y] of [[-5.35,-1.84,.031],[2.5,-1.84,.031]]){
-    ray.set(new THREE.Vector3(x,.115,z),down);assert.ok(Math.abs(first().point.y-y)<.0001);
+  // Flank each sidewalk control with the original adjoining bikeway. The
+  // south bike lane has a paint skin above its asphalt, the north one is bare.
+  for(const [x,z,y,color] of [[-5.35,-1.84,.0451,'c4bdac'],[-5.35,-2.32,.03124,'91a480'],
+    [2.5,-1.84,.0451,'c4bdac'],[2.5,-2.35,.031,'899692']]){
+    ray.set(new THREE.Vector3(x,.115,z),down);const hit=first();
+    assert.ok(Math.abs(hit.point.y-y)<.0001,'finished surface at '+[x,z]);
+    assert.equal(new THREE.Color().fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a).getHexString(),color);
   }
   for(const [z,y] of [[-2.01,.031],[-1.968,.0412857],[-1.94,.0515714],[-1.909,.0618571],[-1.875,.0721429],[-1.845,.0824286],[-1.813,.0927143],[-1.78,.103],[-1.53,.103]]){
     ray.set(new THREE.Vector3(-.12,.115,z),down);assert.ok(Math.abs(first().point.y-y)<.00005);
