@@ -82,17 +82,70 @@ export function streetcarPose(x:number){
   return {...point,y:waterfrontRailTop(x),heading};
 }
 
+// Use the same survey vertices and grade breaks for the rendered cylinders and collector.
+const gradeCuts=[-25.50,-25.28,-25.06,-24.83,-23.52,-23.30,-23.08,-22.85,-9.85,-9.60,-9.37,-9.14,-8.90,-6.40,-6.16,-5.92,-5.69,-5.45,...northQuayStations];
+const gradedTracks=trackCenterlines.map(original=>original.flatMap((p,i)=>{
+  if(i===0)return [p];
+  const a=original[i-1];
+  return [...gradeCuts.filter(x=>a[0]<x&&x<p[0]).map(x=>[x,a[1]+(p[1]-a[1])*(x-a[0])/(p[0]-a[0])]),p];
+}));
+const contactRadius=.0012;
+const up=new THREE.Vector3(0,1,0);
+const collectorSpans=gradedTracks[0].slice(1).flatMap(([bx,bz],i)=>{
+  const [ax,az]=gradedTracks[0][i];
+  if(Math.hypot(bx-ax,bz-az)<.001)return [];
+  const a=new THREE.Vector3(ax,waterfrontRailTop(ax)+streetcarTrack.wireRise,az);
+  const tangent=new THREE.Vector3(bx-ax,waterfrontRailTop(bx)-waterfrontRailTop(ax),bz-az);
+  const length=tangent.length();tangent.divideScalar(length);
+  const side=new THREE.Vector3().crossVectors(tangent,up).normalize();
+  const normal=new THREE.Vector3().crossVectors(side,tangent);
+  // landscape.pole rotates a five-sided cylinder from +Y. Its lowest
+  // longitudinal edge supports a flat shoe parallel to the span.
+  const rotation=new THREE.Quaternion().setFromUnitVectors(up,tangent);
+  let lowest=new THREE.Vector3(0,Infinity,0);
+  for(let corner=0;corner<5;corner++){
+    const angle=corner*2*Math.PI/5;
+    const rim=new THREE.Vector3(Math.sin(angle),0,Math.cos(angle)).multiplyScalar(contactRadius).applyQuaternion(rotation);
+    if(rim.y<lowest.y)lowest=rim;
+  }
+  return [{a:a.add(lowest),length,tangent,normal,side}];
+});
+const fromPivot=new THREE.Vector3();
+/** Intersect the trailing wire with the fixed pole's reach sphere. The socket is
+ * below the shoe face along its normal. At a butt joint the short shoe can bear on a span end while its centre crosses
+ * the seam (the omitted Don Chee survey sliver is only .000505 units long). */
+export function collectorContact(pivot:THREE.Vector3,length:number,socketDepth:number,face:THREE.Vector3){
+  let lo=0,hi=collectorSpans.length;
+  while(lo<hi){
+    const mid=(lo+hi)>>>1;
+    if(collectorSpans[mid].a.x<=pivot.x)lo=mid+1;else hi=mid;
+  }
+  let bestMiss=Infinity,best;
+  for(let i=Math.min(lo,collectorSpans.length-1);i>=0;i--){
+    const span=collectorSpans[i],{a,tangent,normal}=span;
+    if(a.x+tangent.x*span.length<pivot.x-length-.001)break;
+    fromPivot.subVectors(a,pivot).addScaledVector(normal,-socketDepth);
+    const along=fromPivot.dot(tangent);
+    const square=length*length-fromPivot.lengthSq()+along*along;
+    if(square<0)continue;
+    const t=-along-Math.sqrt(square);
+    if((i===0&&t<0)||(i===collectorSpans.length-1&&t>span.length))continue;
+    const clipped=THREE.MathUtils.clamp(t,1e-7,span.length-1e-7);
+    const miss=Math.abs(clipped-t);
+    if(miss<bestMiss&&miss<.001){
+      best=span;bestMiss=miss;face.copy(a).addScaledVector(tangent,t);
+      if(miss===0)break;
+    }
+  }
+  return best;
+}
+
 type TrackBox=(w:number,h:number,d:number,x:number,y:number,z:number,color:string)=>THREE.Mesh;
 type TrackPole=(a:THREE.Vector3,b:THREE.Vector3,r:number,color:string)=>THREE.Mesh;
 export function buildStreetcarTrack(box:TrackBox,pole:TrackPole){
   const {gauge,railHead,wireRise}=streetcarTrack;
-  for(const original of trackCenterlines){
-    // Retain surveyed plan segments while resolving the short approach grades.
-    const track=original.flatMap((p,i)=>{
-      if(i===0)return [p];
-      const a=original[i-1],cuts=[-25.50,-25.28,-25.06,-24.83,-23.52,-23.30,-23.08,-22.85,-9.85,-9.60,-9.37,-9.14,-8.90,-6.40,-6.16,-5.92,-5.69,-5.45,...northQuayStations];
-      return [...cuts.filter(x=>a[0]<x&&x<p[0]).map(x=>[x,a[1]+(p[1]-a[1])*(x-a[0])/(p[0]-a[0])]),p];
-    });
+  for(let line=0;line<gradedTracks.length;line++){
+    const original=trackCenterlines[line],track=gradedTracks[line];
     let nextSupport=0;
     for(let i=1;i<track.length;i++){
       const [x,z]=track[i],[a,b]=track[i-1],dx=x-a,dz=z-b,len=Math.hypot(dx,dz);
@@ -103,7 +156,7 @@ export function buildStreetcarTrack(box:TrackBox,pole:TrackPole){
         const rail=box(railHead,.009,Math.hypot(len,y1-y0)+(x>-10&&a< -5?.004:.001),(a+x)/2+offset*nx,(y0+y1)/2-.0045,(b+z)/2+offset*nz,'#909991');
         rail.name='Running rail';rail.rotation.order='YXZ';rail.rotation.y=Math.atan2(dx,dz);rail.rotation.x=-Math.atan2(y1-y0,len);
       }
-      pole(new THREE.Vector3(a,y0+wireRise,b),new THREE.Vector3(x,wireY,z),.0012,'#53645e').name='Contact wire';
+      pole(new THREE.Vector3(a,y0+wireRise,b),new THREE.Vector3(x,wireY,z),contactRadius,'#53645e').name='Contact wire';
       nextSupport-=len;
       if(nextSupport<=0){
         nextSupport=1.8;

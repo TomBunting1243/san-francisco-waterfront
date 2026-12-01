@@ -106,7 +106,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
     const onMotion = () => { reducedMotion.current = motionQuery.matches;setPaused(readMotionPreference());wake.current(); };
     motionQuery.addEventListener('change', onMotion);
     const paintStep=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-    Promise.all([import('three'), import('./landscape'),import('./harbor-sky'),import('./harbor-rain'),streetView?null:import('./harbor-print'),streetView?null:import('./harbor-instances')]).then(async ([THREE, { landscapeStages,rememberLandscape, createStreetIllumination, setPccFrontDoor, setPccExitDoor, createCityVignette, courtyardVisitorOpen, updateCourtyardVisitor, updatePoetryGardenVisitor, setFerryClockTime, updateFerryFlag, ferryFlagFlutterRate },{createHarborSky},{createHarborRain},printModule,instanceModule]) => {
+    Promise.all([import('three'), import('./landscape'),import('./streetcar'),import('./harbor-sky'),import('./harbor-rain'),streetView?null:import('./harbor-print'),streetView?null:import('./harbor-instances')]).then(async ([THREE, { landscapeStages,rememberLandscape, createStreetIllumination, setPccFrontDoor, setPccExitDoor, createCityVignette, courtyardVisitorOpen, updateCourtyardVisitor, updatePoetryGardenVisitor, setFerryClockTime, updateFerryFlag, ferryFlagFlutterRate },{setStreetcarCollector},{createHarborSky},{createHarborRain},printModule,instanceModule]) => {
       if (disposed) return;
       setLoadStage(1);
       await paintStep();
@@ -944,6 +944,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         if(motionChanged||callChanged){
           world.tram.position.set(tramPose.x,tramPose.y,tramPose.z);
           world.tram.rotation.y=tramPose.heading;world.tram.rotation.z=driver?.body?.pitch??0;
+          if(world.tram.visible)setStreetcarCollector(world.tram);
           rides?.[0].setStreetcarTrucks(world.tram,driver?.body);
           const exitOpening=washingtonDoorOpening(ferryTime);
           const opening=Math.max(exitOpening,washingtonDoorOpening(platformTime));

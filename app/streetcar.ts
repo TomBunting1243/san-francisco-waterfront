@@ -1,6 +1,7 @@
-import {streetcarTrack} from './streets.ts';
+import {collectorContact,streetcarTrack} from './streets.ts';
 import * as THREE from 'three';
 import {bakeRigidChunk} from './city-blocks.ts';
+import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {addPccBody} from './pcc-body.ts';
 export {setPccFrontDoor,setPccExitDoor} from './pcc-entrance.ts';
@@ -37,8 +38,12 @@ export function createStreetcar(){
   const retriever=part(new THREE.CylinderGeometry(.068,.068,.021,16),materials.dark,1.824,.503,0);retriever.rotation.z=Math.PI/2;
   box(.205,.035,.19,.10,1.042,0,materials.dark);
   const wire=streetcarTrack.wireRise/group.scale.y;
-  rod([.1,1.07,0],[-1.05,wire-.018,0],.013);rod([.1,1.07,.02],[-.24,1.36,.02],.021,materials.metal);
-  box(.085,.023,.07,-1.05,wire-.0115,0,materials.dark).name='Trolley contact shoe';
+  rod([.1,1.07,0],[-1.05,wire-.018,0],.013).name='Trolley pole';
+  rod([.1,1.07,.02],[-.24,1.36,.02],.021,materials.metal).name='Trolley pole spring';
+  const shoe=box(.085,.023,.07,-1.05,wire-.0115,0,materials.dark);
+  shoe.name='Trolley contact shoe';
+  const rounded=shoe.geometry;
+  shoe.geometry=mergeVertices(rounded,1e-7);rounded.dispose();
   return {group,glazing,lamp};
 }
 
@@ -80,6 +85,77 @@ export function bakeStreetcarTrucks(group:THREE.Group){
 }
 
 
+// Capture just the terminal vertex ranges before the source parts are disposed.
+type CollectorRest={first:number;shoe:number;radius:number;positions:Float32Array;normals:Int16Array};
+const collectorRest=new WeakMap<THREE.BufferGeometry,CollectorRest>();
+const collectorUpdates=new WeakMap<THREE.Group,()=>void>();
+function prepareCollector(group:THREE.Group){
+  const body=group.getObjectByName('PCC formed and painted body') as THREE.Mesh;
+  const rest=collectorRest.get(body.geometry)!;
+  // Vignettes clone meshes but share source geometry. Their independent clocks
+  // need private writable buffers; the normal vignette teardown owns the copy.
+  if(body.userData.sharedGeometry){
+    body.geometry=body.geometry.clone();body.userData.sharedGeometry=false;
+    collectorRest.set(body.geometry,rest);
+  }
+  const geometry=body.geometry,pos=geometry.getAttribute('position') as THREE.BufferAttribute;
+  const norm=geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const sphere=geometry.boundingSphere!,restRadiusSquared=rest.radius*rest.radius;
+  const {scale}=group,scaled=new THREE.Matrix4().makeScale(scale.x,scale.y,scale.z);
+  const unscale=scaled.clone().invert();
+  const pivot=new THREE.Vector3(.1,1.07,0).multiply(scale);
+  const faceRest=new THREE.Vector3(-1.05*scale.x,streetcarTrack.wireRise,0);
+  const socketDepth=.018*scale.y;
+  const axisRest=faceRest.clone().sub(pivot);axisRest.y-=socketDepth;
+  const length=axisRest.length();axisRest.normalize();
+  const pivotWorld=new THREE.Vector3(),face=new THREE.Vector3(),dir=new THREE.Vector3();
+  const pole=new THREE.Matrix4(),shoe=new THREE.Matrix4(),move=new THREE.Matrix4(),q=new THREE.Quaternion();
+  const yaw=new THREE.Matrix4(),unYaw=new THREE.Matrix4();
+  const pn=new THREE.Matrix3(),sn=new THREE.Matrix3(),v=new THREE.Vector3();
+  const last=new THREE.Matrix4(),range={start:rest.first*3,count:rest.positions.length};
+  last.elements[0]=Infinity;
+  // Keep a conservative box for ray queries. Frustum culling uses the
+  // original body sphere extended only by the transformed collector.
+  const envelope=new THREE.Vector3().copy(pivot).addScalar(length+.02).divide(scale);
+  geometry.boundingBox!.expandByPoint(envelope);
+  geometry.boundingBox!.expandByPoint(envelope.copy(pivot).addScalar(-length-.02).divide(scale));
+  return ()=>{
+    yaw.makeRotationY(group.rotation.y);unYaw.makeRotationY(-group.rotation.y);
+    pivotWorld.copy(pivot).applyMatrix4(yaw).add(group.position);
+    const span=collectorContact(pivotWorld,length,socketDepth,face);
+    if(span){
+      face.sub(group.position).applyMatrix4(unYaw);
+      shoe.makeBasis(span.tangent,span.normal,span.side).premultiply(unYaw).setPosition(face);
+      dir.copy(span.normal).applyMatrix4(unYaw).multiplyScalar(-socketDepth).add(face).sub(pivot).normalize();
+      pole.makeRotationFromQuaternion(q.setFromUnitVectors(axisRest,dir)).setPosition(pivot);
+      pole.multiply(move.makeTranslation(-pivot.x,-pivot.y,-pivot.z));
+      shoe.multiply(move.makeTranslation(-faceRest.x,-faceRest.y,-faceRest.z));
+    }else{pole.identity();shoe.identity();}
+    // Sub-micron motion in a flat span produces the same local geometry.
+    let changed=false;
+    for(let i=0;i<16;i++)if(Math.abs(last.elements[i]-shoe.elements[i])>1e-8){changed=true;break;}
+    if(!changed)return;
+    last.copy(shoe);
+    pole.premultiply(unscale).multiply(scaled);shoe.premultiply(unscale).multiply(scaled);
+    pn.getNormalMatrix(pole);sn.getNormalMatrix(shoe);
+    let radiusSquared=restRadiusSquared;
+    for(let i=0;i<range.count;i+=3){
+      const at=rest.first+i/3,isShoe=at>=rest.shoe;
+      v.fromArray(rest.positions,i).applyMatrix4(isShoe?shoe:pole);pos.setXYZ(at,v.x,v.y,v.z);
+      radiusSquared=Math.max(radiusSquared,v.fromBufferAttribute(pos,at).distanceToSquared(sphere.center));
+      v.fromArray(rest.normals,i).applyNormalMatrix(isShoe?sn:pn);norm.setXYZ(at,v.x,v.y,v.z);
+    }
+    sphere.radius=Math.sqrt(radiusSquared);
+    pos.updateRanges[0]=range;norm.updateRanges[0]=range;
+    pos.needsUpdate=true;norm.needsUpdate=true;
+  };
+}
+export function setStreetcarCollector(group:THREE.Group){
+  let update=collectorUpdates.get(group);
+  if(!update){update=prepareCollector(group);collectorUpdates.set(group,update);}
+  update();
+}
+
 /** Keep the folded leaves and bogies articulated. The three rigid batches
  * retain their vertex indices and one material each for paint, glass and lamps. */
 export function bakePccBody(group:THREE.Group,glazing:THREE.MeshStandardMaterial,lamp:THREE.MeshStandardMaterial){
@@ -88,11 +164,24 @@ export function bakePccBody(group:THREE.Group,glazing:THREE.MeshStandardMaterial
     o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh));
   const paint=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.76,metalness:.06});
   for(const part of parts){part.updateMatrix();part.matrixWorld.copy(part.matrix);}
+  const pole=parts.find(part=>part.name==='Trolley pole')!;
+  const spring=parts.find(part=>part.name==='Trolley pole spring')!;
+  const shoe=parts.find(part=>part.name==='Trolley contact shoe')!;
+  const fixed=parts.filter(p=>p.material!==glazing&&p.material!==lamp&&p!==pole&&p!==spring&&p!==shoe);
+  const painted=[...fixed,pole,spring,shoe];
   for(const [name,material,list] of [
-    ['PCC formed and painted body',paint,parts.filter(p=>p.material!==glazing&&p.material!==lamp)],
+    ['PCC formed and painted body',paint,painted],
     ['PCC passenger lights and destination',glazing,parts.filter(p=>p.material===glazing)],
     ['PCC marker and headlamp lenses',lamp,parts.filter(p=>p.material===lamp)]
-  ] as const){const mesh=bakeRigidChunk(name,list,material);mesh.receiveShadow=true;group.add(mesh);}
+  ] as const){
+    const mesh=bakeRigidChunk(name,list,material);mesh.receiveShadow=true;group.add(mesh);
+    if(material===paint){
+      const pos=mesh.geometry.attributes.position,norm=mesh.geometry.attributes.normal;
+      const first=fixed.reduce((n,p)=>n+p.geometry.attributes.position.count,0);
+      collectorRest.set(mesh.geometry,{first,shoe:pos.count-shoe.geometry.attributes.position.count,radius:mesh.geometry.boundingSphere!.radius,
+        positions:new Float32Array(pos.array.slice(first*3)),normals:new Int16Array(norm.array.slice(first*3))});
+    }
+  }
   for(const part of parts){part.removeFromParent();part.geometry.dispose();}
   for(const material of [glazing,lamp]){material.vertexColors=true;material.color.set(0xffffff);}
   group.add(trucks);setStreetcarTrucks(group);
