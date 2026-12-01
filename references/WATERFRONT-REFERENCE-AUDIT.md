@@ -156,7 +156,7 @@ Four I-80 cabinets follow documented addresses and operator sheets. Eight histor
 ## Public art and walking surfaces
 
 - Claes Oldenburg and Coosje van Bruggen's *Cupid's Span* anchors Rincon Park. The golden bow and red fletching meet the tilted grassy mound. The miniature uses an interpreted silhouette and abbreviated footing. The continuous shared promenade, curved concrete seats and bicycle and pedestrian routes follow the modeled walking grade through the park. [Port Rincon Park profile](https://www.sfport.com/visit/parks-open-spaces/rincon-park), [SFMOMA artist exhibition and photograph](https://www.sfmoma.org/exhibition/claes-oldenburg-coosje-van-bruggen-thinking-big/)
-- Leo Villareal's *Buckyball* is represented by a wireframe landmark near the Exploratorium. The full-size work uses nested geodesic forms and programmable light. [Artist's Exploratorium installation photographs](https://villareal.net/buckyball-2016-exploratorium)
+- Leo Villareal’s *Buckyball* rises 25 feet from the Exploratorium plaza. The model uses two open pentagon-and-hexagon shells on sloped steel supports. The sphere proportions, supports and open perimeter rail are photographic fits. Warm outer and cool inner light use a single interpreted color arrangement and the city’s dusk transition. [Artist’s installation photographs and dimensions](https://villareal.net/buckyball-2016-exploratorium) · [Peter Thoeny’s August 2024 view](https://flickr.com/photos/peterthoeny/54011768406/in/photostream) · [Illuminate SF listing](https://www.sftravel.com/article/illuminate-sf-embarcadero)
 
 ## Regional geography and flight path
 
@@ -499,6 +499,14 @@ The green copper lantern and three clerestory arches identify the Matson Buildin
 ### Streetcar clearance at Don Chee and Harry Bridges Plaza
 
 Public Works tree 194324 is an 18-inch Canary Island date palm recorded in a yard. Its mapped centre lands on the modeled curb face at Don Chee. A planting-side adjustment of 0.87 m places its whole basal ring on the level surface. Seven trees flanking the former Market entrance follow the modeled pedestrian ramp. On Harry Bridges Plaza, the lower rail-facing bough of plane tree −870123 clears the moving PCC while retaining the measured crown width, height and trunk position. These adjustments reconcile the mapped plants with the reconstructed surfaces. The two tram-side islands use the surveyed battered curbs, with the granite cut to the inner edge of the stone cap. [Public Works tree inventory](https://data.sf.gov/d/tkzw-k3nq) · [SFMTA curb survey](https://services.sfmta.com/arcgis/rest/services/ROW/rightofway/MapServer/1)
+
+### Pier 1 north rail passage
+
+Two dated street views place a shallow segmental opening and four narrow upper lights in the northernmost bay. The model includes the iron transom, tapered jambs and recessed glazing. The Port records the former rail spur to the north apron. The photographs establish the street recess, and the rear layout remains unresolved. The 2023 laser returns guide the slope between the existing curb and pier deck. The threshold and its lateral joins are model fits. [Sanfranman59’s May 2008 photograph](https://commons.wikimedia.org/?curid=4119914) · [Michael Rivera’s September 2012 photograph](https://commons.wikimedia.org/?curid=21514299) · [Port historic district record, pp. 148–149](https://sfport.com/files/2022-12/EmbarcaderoRegisterNominationSec7.pdf#page=148) · [USGS 2023 laser survey](https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SanFrancisco_1_B23/ept.json)
+
+### Golden Gateway aquatic deck sidewalk
+
+The 2024 municipal aerial and the club’s existing-site plan locate the pool enclosure beside the west sidewalk. The walking lanes bend around the raised aquatic deck and its post, cross the level part of the driveway, and continue between the curb and the frontage fixtures. The pass spacing and walking pace are modeled. [Existing-site plan, p. 47](https://sfplanning.s3.amazonaws.com/archives/documents/8540-2007.0030E_8_Washington_DEIR_Part%201.pdf#page=47) · [City aerial catalog](https://bsm.sfdpw.org/mapviewer/DotNet.aspx?Layers=1)
 
 ### Pier 9 street pavilion and near south shed
 

@@ -92,8 +92,12 @@ export const cyclingRouteLength=rinconCyclists.getLength();
 export const cyclingPace=.355;
 export const waterfrontCyclistCount=5;
 
-function along(line:THREE.CatmullRomCurve3,time:number,speed:number,progress:number){
-  const u=((progress+time*speed/line.getLength())%1+1)%1;
+function along(line:THREE.CatmullRomCurve3,time:number,speed:number,progress:number,phaseOffsets?:Float32Array){
+  let u=((progress+time*speed/line.getLength())%1+1)%1;
+  if(phaseOffsets){
+    const at=u*(phaseOffsets.length-1),i=Math.floor(at);
+    u+=THREE.MathUtils.lerp(phaseOffsets[i],phaseOffsets[i+1],at-i);
+  }
   const t=line.getUtoTmapping(u,0);
   const p=line.getPoint(t),d=line.getTangent(t);
   return {x:p.x,y:p.y,z:p.z,heading:Math.atan2(d.z,d.x),standing:false};
@@ -121,6 +125,60 @@ const pierSeven=outAndBack(gradedPath([[27.29,harborDatum.pierDeck,-.15],[27.29,
 // by the park frontage, and Howard to Mission along the west-side shops.
 const northShore=outAndBack(curve([[14.80,-4.94],[16.0,-4.88],[18.0,-4.80],
   [20.0,-4.71],[22.0,-4.65],[24.0,-4.61],[25.35,-4.57]],.045,false),.037);
+// Horizontal offsets from the surveyed sidewalk route at the Gateway pool
+// corner, driveway and court frontage. Positive Z is toward the street.
+// The last column brings the two walking lanes closer at the narrow spots.
+const gatewayOffsets=[
+  [21.35,0,0],[21.93,.103,.013],[22.075,.110,.014],
+  [22.255,-.044,.011],[22.54,-.046,.009],[22.73,-.012,.009],
+  [23.06,.100,.010],[23.65,.094,.007],[24.00,.100,.008],[24.88,.093,.011],[25.29,0,0],
+] as const;
+function clearGatewayEnclosure(p:ReturnType<typeof along>){
+  if(p.x<=gatewayOffsets[0][0]||p.x>=gatewayOffsets[gatewayOffsets.length-1][0])return p;
+  const side=Math.sign(Math.cos(p.heading));
+  for(let i=1;i<gatewayOffsets.length;i++){
+    const [end,next,narrowNext]=gatewayOffsets[i];
+    if(p.x>end)continue;
+    const [start,previous,narrowPrevious]=gatewayOffsets[i-1];
+    const u=(p.x-start)/(end-start),a=previous+side*narrowPrevious;
+    const change=next+side*narrowNext-a;
+    p.z+=a+change*u*u*(3-2*u);
+    const dx=Math.cos(p.heading),dz=Math.sin(p.heading);
+    p.heading=Math.atan2(dz+dx*change*6*u*(1-u)/(end-start),dx);
+    break;
+  }
+  return p;
+}
+// Spend the extra distance walking around the fixtures across the whole
+// frontage. Outside it, the original route clock and poses stay exact.
+function gatewayWalkingClock(){
+  const intervals=2048,offsets=new Float32Array(intervals+1),distance=new Float64Array(intervals+1);
+  const firstX=gatewayOffsets[0][0],lastX=gatewayOffsets[gatewayOffsets.length-1][0];
+  let start=-1;
+  const previous=new THREE.Vector2();
+  for(let i=0;i<=intervals;i++){
+    const u=i/intervals,p=northShore.getPointAt(u);
+    if(p.x>firstX&&p.x<lastX){
+      const d=northShore.getTangentAt(u),adjusted=clearGatewayEnclosure({x:p.x,y:p.y,z:p.z,heading:Math.atan2(d.z,d.x),standing:false});
+      const point=new THREE.Vector2(adjusted.x,adjusted.z);
+      if(start<0)start=i;
+      else distance[i]=distance[i-1]+point.distanceTo(previous);
+      previous.copy(point);
+    }else if(start>=0){
+      const end=i-1,original=northShore.getLength()*(end-start)/intervals;
+      let segment=start;
+      for(let j=start+1;j<end;j++){
+        const t=(j-start)/(end-start),wanted=t*original+(distance[end]-original)*t*t*(3-2*t);
+        while(segment<end-1&&distance[segment+1]<wanted)segment++;
+        const fraction=(wanted-distance[segment])/(distance[segment+1]-distance[segment]);
+        offsets[j]=(segment+fraction-j)/intervals;
+      }
+      start=-1;
+    }
+  }
+  return offsets;
+}
+const gatewayClock=gatewayWalkingClock();
 const southShore=outAndBack(curve([[-21.80,-3.115],[-21.0,-3.13],[-20.0,-3.235],[-19,-3.38],
   [-18,-3.561],[-17,-3.75],[-16,-3.80],[-15,-3.895],[-14.1,-3.975]],.045,false),.037);
 function approachWalk(axis:THREE.CatmullRomCurve3){
@@ -219,6 +277,7 @@ export function waterfrontWalker(time:number,index:number,region?:Region):Walker
       if('pose' in route)return route.pose(time,index);
       if(route.line===pierSeven&&index===3)return pierSevenRailVisitor(time);
       const phase=(index+.18+.17*Math.sin(index*3.51))/count+.093;
+      if(route.line===northShore)return clearGatewayEnclosure(along(northShore,time,pedestrianPace,phase,gatewayClock));
       return along(route.line,time,pedestrianPace,phase);
     }
     index-=count;

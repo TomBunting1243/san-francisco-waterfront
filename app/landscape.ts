@@ -1,3 +1,4 @@
+import {pierOneShellPlan} from './pier-one-passage.ts';
 import {addHowardRampLanding} from './howard-waterfront-corner.ts';
 import {addWestSpanTowers} from './west-span-towers.ts';
 import {howardGlassName} from './301-howard-front.ts';
@@ -29,6 +30,7 @@ export {updateFerryFlag,ferryFlagFlutterRate} from './ferry-flag.ts';
 export {setFerryClockTime} from './ferry-clock-tower.ts';
 import {downtownBuilding,applyDowntownGlazing,bindFacadeClock,createFacadeClock} from './downtown-buildings.ts';
 import {northPierApronGeometry} from './north-pier-apron.ts';
+import {exploratoriumBuckyball} from './exploratorium-buckyball.ts';
 import {addSurveyShore,seawallAt} from './survey-shore.ts';
 import {bayReliefBankHeight,bayReliefStages} from './bay-relief.ts';
 import {createSalesforceTower,createTransamericaPyramid} from './skyline-towers.ts';
@@ -381,6 +383,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     if((ribbed||hotel)&&!reference)
       downtownBuilding(mesh,b,h,buildingParents.has(b.id),color);
     else if(b.id===25489458)mesh(footprintGeometry(pier17ShellPlan(b.p),h-minH),color,0,minH,0);
+    else if(b.id===25489482)mesh(footprintGeometry(pierOneShellPlan(b.p),h-minH),color,0,minH,0);
     else if(b.id===25478444)mesh(footprintGeometry(pierFifteenShellPlan(b.p),h-minH),color,0,minH,0);
     else if(reference!=='waterfront'&&reference!=='broadcast')mesh(footprintGeometry(b.id===25478417?pierNineShellPlan(b.p):b.p,h-minH),color,0,minH,0);
     if(detailedWaterfrontNames.has(b.name)){const detail=waterfrontLandmark(b,font);root.add(detail.root);windowPositions.push(...detail.windows);}
@@ -629,8 +632,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   for(const entry of ferryConnections)root.add(ferryPortal(entry,font));
   mesh(walkSurface(routes.ferry,routeWidth.ferry,.016),'#bdb8a6',0,0,0).name='Ferry landing promenade';
   for(const [x,z] of [[-4.63,2.98],[-4.24,3.10],[-3.40,4.73],[-4.30,4.95],[-3.70,5.30],[-3.49,5.66]])residentPositions.push({x,z,y:.096,rearShopper:true});
-  // Buckyball at the Exploratorium, north along the Embarcadero.
-  const bucky=mesh(new THREE.IcosahedronGeometry(.58,0),'#bc985d',47.26,.9,.07);bucky.material=material('#bc985d');bucky.material.wireframe=true;
+  root.add(exploratoriumBuckyball());
   addRinconPathLighting(root);
   const lanterns=buildPromenadeLighting(root);
   root.userData.ferryWalkPools=collectFerryWalkPools(root);
@@ -782,7 +784,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     const open=updateFolgerVisitor(people,folgerVisitorSlot,seconds,hour,x,z,hovered);
     if(open!==previousDoor){setFolgerDoorOpen(folgerDoor,open);previousDoor=open;}
   }
-  const moving=new Set<THREE.Object3D>([...streetFrontageGlass,folgerDoor,eastCutRally.group,root.getObjectByName(eastCutNetName)!,parkEntranceGlass,ferryFlag,root.getObjectByName(transitScreenName)!,salesforce.getObjectByName('Perforated aluminum lantern')!,root.getObjectByName('Market granite and herringbone promenade')!,root.getObjectByName('Halprin brick court')!,root.getObjectByName(padelScreenName)!,root.getObjectByName(spearCanopyGlassName)!,root.getObjectByName(fremontGuardGlassName)!,root.getObjectByName(bayEGlassName)!,rememberedWaterfront.getObjectByName('Sinbad display glass')!,...sailboats,fireboat.root,coffeeLetters,bucky,water,fountainWater,windowMesh,tram,gulls,pedestrians,streetCars,skaters.root,seaLion,cycleContacts.mesh,...cyclists,...ferries,bridgeTraffic.batch,...clockHands.flatMap(h=>[h.minute,h.hour])]);
+  const moving=new Set<THREE.Object3D>([...streetFrontageGlass,folgerDoor,eastCutRally.group,root.getObjectByName(eastCutNetName)!,parkEntranceGlass,ferryFlag,root.getObjectByName(transitScreenName)!,salesforce.getObjectByName('Perforated aluminum lantern')!,root.getObjectByName('Market granite and herringbone promenade')!,root.getObjectByName('Halprin brick court')!,root.getObjectByName(padelScreenName)!,root.getObjectByName(spearCanopyGlassName)!,root.getObjectByName(fremontGuardGlassName)!,root.getObjectByName(bayEGlassName)!,rememberedWaterfront.getObjectByName('Sinbad display glass')!,...sailboats,fireboat.root,coffeeLetters,water,fountainWater,windowMesh,tram,gulls,pedestrians,streetCars,skaters.root,seaLion,cycleContacts.mesh,...cyclists,...ferries,bridgeTraffic.batch,...clockHands.flatMap(h=>[h.minute,h.hour])]);
   const staticMeshes:THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>[]=[];
   root.traverse(o=>{
     if(!(o instanceof THREE.Mesh)||o instanceof THREE.InstancedMesh)return;

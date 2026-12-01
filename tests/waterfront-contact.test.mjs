@@ -173,3 +173,51 @@ test('Foodwise pitch contacts sample both triangles at the ends and back of each
   for(const [x,z] of [[0,-1.84],[-5.35,-2.32],[2.5,-2.35],[-7,-1.84],[2.5,-1.4]])
     assert.equal(ferryTreeWalkHeight(x,z),undefined);
 });
+
+test('the north shore walkers pass the Gateway pool enclosure with both shoes on the flat sidewalk',async()=>{
+  const {createGatewayClub}=await import('../app/gateway-club.ts');
+  const {waterfrontLandscape}=await import('../app/waterfront-gardens.ts');
+  const {createPeople}=await import('../app/people.ts');
+  const {waterfrontWalker,waterfrontWalkerCount}=await import('../app/waterfront-routes.ts');
+  const {driverPose}=await import('../app/driver-rides.ts');
+  const {placePassenger}=await import('../app/ride-interior.ts');
+  const club=createGatewayClub(waterfrontLandscape.areas,waterfrontLandscape.paths).root;
+  club.updateMatrixWorld(true);
+  const deck=club.getObjectByName('Pool deck with cutouts'),people=createPeople(waterfrontWalkerCount());
+  const deckBounds=new THREE.Box3().setFromObject(deck);
+  const camera=new THREE.PerspectiveCamera(),v=new THREE.Vector3(),m=new THREE.Matrix4();
+  // The forward windshield catches the northbound walker at the corner post.
+  // The opposite lane then returns past the two flares of the driveway.
+  // The rerouted walkers keep a walking pace as they skirt the corner.
+  let last=waterfrontWalker(91,39);
+  for(let frame=1;frame<=300;frame++){
+    const next=waterfrontWalker(91+frame/60,39);
+    const metresPerSecond=Math.hypot(next.x-last.x,next.z-last.z)*60/.06;
+    assert.ok(metresPerSecond>1.2&&metresPerSecond<1.55,'walking speed through the turn');
+    last=next;
+  }
+  for(const [i,t] of [[39,91.875],[39,92.10],[32,58.70],[36,2.03],[35,41.27],[39,173.8]]){
+    const route=dt=>waterfrontWalker(t+dt,i),p=route(0),car=driverPose('streetcar',t);
+    assert.ok(p.x>21.5&&p.x<22.75,'registered Gateway crossing');
+    camera.position.copy(car.eye);camera.lookAt(car.look.x,car.look.y,car.look.z);
+    placePassenger(camera,'tram');people.setViewer(camera.position.x,camera.position.z);
+    people.update(i,p.x,p.z,t,1,p.y,0,p.standing,p.heading,route);
+    people.bodies.getMatrixAt(i,m);
+    const coat=people.bodies.geometry.attributes.position;
+    for(let j=0;j<coat.count;j++){
+      v.fromBufferAttribute(coat,j).applyMatrix4(m);
+      if(v.y<deckBounds.min.y||v.y>deckBounds.max.y)continue;
+      ray.ray.origin.set(v.x,.20,v.z);
+      assert.equal(ray.intersectObject(deck,false).length,0,'coat inside solid pool deck at '+t);
+    }
+    const shoes=people.group.getObjectByName('Shoes'),pos=shoes.geometry.attributes.position;
+    for(const side of [0,1]){
+      shoes.getMatrixAt(i*2+side,m);
+      for(let j=0;j<pos.count;j++){
+        v.fromBufferAttribute(pos,j).applyMatrix4(m);
+        const y=firstSurface(v.x,.055,v.z);
+        assert.ok(y!==undefined&&Math.abs(y-p.y)<.00003,'shoe leaves level paving at '+t);
+      }
+    }
+  }
+});

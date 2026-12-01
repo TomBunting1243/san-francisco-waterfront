@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {cutServiceWalls,serviceHead,serviceHalfWidth,addServiceScreen,serviceWalkY,addSteuartApron} from './one-market-service-bays.ts';
+import {addPierOneBulkhead,addPierOnePassage} from './pier-one-passage.ts';
 import {staticBoxes} from './static-boxes.ts';
 import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
@@ -97,14 +98,13 @@ export function waterfrontLandmark(b:Building,font:Font){
   if(b.name==='Pier 1'){
     // The monumental bulkhead is taller than the long, utilitarian transit shed.
     const front=new THREE.Group();front.position.set(12.1,0,-1.84);front.rotation.y=Math.PI;root.add(front);
-    const width=3.9;box(width,1.0,.62,0,.5,-.27,stone,front);
-    for(const y of [.06,.49,.94,1.02])box(width+.10,.055,.14,0,y,.07,ivory,front);
-    for(let y=.12;y<.91;y+=.10)box(width,.009,.013,0,y,.049,'#b8aa92',front);
+    const width=3.9;addPierOneBulkhead(front,mesh,stone,ivory);
     for(let i=-2;i<=2;i++){
       const x=i*.72;
       if(i===0){arch(x,.045,.59,.48,front);pediment(.98,.26,0,1.07,.045,front);text('PIER 1',.12,0,.938,.17,front);}
+      else if(i===-2)addPierOnePassage(front,mesh,pane,ivory);
       else{pane(x,.27,.071,.40,.31,front);pane(x,.73,.071,.34,.27,front);for(const dx of [-.10,.10])box(.013,.27,.035,x+dx,.73,.108,ivory,front);box(.34,.013,.035,x,.73,.11,ivory,front);}
-      for(const dx of [-.30,.30]){box(.075,.87,.10,x+dx,.48,.085,ivory,front);box(.13,.065,.15,x+dx,.92,.10,ivory,front);}
+      for(const dx of (i===-2?[-.447,.30]:[-.30,.30])){box(.075,.87,.10,x+dx,.48,.085,ivory,front);box(.13,.065,.15,x+dx,.92,.10,ivory,front);}
     }
     for(let x=-width/2+.055;x<width/2;x+=.095)box(.04,.055,.12,x,.977,.095,stone,front);
     // The 2024 San Francisco orthophoto shows a long southern bank of panels
