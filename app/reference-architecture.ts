@@ -1,3 +1,4 @@
+import {addBroadcastShell,broadcastRoof,isBroadcastReturn} from './abc-broadcast-center.ts';
 import * as THREE from 'three';
 import {addPierNineFront,addPierNineRoof,pierNineDepth} from './pier-nine-front.ts';
 import {addPierNineSouth,pierNineSouthEndZ} from './pier-nine-south.ts';
@@ -92,16 +93,27 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
   const text=(s:string,size:number,x:number,y:number,z:number,parent:THREE.Object3D)=>{const g=new TextGeometry(s,{font,size,depth:.004,curveSegments:2});g.computeBoundingBox();g.translate(-g.boundingBox!.max.x/2,0,0);return mesh(g,'#526665',x,y,z,parent);};
   const cream='#dedbca',dark='#475f60',peers=buildings.filter(n=>n.id!==b.id&&n.p.some(p=>Math.hypot(p[0]-cx,p[1]-cz)<18));
   const raw=b.p.slice(0,-1),points=raw.filter((p,i)=>{const a=raw[(i+raw.length-1)%raw.length],q=raw[(i+1)%raw.length];return Math.abs((p[0]-a[0])*(q[1]-p[1])-(p[1]-a[1])*(q[0]-p[0]))>.006*Math.hypot(p[0]-a[0],p[1]-a[1])*Math.hypot(q[0]-p[0],q[1]-p[1]);});
+  const broadcastRooms=profile==='broadcast'?addBroadcastShell(b.p,root):[];
+  let roomIndex=0;
   if(profile==='waterfront')addWaterfrontRestaurantShell(root,b.p,b.h,mesh);
   const faces=[];
   for(let e=0;e<points.length;e++){
     const a=points[e],q=points[(e+1)%points.length],len=Math.hypot(q[0]-a[0],q[1]-a[1]);if(len<.10)continue;
+    const broadcastReturn=profile==='broadcast'&&isBroadcastReturn(a,q);
     let nx=(q[1]-a[1])/len,nz=-(q[0]-a[0])/len;const mx=(a[0]+q[0])/2,mz=(a[1]+q[1])/2;if(insideBuilding(mx+nx*.01,mz+nz*.01,b.p)){nx=-nx;nz=-nz;}
     const face=new THREE.Group();face.position.set(mx,0,mz);face.rotation.y=Math.atan2(nx,nz);root.add(face);face.updateWorldMatrix(true,false);
     const exposed=facadeExposure(face,b.p,peers,[.03,.08],(n,y)=>n.h>y+.005&&y>(n.minH||0)-.005);
-    const pane=(x:number,y:number,w:number,h:number)=>{if(![-w/2,0,w/2].every(dx=>exposed(x+dx,y)))return;box(w+.014,h+.014,.023,x,y,.026,dark,face);const p=face.localToWorld(new THREE.Vector3(x,y,.044));windows.push({x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w,h});};
+    const pane=(x:number,y:number,w:number,h:number)=>{
+      if(![-w/2,0,w/2].every(dx=>exposed(x+dx,y)))return;
+      const p=face.localToWorld(new THREE.Vector3(x,y,.044));
+      // Reuse the original frontage slots so every other pane retains its
+      // pigment index. Only the six rooms on the new glass have area.
+      if(broadcastReturn){windows.push(broadcastRooms[roomIndex++]??{x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w:0,h:0});return;}
+      box(w+.014,h+.014,.023,x,y,.026,dark,face);
+      windows.push({x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w,h});
+    };
     const band=(y:number,h:number,d:number,c:string,startX=-len/2)=>{
-      const width=len/2-startX;if(width<=0)return;
+      const width=len/2-startX;if(width<=0||broadcastReturn)return;
       const n=Math.ceil(width/.17);let start=-1;
       for(let i=0;i<=n;i++){
         const open=i<n&&exposed(startX+(i+.5)*width/n,y);
@@ -335,10 +347,10 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
   }
   if(profile==='broadcast'){
     for(const dx of [-1,-.35,.35,1])if(insideBuilding(cx+dx,cz,b.p)){
-      box(.035,.21,.035,cx+dx,b.h+.105,cz,'#82958c');
-      const dish=mesh(new THREE.SphereGeometry(.11,10,6,0,Math.PI*2,0,Math.PI/2),'#c6c9ba',cx+dx,b.h+.23,cz);dish.rotation.x=.8;
+      box(.035,.21,.035,cx+dx,broadcastRoof+.105,cz,'#82958c');
+      const dish=mesh(new THREE.SphereGeometry(.11,10,6,0,Math.PI*2,0,Math.PI/2),'#c6c9ba',cx+dx,broadcastRoof+.23,cz);dish.rotation.x=.8;
     }
-    for(const dx of [-1.2,-.9])if(insideBuilding(cx+dx,cz-.4,b.p))box(.012,.45,.012,cx+dx,b.h+.22,cz-.4,'#8a9c91');
+    for(const dx of [-1.2,-.9])if(insideBuilding(cx+dx,cz-.4,b.p))box(.012,.45,.012,cx+dx,broadcastRoof+.22,cz-.4,'#8a9c91');
   }
   if(profile==='pier'||profile==='bulkhead'){
     const pier=pierIds.get(b.id),bulkhead=profile==='bulkhead';
