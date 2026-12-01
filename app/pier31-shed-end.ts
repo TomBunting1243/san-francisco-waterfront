@@ -1,3 +1,4 @@
+import {addPier31RoofMonitors} from './pier31-roof-monitors.ts';
 import {ShapeUtils} from 'three';
 import {FontLoader} from 'three/addons/loaders/FontLoader.js';
 import fontData from './harbor-font.json' with {type:'json'};
@@ -19,6 +20,7 @@ const blue:Paint=[39,69,103], glass:Paint=[32,49,50], mullion:Paint=[66,76,72];
 const concrete:Paint=[108,103,88], timber:Paint=[45,44,37];
 
 export function addPier31ShedEnd(s:Surface,roof:number){
+  addPier31RoofMonitors(s,roof);
   const left=[94.13,10.79], right=[96.07,10.06];
   const dx=right[0]-left[0],dz=right[1]-left[1],span=Math.hypot(dx,dz);
   function vertex([u,y,d]:Point,c:Paint){
@@ -97,4 +99,71 @@ export function addPier31ShedEnd(s:Surface,roof:number){
     face([a,y,.009],[b,z,.009],[b,z,-.061],[a,y,-.061],stucco);
     face([b,roof,-.061],[a,roof,-.061],[a,y,-.061],[b,z,-.061],coping);
   }
+}
+
+// North loading elevation. Bay photograph by xiquinhosilva, 6 May 2017:
+// https://commons.wikimedia.org/wiki/File:36051-San-Francisco_(31282583058).jpg
+// Jamb stations (metres from the mural corner) fit the 2024 orthophoto's
+// square monitor corners. Only the visible 107 m establishes opening positions.
+const loadingDoors=[
+  [14.9,19.9],[30.9,35.6],[44.6,49.5],[60.4,64.9],[73.8,78.5],[89,93.5],[102.4,106.8],
+];
+const loadingSash=[
+  [11.1,13.9],[21.3,24.6],[26.7,29.5],[36.9,40],[41,43.8],[51,54.1],[56,58.9],
+  [66.1,69.3],[70.2,73.1],[80,83],[84.9,87.7],[94.4,97.4],[98.2,101.2],
+];
+const loadingWall:Paint=[137,136,123],loadingTrim:Paint=[116,115,105];
+const shutter:Paint=[61,65,62],shutterSlat:Paint=[74,78,74],sashGlass:Paint=[65,77,77];
+
+export function addPier31NorthWall(s:Surface,roof:number,bayBottom:number,shoreBottom:number){
+  const x=96.07,z=10.06,dx=91.19-x,dz=-2.79-z;
+  const length=Math.hypot(dx,dz),metres=length/.06;
+  function v(station:number,y:number,depth:number,color:Paint){
+    return s.vertex(x+station/metres*dx-depth*dz/length,y,z+station/metres*dz+depth*dx/length,color);
+  }
+  function panel(a:number,b:number,lo:number,hi:number,d:number,color:Paint){
+    s.quad(v(a,lo,d,color),v(b,lo,d,color),v(b,hi,d,color),v(a,hi,d,color));
+  }
+  function shelf(a:number,b:number,y:number,front:number,back:number,c:Paint){
+    s.quad(v(a,y,front,c),v(b,y,front,c),v(b,y,back,c),v(a,y,back,c));
+  }
+  function jamb(u:number,lo:number,hi:number,front:number,back:number){
+    s.quad(v(u,lo,front,loadingTrim),v(u,hi,front,loadingTrim),v(u,hi,back,loadingTrim),v(u,lo,back,loadingTrim));
+  }
+  // The surveyed quay slab under this long apron finishes at y=.04 (survey-shore.ts).
+  const deck=.04,wallHeight=roof-deck;
+  s.quad(v(0,bayBottom,0,loadingWall),v(metres,shoreBottom,0,loadingWall),
+    v(metres,deck,0,loadingWall),v(0,deck,0,loadingWall));
+  // Partition each elevation strip so no underlying generic window or room
+  // lighting shows through the recess. Past the image boundary use plain massing.
+  function row(openings:number[][],lo:number,hi:number,door:boolean){
+    let last=0;
+    for(const [a,b] of openings){
+      panel(last,a,lo,hi,0,loadingWall);
+      const depth=door?-.014:-.009;
+      panel(a,b,lo,hi,depth,door?shutter:sashGlass);
+      jamb(a,lo,hi,depth,0);jamb(b,lo,hi,0,depth);
+      shelf(a,b,lo,0,depth,loadingTrim);shelf(a,b,hi,depth,0,loadingTrim);
+      if(door){
+        for(const h of [.22,.45,.68,.89]){
+          const y=lo+(hi-lo)*h;panel(a,b,y,y+.002,depth+.001,shutterSlat);
+        }
+      }else{
+        const mid=(a+b)/2;
+        panel(mid-.042,mid+.042,lo,hi,depth+.001,mullion);
+        panel(a,b,(lo+hi)/2,(lo+hi)/2+.004,depth+.002,mullion);
+        shelf(a,b,lo,.006,0,coping);
+      }
+      last=b;
+    }
+    panel(last,metres,lo,hi,0,loadingWall);
+  }
+  const doorHead=deck+wallHeight*.57,sill=deck+wallHeight*.66,head=deck+wallHeight*.86;
+  row(loadingDoors,deck,doorHead,true);
+  panel(0,metres,doorHead,sill,0,loadingWall);
+  row(loadingSash,sill,head,false);
+  panel(0,metres,head,roof-.015,0,loadingWall);
+  shelf(0,metres,roof-.015,0,.008,loadingTrim);
+  panel(0,metres,roof-.015,roof,.008,loadingTrim);
+  shelf(0,metres,roof,.008,0,coping);
 }

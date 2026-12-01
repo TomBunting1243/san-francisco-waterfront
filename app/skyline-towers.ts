@@ -227,6 +227,7 @@ export function createTransamericaPyramid(tower:Tower){
   const shell=new PaintedSurface(),wings=new PaintedSurface(),glazing=new PaintedSurface(),truss=new THREE.Group();
   truss.name='Pereira plaza truss';
   const windows:Pane[]=[];
+  const spireColorOffsets:number[]=[];
   const bodyBase=44,baseHalf=w*.85,yOf=(feet:number)=>feet*tower.h/pyrSummit;
   const half=(feet:number)=>baseHalf*(pyrSummit-feet)/(pyrSummit-bodyBase);
   const p=(x:number,feet:number,z:number,side:number)=>{
@@ -245,6 +246,7 @@ export function createTransamericaPyramid(tower:Tower){
   for(let side=0;side<4;side++){
     const h=half(bodyBase),tip=p(0,pyrSummit,0,side),spireHalf=half(pyrSpire);
     shell.quad(p(-h,bodyBase,h,side),p(h,bodyBase,h,side),p(spireHalf,pyrSpire,spireHalf,side),p(-spireHalf,pyrSpire,spireHalf,side),'#d8d3bf');
+    spireColorOffsets.push(shell.colors.length);
     shell.triangle(p(-spireHalf,pyrSpire,spireHalf,side),p(spireHalf,pyrSpire,spireHalf,side),tip,'#e2ddc9');
     const lobby=.73*w;
     glazing.quad(p(-lobby,0,lobby,side),p(lobby,0,lobby,side),p(lobby,bodyBase,lobby,side),p(-lobby,bodyBase,lobby,side),'#586f6d');
@@ -288,7 +290,17 @@ export function createTransamericaPyramid(tower:Tower){
       }
     }
   }
-  root.add(shell.mesh('Tapered quartz-clad frame and spire'),wings.mesh('East and west service fins'),
+  const frame=shell.mesh('Tapered quartz-clad frame and spire');
+  // The 2024 installation lights the taper internally. These warm pigments
+  // approximate the photographed state using the district's existing dusk wash.
+  // https://lobsintl.com/project/transamerica-pyramid-center/
+  const nightPaint=new Uint8Array(shell.colors.length);
+  for(const offset of spireColorOffsets){
+    // Two shoulder vertices and the summit of this face, in triangle order.
+    nightPaint.set([38,24,18, 38,24,18, 91,64,44],offset);
+  }
+  frame.geometry.setAttribute('signLight',new THREE.BufferAttribute(nightPaint,3,true));
+  root.add(frame,wings.mesh('East and west service fins'),
     glazing.mesh('Recessed lobby glazing'),truss);
   return {root,windows};
 }

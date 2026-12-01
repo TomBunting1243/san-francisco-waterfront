@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import {bakeRigidChunk} from '../app/city-blocks.ts';
 import {mappedBuildings} from '../app/sf-map.ts';
 import {createSalesforceTower,createTransamericaPyramid,salesforceScale} from '../app/skyline-towers.ts';
 
@@ -82,4 +83,33 @@ test('the perforated lantern presents continuous metal coverage as the camera mo
   const alpha=metal.map.image.data;
   for(let i=3;i<alpha.length;i+=4)assert.equal(alpha[i],255);
   metal.dispose();
+});
+
+
+test('Transamerica carries a quiet warm dusk wash on the four spire faces through the district bake',()=>{
+  const site=tower('Transamerica Pyramid');
+  const {root}=createTransamericaPyramid(site);
+  const shell=root.getObjectByName('Tapered quartz-clad frame and spire');
+  const light=shell.geometry.getAttribute('signLight');
+  assert.ok(light?.normalized && light.array instanceof Uint8Array);
+  const position=shell.geometry.getAttribute('position');
+  let litFaces=0;
+  for(let i=0;i<position.count;i+=3){
+    const ys=[i,i+1,i+2].map(j=>position.getY(j));
+    const spire=Math.min(...ys)>=site.h*640.5/853-1e-5;
+    for(let j=i;j<i+3;j++){
+      const [r,g,b]=[light.getX(j),light.getY(j),light.getZ(j)];
+      if(spire)assert.ok(r>g && g>b && b>0 && r<.5);
+      else assert.deepEqual([r,g,b],[0,0,0]);
+    }
+    if(spire){
+      litFaces++;
+      const tip=ys.indexOf(Math.max(...ys));
+      assert.ok(light.getX(i+tip)>light.getX(i+(tip+1)%3));
+    }
+  }
+  assert.equal(litFaces,4);
+  root.traverse(o=>{if(o.isMesh && o!==shell)assert.equal(o.geometry.hasAttribute('signLight'),false);});
+  const baked=bakeRigidChunk('Pyramid', [shell], shell.material);
+  assert.deepEqual(baked.geometry.getAttribute('signLight').array,light.array);
 });
