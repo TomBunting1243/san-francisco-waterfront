@@ -151,6 +151,39 @@ test('400 Howard’s two street faces meet the surveyed walk with separate plint
   }
 });
 
+test('the 400 Howard hydrant sits on the flat walk behind the curb, clear of the corner signal',async()=>{
+  const {addSurveyBlocks}=await import('../app/survey-blocks.ts');
+  const {addFremontStandards,fremontPoles}=await import('../app/fremont-howard-signals.ts');
+  const {StreetAssembly}=await import('../app/street-amenities.ts');
+  const {driverPose}=await import('../app/driver-rides.ts');
+  const {mesh}=model(136104348),foot=point(18,164,0),ground=new T.Group();
+  addSurveyBlocks(g=>{const m=new T.Mesh(g);ground.add(m);return m;});
+  const shell=new T.Box3(),sole=new Set(),p=new T.Vector3(),pos=mesh.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    p.fromBufferAttribute(pos,i);
+    if(Math.hypot(p.x-foot.x,p.z-foot.z)>.06)continue;
+    shell.expandByPoint(p);
+    if(Math.abs(p.y-foot.y)>.00001)continue;
+    const hit=ray(ground,p.clone().add(new T.Vector3(0,.03,0)),p);
+    assert.ok(hit&&p.distanceTo(hit.point)<.00001&&hit.face.normal.y>.9999);
+    sole.add(p.x+','+p.z);
+  }
+  assert.equal(sole.size,8);
+  assert.ok(Math.abs(shell.min.y-foot.y)<.00001);
+  assert.ok((shell.max.y-foot.y)/.06>.68&&(shell.max.y-foot.y)/.06<.78);
+  const curb=ray(ground,point(18,183,-.12),point(18,150,-.12));
+  assert.ok(curb&&Math.abs(curb.face.normal.y)<.01);
+  const setback=Math.hypot(curb.point.x-foot.x,curb.point.z-foot.z)/.06;
+  assert.ok(setback>.85&&setback<1.15,'one metre behind the street-facing curb');
+  const east=point(1,0,0).sub(point(0,0,0)).normalize();
+  assert.ok(fremontPoles.nw.clone().sub(foot).dot(east)>.18);
+  const signals=new StreetAssembly();addFremontStandards(signals);
+  for(const part of signals.parts)assert.ok(!shell.intersectsBox(new T.Box3().setFromObject(part)));
+  const eye=new T.Vector3().copy(driverPose('bridge',251).eye);
+  const body=ray(mesh,eye,point(18,164,.48));
+  assert.ok(body&&shell.containsPoint(body.point));
+});
+
 test('the t251 passenger sees the 400 Howard pale plinth against the ochre corner and a deeper lower window',async()=>{
   const {driverPose}=await import('../app/driver-rides.ts');
   const {mesh}=model(136104348),eye=new T.Vector3().copy(driverPose('bridge',251).eye);

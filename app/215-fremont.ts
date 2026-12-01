@@ -175,7 +175,11 @@ function arcadeGuard(f:FacadePanels,glazing:FacadePanels){
     f.quad(rear(b,0),rear(a,0),rear(a,l),rear(b,r),'#a4a69c');
     if(bay===0)continue;
     const top=(s:number)=>base(s)+.90;
-    for(const s of [a+.08,(a+b)/2,b-.08])box(f,s-.024,.235,s+.024,.285,base(s),top(s)-.045,'#747e79');
+    // Each post terminates inside the continuous cap rail.
+    for(const s of [a+.08,(a+b)/2,b-.08]){
+      const ring:Plan[]=[[s-.024,.235],[s+.024,.235],[s+.024,.285],[s-.024,.285]];
+      sides(f,ring,base(s),top(s)-.045,'#747e79');
+    }
     glazing.quad(point(a,.26,l+.025),point(b,.26,r+.025),point(b,.26,top(b)-.047),point(a,.26,top(a)-.047),'#85aaa6');
     f.quad(point(a,.22,top(a)-.045),point(b,.22,top(b)-.045),point(b,.22,top(b)),point(a,.22,top(a)),'#687470');
     f.quad(point(a,.22,top(a)),point(b,.22,top(b)),point(b,.30,top(b)),point(a,.30,top(a)),'#acb2aa');
@@ -338,12 +342,14 @@ function retailArcade(f:FacadePanels,g:FacadePanels,light:OfficeGlass){
   }
   shop(hw,0,13.7,undefined,false,()=>0);
   panel(f,hw,0,13.7,.44,floor(9.80),'#8f9088',-.012);
-  // JLL p.10 shows light lettering on a dark rectangular corner plaque.
+  // Close the 12 mm reveal from the window sill to the raised floor facing.
+  f.quad(hw(0,.44),hw(13.7,.44),hw(13.7,.44,-.012),hw(0,.44,-.012),'#838c87');
+  // JLL p.10 places the fascia plaque over the first interior pier.
   const sign=wall(0,0,1,0),font=new FontLoader().parse(harborFont);
-  panel(f,sign,2.40,4.18,4.23,4.57,'#343f42',.018);
-  for(const shape of font.generateShapes('CAFE',.25)){
-    const {shape:outline,holes}=shape.extractPoints(3),vertices=outline.concat(...holes);
-    const at=(i:number)=>sign(2.86+vertices[i].x,4.275+vertices[i].y,.029);
+  panel(f,sign,4.55,7.25,4.23,4.57,'#343f42',.018);
+  for(const shape of font.generateShapes('CITY CAFE',.23)){
+    const {shape:outline,holes}=shape.extractPoints(2),vertices=outline.concat(...holes);
+    const at=(i:number)=>sign(5.125+vertices[i].x,4.28+vertices[i].y,.029);
     for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(outline,holes))f.triangle(at(a),at(b),at(c),'#c9ccc1');
   }
   const interiorStart=f.positions.length/3;

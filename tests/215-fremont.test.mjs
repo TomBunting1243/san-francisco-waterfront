@@ -187,6 +187,14 @@ test('the Howard corner sill meets a continuous threshold from the municipal wal
   }
 });
 
+test('the Howard café sill closes the reveal between the window and recessed stone',()=>{
+  const {mesh}=model(),eye=new T.Vector3(-28.9171855754,.1018,-31.0350358056);
+  for(const t of [6,9,12]){
+    const cap=point(.256,t,.44),hit=sample(mesh,eye,cap);
+    assert.ok(hit?.point.distanceTo(cap)<1e-5&&hit.face.normal.y>.99,`Howard sill at ${t} m`);
+  }
+});
+
 test('a public sidewalk eye sees past clear glass to distinct café and counter-service interiors',()=>{
   const {root,mesh}=model(),clear=root.getObjectByName(fremontGuardGlassName);
   const pigment=hit=>new T.Color().fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a).getHexString();
@@ -321,9 +329,27 @@ test('the Fremont arcade has two opposing outer braces and a clear passage behin
   const start=point(7,1.25,2),end=point(24,1.25,2);
   const passage=new T.Raycaster(start,end.clone().sub(start).normalize(),0,start.distanceTo(end));
   assert.equal(passage.intersectObject(mesh).length,0);
-  const plaque=sample(mesh,point(2.46,-1,4.4),point(2.46,.1,4.4));
-  assert.equal(pigment(plaque),'343f42');
-  assert.ok(plaque.point.distanceTo(point(2.46,-.018,4.4))<1e-5);
+});
+
+test('the generic café plaque spans the first interior pier in the passenger sightline',async()=>{
+  const {driverPose}=await import('../app/driver-rides.ts');
+  const {mesh}=model(),eye=new T.Vector3().copy(driverPose('bridge',251).eye);
+  const faceAt=(s,h)=>sample(mesh,eye,point(s,-.018,h));
+  const pigment=hit=>new T.Color().fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a).getHexString();
+  for(const s of [4.68,7.14]){
+    const plaque=faceAt(s,4.39);
+    assert.equal(pigment(plaque),'343f42');
+    assert.ok(plaque.point.distanceTo(point(s,-.018,4.39))<1e-5);
+  }
+  // Sample across both words so a font change can move individual strokes.
+  for(const [left,right] of [[5.1,5.8],[6.1,6.7]]){
+    let visible=false;
+    for(let s=left;s<right;s+=.012){
+      const target=point(s,-.029,4.39),ink=sample(mesh,eye,target);
+      if(pigment(ink)==='c9ccc1'&&ink.point.distanceTo(target)<1e-5){visible=true;break;}
+    }
+    assert.ok(visible,`lettering visible between ${left} and ${right} m`);
+  }
 });
 
 test('seven Fremont arcade pier casings follow the plan width depth and common pitch down to the walk',()=>{

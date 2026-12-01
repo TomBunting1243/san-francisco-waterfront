@@ -110,6 +110,37 @@ function foundryCornerBay(f:FacadePanels,at:Wall,s:number,t:number,l:number,r:nu
   panel(f,at,(l+r)/2-.04,(l+r)/2+.04,head+.15,hi-.37,frame,d+.023);
   panel(f,at,l,r,hi-1.62,hi-1.55,'#768981',d+.027);
 }
+// April 2016, KartaView 3185/428. Fit the short pale casting between the
+// photographed banner and signal, one metre inside the Howard curb lip.
+function howardHydrant(f:FacadePanels){
+  const at=(east:number,south:number,h:number)=>point([18+7*east,164+7*south],h);
+  const profile=[
+    [0,.122],[.095,.122],[.115,.176],[.155,.176],[.185,.120],
+    [.46,.115],[.57,.151],[.61,.151],[.68,.103],[.707,.045],
+  ];
+  const shell=(i:number,r:number,h:number)=>at(r*Math.cos(i*Math.PI/4),r*Math.sin(i*Math.PI/4),h);
+  for(let i=0;i<8;i++){
+    for(let j=1;j<profile.length;j++){
+      const [h,r]=profile[j-1],[k,q]=profile[j];
+      const tint=j===1?'#aaa99c':j===2||j===3?'#c2beb0':'#e0ddd0';
+      f.quad(shell(i,r,h),shell(i,q,k),shell(i+1,q,k),shell(i+1,r,h),tint);
+    }
+    f.triangle(shell(i,.045,.707),at(0,0,.716),shell(i+1,.045,.707),'#e6e2d6');
+  }
+  // Only the projecting silhouette is resolved. Face one rounded cover
+  // toward the street and turn the opposite shoulder toward the corner.
+  for(const angle of [Math.PI*.62,-Math.PI*.12]){
+    const dx=Math.cos(angle),dy=Math.sin(angle);
+    const boss=(i:number,length:number,r:number)=>{
+      const side=r*Math.cos(i*Math.PI/3);
+      return at(dx*length-dy*side,dy*length+dx*side,.485+r*Math.sin(i*Math.PI/3));
+    };
+    for(let i=0;i<6;i++){
+      f.quad(boss(i,.074,.085),boss(i,.184,.092),boss(i+1,.184,.092),boss(i+1,.074,.085),'#d5d2c5');
+      f.triangle(boss(i,.184,.092),boss(i,.212,0),boss(i+1,.184,.092),'#e2dfd3');
+    }
+  }
+}
 function streetWall(f:FacadePanels,a:Plan,b:Plan,base:number,stone:string,alongHoward:boolean,windows:Window[],southBuilding:boolean,light:Spill){
   const {at,length}=makeWall(a,b);
   const bays=Math.max(1,Math.round(length/(alongHoward?7.65:5.95))),pitch=length/bays;
@@ -243,6 +274,7 @@ export function addFoundrySquare(building:{id:number},root:THREE.Group,windows:W
     });
     upper(f,-383,-35,[[324,44.7],[415,46.1],[550,45.3],[645,44.6],[742,41.5],[878,40.5]],base,true,windows);
   }else upper(f,-382,-33,[[-187,47.2],[-125,48.1],[-25,47.6],[62,47.0],[116,46.2]],base,false,windows);
+  if(!isSouth)howardHydrant(f);
   const firstPlazaVertex=f.positions.length/3;
   addFoundryPlazaGardens(f,isSouth,point);
   addFoundryPlazaApron(f,isSouth,point);
