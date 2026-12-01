@@ -16,10 +16,10 @@ test('the Folger factory and its lower warehouse occupy their adjacent parcels a
   root.updateMatrixWorld(true);
   const howard=root.getObjectByName('Nine Howard Street bays'),spear=root.getObjectByName('Six Spear Street bays'),storage=root.getObjectByName('Spear Street warehouse front');
   assert.equal(howard.getObjectsByProperty('name','Paired mullion').length,36);
-  assert.equal(spear.getObjectsByProperty('name','Paired mullion').length,30);
+  assert.equal(spear.getObjectsByProperty('name','Paired mullion').length,24);
   assert.equal(storage.getObjectsByProperty('name','Paired mullion').length,4);
   assert.equal(howard.getObjectsByProperty('name','Historic iron fire balcony').length,4);
-  assert.equal(lit.length,140);
+  assert.equal(lit.length,128);
   const meshes=[];root.traverse(o=>{if(o.isMesh&&!o.material.transparent)meshes.push(o);});
   const baked=bakeBlocks(meshes,new THREE.MeshStandardMaterial({vertexColors:true}));
   const ray=new THREE.Raycaster();
@@ -163,5 +163,80 @@ test('the brass pull is reachable from the inside of the moving glass at each vi
     const hit=ray.intersectObject(hinge)[0];
     assert.equal(hit.object.name,'Lobby door frame');
     assert.ok(Math.abs(hit.point.distanceTo(hinge.localToWorld(inner))-.001)<1e-6);
+  }
+});
+
+test('the three Spear service portals close at street level and the three office windows share the retained Howard glass',()=>{
+  const root=new THREE.Group(),factory=sfMap.buildings.find(b=>b.id===192305909);
+  addFolgerBuilding(factory,root,[]);root.updateMatrixWorld(true);
+  const face=root.getObjectByName('Six Spear Street bays'),glass=root.getObjectByName('Folger · Howard entrance and display glazing');
+  const step=Math.hypot(factory.p[1][0]-factory.p[0][0],factory.p[1][1]-factory.p[0][1])/6;
+  const at=(x,y,z)=>face.localToWorld(new THREE.Vector3(x,y,z));
+  const ray=(a,b)=>new THREE.Raycaster(a,b.clone().sub(a).normalize()).intersectObject(root)[0];
+  const depth=hit=>face.worldToLocal(hit.point.clone()).z;
+  for(let i=0;i<6;i++){
+    const x=(i+.63)*step,service=i<3,front=service?-.010:.003,leaf=front-(service?.043:.035);
+    const first=ray(at(x,.136,.18),at(x,.136,-.3));
+    assert.ok(Math.abs(depth(first)-leaf)<1e-5,JSON.stringify([i,first.object.name,depth(first),leaf]));
+    assert.equal(first.object===glass,!service);
+    assert.ok(ray(at(x,.265,.18),at(x,.265,-.3)).object===glass,'transom '+i);
+    if(i===3||i===4){
+      const rear=ray(at(x,.254,leaf-.001),at(x,.254,-.28));
+      assert.ok(Math.abs(depth(rear)+.202)<1e-5);
+      const field=rear.object.geometry.attributes.facadeGrid;
+      assert.equal(field.getZ(rear.face.a),-12);
+      const top=ray(at(x,.141,-.13),at(x,0,-.13));
+      assert.ok(Math.abs(top.point.y-.095)<1e-5);
+    }
+  }
+  const howard=root.getObjectByName('Nine Howard Street bays');
+  const cornerFrom=at(step*5.64,.153,-.034);
+  const cornerTo=howard.localToWorld(new THREE.Vector3(.103,.153,-.032));
+  const across=ray(cornerFrom,cornerTo);
+  assert.ok(across.object===glass&&across.point.distanceTo(cornerTo)<1e-5,'The two corner windows share an open office');
+  const floor=new THREE.Raycaster(cornerFrom.clone().lerp(cornerTo,.5),new THREE.Vector3(0,-1,0)).intersectObject(root)[0];
+  assert.ok(Math.abs(floor.point.y-.045)<1e-5&&floor.face.normal.y>.99);
+  // The adjacent fig sidewalk looks across the last two shop windows at an
+  // angle. Through the penultimate aperture, glass precedes the actual jamb.
+  const x=step*4.60,first=ray(at(x+.11,.145,.25),at(x,.145,-.03));
+  assert.ok(first.object===glass,first.object.name);
+  const later=ray(first.point.clone().lerp(at(x-.05,.145,-.2),.01),at(x-.05,.145,-.2));
+  assert.ok(depth(later)<depth(first)-.05);
+});
+
+test('the Folger worker sits at the near office desk, writes on the sheet and leaves the batch when closed or distant',async()=>{
+  const {createPeople}=await import('../app/people.ts'),{folgerOfficeWorker}=await import('../app/folger-building.ts');
+  const root=new THREE.Group(),factory=sfMap.buildings.find(b=>b.id===192305909);
+  addFolgerBuilding(factory,root,[]);root.updateMatrixWorld(true);
+  const slot=3,people=createPeople(4,0,0,[],[slot]),update=folgerOfficeWorker(people,slot);
+  const face=root.getObjectByName('Six Spear Street bays'),eye=new THREE.Vector3(-27.06,.145,-12.59);
+  people.setViewer(eye.x,eye.z);
+  const instance=(name,index)=>{
+    const m=new THREE.Matrix4();people.group.getObjectByName(name).getMatrixAt(index,m);
+    return new THREE.Vector3().setFromMatrixPosition(m);
+  };
+  const down=new THREE.Vector3(0,-1,0),under=(point,height)=>new THREE.Raycaster(
+    point.clone().setY(height),down,0,.12).intersectObject(face)[0]?.point.y;
+  const hands=[];
+  assert.ok(people.isHidden(slot));
+  for(const t of [298,310,298]){
+    update(t,12,eye.x,eye.z);assert.ok(!people.isHidden(slot));
+    const hand=instance('Wave accents',slot);hands.push(hand);
+    assert.ok(Math.abs(under(hand,.107)-hand.y)<1e-5,'hand touches the paper on the desk');
+    for(const j of [0,1]){
+      const foot=instance('Foot contact shadows',slot*2+j);
+      assert.ok(Math.abs(under(foot,.065)-.045)<1e-5&&Math.abs(foot.y-.045)<.0015);
+    }
+    const head=new THREE.Vector3();
+    const mat=new THREE.Matrix4();people.heads.getMatrixAt(slot,mat);head.setFromMatrixPosition(mat);
+    assert.ok(Math.abs(under(head,.079)-.072)<1e-5,'head and torso remain over the physical seat cushion');
+    const toward=head.clone().sub(eye),ray=new THREE.Raycaster(eye,toward.clone().normalize(),0,toward.length());
+    const hits=ray.intersectObject(root);
+    assert.ok(hits.length&&hits.every(h=>h.object.material.transparent),'the desk worker is visible through the office glazing');
+  }
+  assert.ok(hands[0].distanceTo(hands[1])>.0005&&hands[0].distanceTo(hands[2])<1e-8);
+  for(const [hour,away] of [[8.499,false],[17.5,false],[12,true]]){
+    update(298,hour,eye.x+(away?30:0),eye.z);assert.ok(people.isHidden(slot));
+    update(298,8.5,eye.x,eye.z);assert.ok(!people.isHidden(slot));
   }
 });

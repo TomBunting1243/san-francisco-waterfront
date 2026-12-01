@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type {createPeople} from './people.ts';
 import {footprintGeometry,sfMap} from './sf-map.ts';
 
 type Building={id:number;p:number[][]};
@@ -12,6 +13,29 @@ const hx=howardFace[3][0]-howardFace[0][0],hz=howardFace[3][1]-howardFace[0][1],
 export function folgerHowardPoint(along:number,out:number,h=0):P{
   return [howardFace[0][0]+.06*(along*hx-out*hz)/length,threshold+.06*h,
     howardFace[0][1]+.06*(along*hz+out*hx)/length];
+}
+const officeBay=4,chairTop=.072,chairDepth=-.175,deskTop=.095,deskRear=-.151;
+const spearStart=howardFace[1],spearDx=howardFace[0][0]-spearStart[0],spearDz=howardFace[0][1]-spearStart[1];
+const spearWidth=Math.hypot(spearDx,spearDz),ux=spearDx/spearWidth,uz=spearDz/spearWidth;
+const chairAlong=(officeBay+.63)*spearWidth/6;
+export function folgerOfficeWorker(people:ReturnType<typeof createPeople>,slot:number){
+  const x=spearStart[0]+chairAlong*ux-chairDepth*uz,z=spearStart[1]+chairAlong*uz+chairDepth*ux;
+  const bearing=Math.atan2(ux,-uz),seat={amount:1,height:chairTop-threshold,footReach:.029,pace:0};
+  const hand={x:0,y:deskTop+.00045,z:0,amount:1};
+  people.hide(slot);
+  return (time:number,hour:number,eyeX:number,eyeZ:number)=>{
+    if(hour<8.5||hour>=17.5||(eyeX-x)**2+(eyeZ-z)**2>14**2){
+      if(!people.isHidden(slot))people.hide(slot);
+      return;
+    }
+    // Trace a short line along the sheet, then pause to look up toward
+    // the street. The chair faces the window; the soles stay under the desk.
+    const glance=THREE.MathUtils.smoothstep(Math.cos(time*.18),.36,.93);
+    const along=chairAlong+.007+(1-glance)*.004*Math.sin(time*1.8);
+    const d=deskRear+.010;
+    hand.x=spearStart[0]+along*ux-d*uz;hand.z=spearStart[1]+along*uz+d*ux;
+    people.update(slot,x,z,time,1,threshold,0,true,bearing-.43+.53*glance,undefined,seat,0,hand);
+  };
 }
 export const folgerDoorName='Folger · Howard lobby entrance leaf';
 const leafAngle=(fraction:number)=>-THREE.MathUtils.clamp(fraction,0,1)*78*Math.PI/180;
@@ -169,9 +193,11 @@ function lobbyLeaf(g:THREE.Group,x:number,h:number){
 // Howard entries and gives a four-foot granite base with six brick courses
 // per band. The USF photograph shows display glass down to the sidewalk
 // between those bases; the reveal and vestibule depths are photographic fits.
-function howardOpening(wall:Masonry,clear:Masonry,lit:Practical,g:THREE.Group,i:number,step:number,z:number){
+function streetOpening(wall:Masonry,clear:Masonry,lit:Practical,g:THREE.Group,i:number,step:number,z:number,howard:boolean){
   const x=(i+.5)*step,l=i*step,r=l+step,half=.346*step,a=x-half,b=x+half;
-  const entry=i>=3&&i<=5,door=z-(entry?.060:.035),back=-.202;
+  const entry=howard&&i>=3&&i<=5,service=!howard&&i<3;
+  const door=z-(entry?.060:service?.043:.035);
+  const back=-.202;
   const base=graniteTop,head=.298,rise=.030,top=.377,frame='#41443b';
   for(const [left,right,jamb] of [[l,a,1],[b,r,-1]]){
     // Polished granite has a projecting foot and two shallow courses at
@@ -202,11 +228,16 @@ function howardOpening(wall:Masonry,clear:Masonry,lit:Practical,g:THREE.Group,i:
     wall.quad(side[0],side[1],side[2],side[3],rust);
   }
   const transom=threshold+.06*2.42,glassBottom=threshold+.004;
-  const leaves=entry?[a,x-.054,x,x+.054,b]:[a,x,b];
+  const leaves=service?[a,x,b]:entry?[a,x-.054,x,x+.054,b]:[a,x,b];
   for(let k=1;k<leaves.length;k++){
     const left=leaves[k-1],right=leaves[k],stile=.0017;
-    if(i===4&&k===2){lobbyLeaf(g,x,transom-threshold-.003);continue;}
-    clear.rect(left+stile,right-stile,glassBottom,transom,door,'#97a6a0');
+    if(howard&&i===4&&k===2){lobbyLeaf(g,x,transom-threshold-.003);continue;}
+    if(service){
+      // The southerly three former freight bays now serve the building.
+      // Closed dark door leaves retain the separate glazed arched overlight.
+      wall.rect(left+stile,right-stile,glassBottom,transom,door,'#515653');
+      if(k===2)wall.cuboid(left+.006,left+.009,.103,.120,door,door+.003,'#82857a');
+    }else clear.rect(left+stile,right-stile,glassBottom,transom,door,'#97a6a0');
     wall.rect(left,left+stile,glassBottom,transom,door,frame);
     wall.rect(right-stile,right,glassBottom,transom,door,frame);
     wall.rect(left,right,threshold,glassBottom,door,frame);
@@ -236,6 +267,7 @@ function howardOpening(wall:Masonry,clear:Masonry,lit:Practical,g:THREE.Group,i:
     wall.quad([px,h,door],[qx,k,door],[qx,k,z],[px,h,z],rust);
     clear.quad([px,head,door],[qx,head,door],[qx,k,door],[px,h,door],'#9aa69d');
   }
+  if((howard&&i===0)||(!howard&&i===5))return; // The two near-corner windows share one room.
   // Continuous reveals stop at the sheet glass. Beyond it, depth and the
   // warm ceiling reflected in the USF photo come from the room itself.
   // The registered municipal sidewalk reaches exactly 0.25 m behind the
@@ -249,6 +281,22 @@ function howardOpening(wall:Masonry,clear:Masonry,lit:Practical,g:THREE.Group,i:
     if(edge<other)side.reverse();
     lit.panel(side[0],side[1],side[2],side[3],'#aa9c82',.047,entry?.15:.105);
   }
+  if(!howard&&!service&&i!==5){
+    // Neutral office fit-out set behind the front glass. The clear strip
+    // over the worktop preserves the sightline through to the room wall.
+    const desk=deskRear;
+    wall.cuboid(a+.015,b-.019,deskTop-.004,deskTop,desk,desk+.033,'#a59478');
+    for(const leg of [a+.020,b-.029])wall.cuboid(leg,leg+.004,threshold,deskTop-.004,desk+.006,desk+.029,'#6b6d61');
+    if(i===officeBay){
+      const c=chairAlong,z=chairDepth;
+      wall.cuboid(c-.015,c+.015,chairTop-.004,chairTop,z-.015,z+.015,'#66726a');
+      wall.cuboid(c-.015,c+.015,chairTop-.002,chairTop+.032,z-.016,z-.013,'#627067');
+      for(const t of [-.011,.011])for(const d of [-.010,.010])
+        wall.cuboid(c+t-.001,c+t+.001,threshold,chairTop-.004,z+d-.001,z+d+.001,'#535a57');
+      wall.cuboid(c-.004,c+.019,deskTop,deskTop+.00045,deskRear+.003,deskRear+.018,'#e3d9be');
+    }
+    lit.panel([a+.014,.133,back+.001],[b-.018,.133,back+.001],[b-.018,.234,back+.001],[a+.014,.234,back+.001],'#b0a895',.07,.17,.25);
+  }
   if(entry){
     const dz=(back+door)/2;
     lit.panel([x-.035,ceil-.002,dz-.005],[x+.035,ceil-.002,dz-.005],
@@ -256,6 +304,52 @@ function howardOpening(wall:Masonry,clear:Masonry,lit:Practical,g:THREE.Group,i:
   }
 }
 
+// One continuous floor and ceiling connect the two corner windows. Each
+// threshold ends at the back of its sidewalk. The solid shell follows a
+// stepped plan between them, leaving both glazing planes unobstructed.
+function cornerOffice(room:Practical,howard:THREE.Group,spear:THREE.Group,hStep:number,sStep:number){
+  const convert=howard.matrixWorld.clone().invert().multiply(spear.matrixWorld);
+  const fromSpear=(x:number,z:number)=>{
+    const p=new THREE.Vector3(x,0,z).applyMatrix4(convert);return new THREE.Vector2(p.x,p.z);
+  };
+  const a=hStep*.154,b=hStep*.846,sx=sStep*6;
+  const near=sx-sStep*.154,far=sx-sStep*.846;
+  const hd=-.202,depth=-.176;
+  const sRear=fromSpear(far,depth),sRearNear=fromSpear(near,depth);
+  const onSpear=(p:THREE.Vector2,q:THREE.Vector2,z:number)=>p.clone().lerp(q,(z-p.y)/(q.y-p.y));
+  const stem=onSpear(sRear,sRearNear,hd);
+  const corner=fromSpear(near,-.015),end=fromSpear(near,depth);
+  const bend=corner.clone().lerp(end,(a-corner.x)/(end.x-corner.x));
+  const plan=[new THREE.Vector2(a,-.015),new THREE.Vector2(b,-.015),new THREE.Vector2(b,hd),stem,
+    sRear,fromSpear(far,-.015),corner,bend];
+  const floor=threshold,ceil=.335;
+  const p=(i:number,h:number):P=>[plan[i].x,h,plan[i].y];
+  for(const tri of THREE.ShapeUtils.triangulateShape(plan,[])){
+    const [i,j,k]=tri;
+    // Earcut returns counterclockwise x/z winding, downward in the city.
+    for(const [indices,h,color,light] of [[[k,j,i],floor,'#a59c86',.025],[[i,j,k],ceil,'#c8b99b',.17]] as const){
+      const [l,m,n]=indices;
+      const start=room.positions.length/3,tint=material(color).color;
+      for(const index of [l,m,n]){
+        room.positions.push(...p(index,h));room.colors.push(tint.r,tint.g,tint.b);room.grid.push(light,.38,-12,-.13);
+      }
+      room.indices.push(start,start+1,start+2);
+    }
+  }
+  // Omit the two window faces. Inner jambs begin at the glass to leave
+  // the brick/stone reveals the only surface facing the outer threshold.
+  for(const i of [1,2,3,4,6,7]){
+    const j=(i+1)%plan.length;
+    const pa=p(i,floor),pb=p(j,floor);
+    if(i===1)pa[2]=-.032;
+    if(i===7)pb[2]=-.032;
+    if(i===4||i===6){
+      const limit=fromSpear(i===4?far:near,-.032);
+      const point=i===4?pb:pa;point[0]=limit.x;point[2]=limit.y;
+    }
+    room.panel(pb,pa,[pa[0],ceil,pa[2]],[pb[0],ceil,pb[2]],'#9e9580',.035,.13);
+  }
+}
 // Both public walls share a miter at each change of depth. The JLL photo
 // locates the courses; projection and clay tones are fitted to its relief.
 function cornerCourses(wall:Masonry,end:number,inward:number,span:number,miter:number){
@@ -286,15 +380,7 @@ function factoryElevation(g:THREE.Group,out:Pane[],width:number,howard:boolean,m
     const x=(i+.5)*step,l=i*step,r=(i+1)*step,half=step*.346;
     const recessed=howard?i>=3&&i<=5:i<3,z=recessed?-.010:.003;
     const entry=howard?i>=3&&i<=5:i<3;
-    if(howard)howardOpening(wall,clear,lit,g,i,step,z);
-    else{
-      for(const [left,right] of [[l,x-half],[x+half,r]]){
-        wall.rect(left,right,.029,graniteTop-.012,z+.002,'#c3bba8');
-        wall.rect(left,right,graniteTop-.012,graniteTop-.006,z+.004,'#d1c9b7');
-        wall.rect(left,right,graniteTop-.006,graniteTop,z+.006,'#c6bda8');
-      }
-      if(!entry)wall.rect(x-half,x+half,.03,.095,z,granite);
-    }
+    streetOpening(wall,clear,lit,g,i,step,z,howard);
     // Close the perpendicular brick face where the group of three bays
     // steps back. The contrast at this return is visible along the street.
     if(howard&&(i===3||i===6)){
@@ -307,14 +393,14 @@ function factoryElevation(g:THREE.Group,out:Pane[],width:number,howard:boolean,m
     if(corner)cornerCourses(wall,howard?l:r,howard?1:-1,span,miter);
     let last=entry?.03:.095;
     for(const [floor,[base,spring,rise,top]] of levels.entries()){
-      if(howard&&floor===0){last=top;continue;}
+      if(floor===0){last=top;continue;}
       const threshold=floor===0&&entry?.03:base;
       const trim=corner&&floor>0,cl=trim&&howard?l+span:l,cr=trim&&!howard?r-span:r;
       wall.rect(cl,cr,last,threshold,z,brick);
       opening(wall,g,out,x,threshold,spring,rise,half,cl,cr,top,z,entry&&floor===0,floor===4?lit:undefined,!howard&&floor===0?graniteTop:threshold);last=top;
     }
     // Rusticated banding returns at corners and around the three recessed bays.
-    for(let y=howard?.390:.114;y<1.38;y+=.0345){
+    for(let y=.390;y<1.38;y+=.0345){
       const q=step*(Math.round(y/.0345)%2?.16:.115);
       if(!corner||!howard||y<.377)wall.rect(l,l+q,y,y+.0024,z+.0025,rust);
       if(!corner||howard||y<.377)wall.rect(r-q,r,y,y+.0024,z+.0025,rust);
@@ -323,13 +409,12 @@ function factoryElevation(g:THREE.Group,out:Pane[],width:number,howard:boolean,m
   }
   wall.rect(0,width,1.439,1.501,0,brick);
   wall.build(g);
-  lit.finish(g);
-  if(howard){
-    const m=clear.build(g,entranceGlass);m.name=folgerGlassName;
-  }
+
+
   for(const [y,h,d,c] of [[.374,.020,.031,'#b67e60'],[.618,.014,.027,'#af765c'],[1.421,.016,.032,rust],[1.470,.020,.050,lightBrick],[1.501,.020,.060,'#b98067']] as const)
     box(g,'Terra-cotta stringcourse',c,width/2,y,.002,width+.018,h,d);
   for(let i=0;i<bays*4;i++)box(g,'Corbelled cornice tooth',rust,(i+.5)*width/(bays*4),1.447,.007,.023,.041,.032);
+  return {clear,lit};
 }
 
 // National Register nomination, section 7 and photographs 1–2 (1996):
@@ -352,6 +437,8 @@ export function addFolgerBuilding(b:Building,root:THREE.Group,windows:Pane[]){
   if(factory){
     const lower=core.map(q=>q.slice());
     for(const k of [0,3]){lower[k][0]+=hz/length*.183;lower[k][1]-=hx/length*.183;}
+    const dx=p[0][0]-p[1][0],dz=p[0][1]-p[1][1],len=Math.hypot(dx,dz);
+    for(const k of [1,0]){lower[k][0]+=dz/len*.183;lower[k][1]-=dx/len*.183;}
     slab(part,'Recessed ground-floor core',lower,.029,.374,brick);
     slab(part,'Brick party walls',core,.374,top-.012,brick);
   }else slab(part,'Brick party walls',core,.029,top-.012,brick);
@@ -360,7 +447,18 @@ export function addFolgerBuilding(b:Building,root:THREE.Group,windows:Pane[]){
     const howard=street(part,'Nine Howard Street bays',p[0],p[3]),spear=street(part,'Six Spear Street bays',p[1],p[0]);
     const cornerAngle=howard.g.rotation.y-spear.g.rotation.y;
     const miter=Math.abs(Math.tan(cornerAngle/2));
-    factoryElevation(howard.g,windows,howard.width,true,miter);factoryElevation(spear.g,windows,spear.width,false,miter);
+    const {clear:panes,lit:howardLit}=factoryElevation(howard.g,windows,howard.width,true,miter);
+    const {clear:sidePanes,lit:spearLit}=factoryElevation(spear.g,windows,spear.width,false,miter);
+    cornerOffice(howardLit,howard.g,spear.g,howard.width/9,spear.width/6);
+    howardLit.finish(howard.g);spearLit.finish(spear.g);
+    const toHoward=howard.g.matrixWorld.clone().invert().multiply(spear.g.matrixWorld);
+    const vertex=new THREE.Vector3(),offset=panes.positions.length/3;
+    for(let i=0;i<sidePanes.positions.length;i+=3){
+      vertex.fromArray(sidePanes.positions,i).applyMatrix4(toHoward);
+      panes.positions.push(vertex.x,vertex.y,vertex.z);
+    }
+    panes.colors.push(...sidePanes.colors);panes.indices.push(...sidePanes.indices.map(i=>offset+i));
+    panes.build(howard.g,entranceGlass).name=folgerGlassName;
     for(const side of [[p[2],p[1]],[p[3],p[2]]]){
       const rear=street(part,'Rear roof perimeter',side[0],side[1]);
       box(rear.g,'Brick parapet',rust,rear.width/2,1.480,0,rear.width,.045,.026);

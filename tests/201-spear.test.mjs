@@ -65,12 +65,32 @@ test('the three shells, static lobby and one transparent glazing batch leave Rin
   assert.equal(add201Spear({...podium,id:944891685},root,lights),false);
   assert.equal(root.children.length,4);
   let triangles=0;
-  for(const mesh of [...root.children,root.getObjectByName('201 Spear / lounge and reception')]){
+  root.traverse(mesh=>{
+    if(!mesh.isMesh)return;
     const g=mesh.geometry;triangles+=g.index.count/3;
     assert.ok(g.attributes.position.array.every(Number.isFinite));
     assert.equal(g.attributes.position.count,g.attributes.color.count);
-  }
+  });
   assert.ok(triangles<16800,triangles+' triangles across the three surveyed parts, lounge and canopy');
+});
+
+test('Spear podium brick courses retain their physical scale around piers and along angled spandrels',()=>{
+  const clay=root.getObjectByName('201 Spear / brick piers and spandrels').geometry;
+  const p=clay.getAttribute('position'),uv=clay.getAttribute('facadeGrid'),unit=.06*.2032;
+  assert.equal(p.count,uv.count);
+  const levels=new Set();
+  for(let i=0;i<p.count;i+=4){
+    const j=i+2;
+    const run=Math.hypot(p.getX(j)-p.getX(i),p.getZ(j)-p.getZ(i));
+    assert.ok(run>0 && Math.abs(Math.abs(uv.getX(j)-uv.getX(i))*unit-run)<.000002);
+    for(let k=i;k<i+4;k++){
+      assert.ok(Math.abs(uv.getY(k)*unit/3+.045-p.getY(k))<.000002);
+      assert.equal(uv.getZ(k),-2);assert.equal(uv.getW(k),-1);
+      levels.add(p.getY(k)<.3?'pier':'upper');
+    }
+  }
+  assert.equal(levels.size,2);
+  assert.equal(root.getObjectByName(spearLobbyGlassName).geometry.hasAttribute('facadeGrid'),false);
 });
 
 test('the numbered Spear pier turns the Howard corner above recessed retail glass',()=>{

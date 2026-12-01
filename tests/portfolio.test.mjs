@@ -252,7 +252,8 @@ test('ferry hulls and wakes share the waterfront mist bank and one weather-drive
   assert.equal(world.paystationSlot,world.fremontCrossingStart+2);
   assert.equal(world.parkTowerSlot,world.paystationSlot+1);
   assert.equal(world.spearLoungeSlot,world.folgerVisitorSlot+1);
-  assert.equal(world.walkerHeads.count,world.spearLoungeSlot+1);
+  assert.equal(world.folgerOfficeSlot,world.spearLoungeSlot+1);
+  assert.equal(world.walkerHeads.count,world.folgerOfficeSlot+1);
   assert.ok(world.root.getObjectByName('Folger · Howard lobby entrance leaf')?.children[0]);
   assert.ok(world.root.getObjectByName('The Crossing · woven sports nets')?.material.transparent);
   const parkDoorGlass=world.root.getObjectByName('Park Tower / Howard entrance glass');

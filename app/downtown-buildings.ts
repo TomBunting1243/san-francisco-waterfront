@@ -212,7 +212,15 @@ export function applyDowntownGlazing(material:THREE.MeshStandardMaterial,clock:F
         vec2 seam=1.-smoothstep(vec2(.023,.062)-.5*aa,vec2(.023,.062)+.5*aa,edge);
         float joint=max(seam.x,seam.y);
         float detail=1.-smoothstep(.32,.90,max(aa.x,aa.y));
-        diffuseColor.rgb*=1.+detail*.32*(joint-.165);
+        if(buildingGrid.w<0.){
+          // Modern fired brick at 201 Spear, with dark joints and modest
+          // variation between units. Both disappear at subpixel scales.
+          vec2 id=floor(uv+vec2(.5*mod(floor(uv.y),2.),0.));
+          float fired=facadeHash(id,27.)-.5;
+          diffuseColor.rgb*=1.+detail*(fired*vec3(.20,.28,.32)-.50*(joint-.165));
+        }else{
+          diffuseColor.rgb*=1.+detail*.32*(joint-.165);
+        }
         if(buildingGrid.w>0.){
           // Pale weathering runs across both the brick faces and mortar
           // near the Town Hall garden entrance. Keep the larger patches

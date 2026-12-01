@@ -49,11 +49,11 @@ function cap(batch:FacadePanels,ps:Point[],y:number,tint:string,down=false){
     batch.triangle(pos(i),pos(down?j:k),pos(down?k:j),tint);
   }
 }
-function prism(batch:FacadePanels,points:Point[],bottom:number,top:number,wall:string,roof:string){
+function prism(batch:FacadePanels,points:Point[],bottom:number,top:number,wall:string,roof:string,sides=batch){
   const poly=ring([...points,points[0]]);
   for(const [i,a] of poly.entries()){
     const b=poly[(i+1)%poly.length];
-    batch.quad([a[0],bottom,a[1]],[a[0],top,a[1]],[b[0],top,b[1]],[b[0],bottom,b[1]],wall);
+    sides.quad([a[0],bottom,a[1]],[a[0],top,a[1]],[b[0],top,b[1]],[b[0],bottom,b[1]],wall);
   }
   cap(batch,poly,top,roof);
 }
@@ -63,12 +63,12 @@ function prism(batch:FacadePanels,points:Point[],bottom:number,top:number,wall:s
 // https://kartaview.org/details/11605/1542/track-info
 // SF Planning locates the shopfronts, Spear lobby and separate garage access:
 // https://commissions.sfplanning.org/cpcpackets/75%20Howard%20Street%20Draft%20EIR.pdf
-function cornerShop(batch:FacadePanels,a:Point,b:Point,onSpear:boolean){
+function cornerShop(batch:FacadePanels,masonry:FacadePanels,a:Point,b:Point,onSpear:boolean){
   const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),ux=dx/len,uz=dz/len;
   const width=onSpear?1.12:.77,top=.245,setback=-.043;
   const at=(s:number,y:number,d:number):FacadePoint=>[a[0]+ux*s+uz*d,y,a[1]+uz*s-ux*d];
   const face=(l:number,r:number,lo:number,hi:number,d:number,tint:string)=>
-    batch.quad(at(l,lo,d),at(l,hi,d),at(r,hi,d),at(r,lo,d),tint);
+    (tint===brick?masonry:batch).quad(at(l,lo,d),at(l,hi,d),at(r,hi,d),at(r,lo,d),tint);
   const start=onSpear?len-width:0,end=start+width;
   const cornerPier=.173,outerPier=.076;
   const l=start+(onSpear?outerPier:cornerPier),r=end-(onSpear?cornerPier:outerPier);
@@ -78,12 +78,12 @@ function cornerShop(batch:FacadePanels,a:Point,b:Point,onSpear:boolean){
   // End return where the thicker street wall meets the older open colonnade.
   const outer=onSpear?start:end;
   const edge=[at(outer,.027,0),at(outer,lobby,0),at(outer,lobby,-.075),at(outer,.027,-.075)] as const;
-  if(onSpear)batch.quad(edge[3],edge[2],edge[1],edge[0],returnBrick);
-  else batch.quad(...edge,returnBrick);
+  if(onSpear)masonry.quad(edge[3],edge[2],edge[1],edge[0],returnBrick);
+  else masonry.quad(...edge,returnBrick);
   // The brick jambs turn into the actual recessed shop opening, leaving all
   // components inside the surveyed facade line and the sidewalk clear.
-  batch.quad(at(l,.027,faceDepth),at(l,top,faceDepth),at(l,top,setback),at(l,.027,setback),returnBrick);
-  batch.quad(at(r,.027,setback),at(r,top,setback),at(r,top,faceDepth),at(r,.027,faceDepth),returnBrick);
+  masonry.quad(at(l,.027,faceDepth),at(l,top,faceDepth),at(l,top,setback),at(l,.027,setback),returnBrick);
+  masonry.quad(at(r,.027,setback),at(r,top,setback),at(r,top,faceDepth),at(r,.027,faceDepth),returnBrick);
   batch.quad(at(l,top,faceDepth),at(r,top,faceDepth),at(r,top,setback),at(l,top,setback),returnBrick);
   const panes=onSpear?6:4,step=(r-l)/panes,frame='#404748';
   for(let j=0;j<panes;j++){
@@ -276,7 +276,7 @@ function spearLobby(root:THREE.Group,shell:FacadePanels,lights:FacadePanels,grid
   block(shell,-w-.065,w+.065,outer-.06,outer+.01,hAt(outer)-.16,hAt(outer)+.015,'#8b9696');
 }
 
-function arcade(root:THREE.Group,batch:FacadePanels,b:Building,lights:FacadePanels,grid:number[],glazing:FacadePanels){
+function arcade(root:THREE.Group,batch:FacadePanels,masonry:FacadePanels,b:Building,lights:FacadePanels,grid:number[],glazing:FacadePanels){
   const corners=[41,61,102,122].map(i=>b.p[i]) as Point[];
   const recess:Point[]=corners.map(([x,z])=>[-27.82+(x+27.82)*.922,-10.61+(z+10.61)*.869]);
   cap(batch,recess,lobby,'#7e6556');
@@ -285,7 +285,7 @@ function arcade(root:THREE.Group,batch:FacadePanels,b:Building,lights:FacadePane
   for(const [i,a] of corners.entries()){
     const b=corners[(i+1)%4],c=recess[i],d=recess[(i+1)%4];
     const len=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/len,uz=(b[1]-a[1])/len;
-    const shop=i===1||i===2?cornerShop(batch,a,b,i===1):undefined;
+    const shop=i===1||i===2?cornerShop(batch,masonry,a,b,i===1):undefined;
     const cols=i%2?8:4;
     for(let n=0;n<cols;n++){
       const f=(n+.28)/cols,px=a[0]+(b[0]-a[0])*f,pz=a[1]+(b[1]-a[1])*f;
@@ -294,7 +294,7 @@ function arcade(root:THREE.Group,batch:FacadePanels,b:Building,lights:FacadePane
       const centerX=px*.67+cx*.33,centerZ=pz*.67+cz*.33;
       const footprint:Point[]=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
         [centerX+.04*(u*ux-v*uz),centerZ+.04*(u*uz+v*ux)]);
-      prism(batch,footprint,.025,lobby,brick,brick);
+      prism(batch,footprint,.025,lobby,brick,brick,masonry);
     }
     const frame=(t:number,y:number,offset=.002):FacadePoint=>[c[0]+(d[0]-c[0])*t+offset*uz,y,c[1]+(d[1]-c[1])*t-offset*ux];
     const spans=i===1?[[0,entryStart],[entryEnd,1]]:[[0,1]];
@@ -338,14 +338,15 @@ export function add201Spear(b:Building,root:THREE.Group,windows:Pane[]){
   const bottom=podium?lobby:lowerDeck,floors=podium?4:high?13:12;
   const pitch=(deck-bottom)/floors;
   const rooms=new FacadePanels(),glazing=new FacadePanels(),grid:number[]=[];
-  if(podium){arcade(root,batch,b,rooms,grid,glazing);cap(batch,ps,lobby,'#92705d',true);}
+  const masonry=podium?new FacadePanels():batch;
+  if(podium){arcade(root,batch,masonry,b,rooms,grid,glazing);cap(batch,ps,lobby,'#92705d',true);}
   const upper=family.filter(p=>p.id!==base&&p.id!==b.id);
   for(const [i,a] of ps.entries()){
     const c=ps[(i+1)%ps.length],dx=c[0]-a[0],dz=c[1]-a[1],len=Math.hypot(dx,dz);
     const nx=dz/len,nz=-dx/len;
     const at=(s:number,y:number,d=0):FacadePoint=>[a[0]+dx*s/len+nx*d,y,a[1]+dz*s/len+nz*d];
     const face=(l:number,r:number,lo:number,hi:number,d:number,color:string)=>
-      batch.quad(at(l,lo,d),at(l,hi,d),at(r,hi,d),at(r,lo,d),color);
+      (color===brick||color===returnBrick?masonry:batch).quad(at(l,lo,d),at(l,hi,d),at(r,hi,d),at(r,lo,d),color);
     const [mx,,mz]=at(len/2,0,.014),[ix,,iz]=at(len/2,0,-.014);
     const abuts=upper.some(p=>inside(mx,mz,p.p));
     if(!podium&&!high&&abuts)continue;
@@ -391,6 +392,29 @@ export function add201Spear(b:Building,root:THREE.Group,windows:Pane[]){
   const mesh=batch.mesh(paint);mesh.name='201 Spear '+(podium?'arcade and south terrace':high?'brick tower':'upper south terrace');
   root.add(mesh);
   if(podium){
+    const clay=masonry.mesh(paint);
+    clay.name='201 Spear / brick piers and spandrels';
+    const p=clay.geometry.getAttribute('position'),course=new Float32Array(p.count*4);
+    // Rubio's oblique shows half-lapped brick turning the square piers.
+    // Three nominal courses per 8 inches. Phase follows both axes so the
+    // four faces of each street pier meet at the same course and brick end.
+    const a=b.p[61],c=b.p[102],span=Math.hypot(c[0]-a[0],c[1]-a[1]);
+    const tx=(c[0]-a[0])/span,tz=(c[1]-a[1])/span,unit=.06*.2032;
+    for(let i=0;i<p.count;i+=4){
+      const x=p.getX(i),z=p.getZ(i);
+      const phase=((x-a[0])*(tx-tz)+(z-a[1])*(tz+tx))/unit;
+      const dx=p.getX(i+2)-x,dz=p.getZ(i+2)-z,length=Math.hypot(dx,dz);
+      const sign=dx*(tx-tz)+dz*(tz+tx)>=0?1:-1;
+      for(let j=i;j<i+4;j++){
+        const along=((p.getX(j)-x)*dx+(p.getZ(j)-z)*dz)/length;
+        course[j*4]=phase+sign*along/unit;
+        course[j*4+1]=(p.getY(j)-.045)*3/unit;
+        course[j*4+2]=-2;
+        course[j*4+3]=-1;
+      }
+    }
+    clay.geometry.setAttribute('facadeGrid',new THREE.BufferAttribute(course,4));
+    mesh.add(clay);
     const room=rooms.mesh(paint);room.name='201 Spear / lounge and reception';
     room.geometry.setAttribute('facadeGrid',new THREE.Float32BufferAttribute(grid,4));mesh.add(room);
     const panes=glazing.mesh(entryGlass);panes.name=spearLobbyGlassName;panes.castShadow=false;root.add(panes);
