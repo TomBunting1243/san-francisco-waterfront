@@ -1,13 +1,12 @@
-// The 301 Howard lobby is 1.068 units from the Beale chamfer. The two
-// storefront walks stop on public paving; the other two stay on the opposite sidewalk and the surveyed Park Tower walk.
+import {bealeNorthCrossing} from './beale-north-crossing.ts';
+
 type Stop=readonly [alongHoward:number,outFromFrontage:number];
 const walkers=[
-  {from:[-.22,1.34],to:[1.99,1.34],travel:30,rest:1.8,phase:52,grade:.045,look:'street'},
   {from:[-2.55,1.34],to:[-5.30,1.34],travel:36,rest:2,phase:38,grade:.0451,look:'street'},
   {from:[2.04,.106],to:[1.068,.08],travel:15,rest:5,phase:7.5,grade:.045,look:'lobby'},
   {from:[.81,.105],to:[-.335,.077],travel:16,rest:3.5,phase:14.5,grade:.045,look:'corner'},
 ] as const satisfies ReadonlyArray<{from:Stop;to:Stop;travel:number;rest:number;phase:number;grade:number;look:string}>;
-export const howardBealeWalkerCount=walkers.length;
+export const howardBealeWalkerCount=1+walkers.length;
 
 // Modeled local attendance, in slot order. The late pedestrian uses the public
 // sidewalk; the office and window visitors go home earlier.
@@ -20,7 +19,8 @@ export function howardBealeAttendance(hour:number){
 
 const tx=-.15497796,tz=-.98791793,nx=-tz,nz=tx;
 export function howardBealeWalkerPose(time:number,index:number){
-  const {from,to,travel,rest,phase,grade,look}=walkers[index];
+  if(index===0)return bealeNorthCrossing(time);
+  const {from,to,travel,rest,phase,grade,look}=walkers[index-1];
   const period=2*travel+rest+2,clock=((time+phase)%period+period)%period;
   const turn=clock>=travel+rest,elapsed=turn?clock-travel-rest:clock;
   const t=Math.min(travel,elapsed),ramp=1;
