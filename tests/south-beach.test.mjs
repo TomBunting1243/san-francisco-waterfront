@@ -120,7 +120,7 @@ test('the batched marina fleet follows real crests and troughs with cruiser-scal
   assert.ok(highestWater>waterSurface.level+.8*waterWaveHeight&&lowestWater<waterSurface.level-.8*waterWaveHeight);
 });
 
-test('the continuous city surface supports the wharf and stadium while leaving Cove and marina water open',()=>{
+test('the baked wharf, stadium and closed Third Street bridge retain their shore and water contacts',()=>{
   const world=createLandscape();
   world.root.updateMatrixWorld(true);
   assert.equal(world.root.getObjectsByProperty('name','South Beach to China Basin').length,1);
@@ -153,4 +153,32 @@ test('the continuous city surface supports the wharf and stadium while leaving C
   assert.equal(hit(...southBeach.points.cove),undefined,'McCovey Cove');
   assert.equal(hit(-106,-29),undefined,'open South Beach Harbor');
   assert.equal(hit(-114.4,-68),undefined,'inland channel at Mission Creek');
+
+  // Third Street station and offset in metres, from the south roadway survey stop.
+  const axis=new THREE.Vector2(2.686,.175).normalize();
+  function bridgeSurface(station,offset,fromY){
+    ray.ray.origin.set(-112.788+.06*(station*axis.x-offset*axis.y),fromY,
+      -60.772+.06*(station*axis.y+offset*axis.x));
+    return ray.intersectObjects(world.architectureChunks,false)[0]?.point.y;
+  }
+  for(const offset of [-6,0,9]){
+    const bank=49.75+.36*offset;
+    for(const station of [-4,0,1.5,20,40,bank-.5,bank,bank+.5,58]){
+      const y=bridgeSurface(station,offset,.18);
+      assert.ok(y>=.030&&y<=.055,`Third Street pavement at ${station} m, offset ${offset} m`);
+    }
+    assert.ok(Math.abs(bridgeSurface(-4,offset,.18)-.054)<1e-5);
+    assert.ok(Math.abs(bridgeSurface(58,offset,.18)-.031)<1e-5);
+  }
+  for(const side of [-3.1,13.4]){
+    const chord=bridgeSurface(20,side,2);
+    assert.ok(chord>.58&&chord<.64,'Lower through-truss chord');
+    const crown=bridgeSurface(50,side,2);
+    assert.ok(crown>1.57&&crown<1.65,'High frame pin');
+  }
+  // Below the steel links, both concrete weights have depth and an open center.
+  for(const offset of [0,11]){
+    assert.ok(bridgeSurface(72,offset,1.35)>1.10,'North counterweight');
+  }
+  assert.ok((bridgeSurface(72,5,1.10)??0)<.12,'Clear gap below the links');
 });

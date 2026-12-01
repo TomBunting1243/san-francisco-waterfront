@@ -247,6 +247,72 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
     }
   }
 
+  function addThirdStreetBridge(){
+    // OSM 1088314479 and USGS San Francisco B23. Local x is metres north
+    // along Third Street, z is across the road, and y is survey elevation.
+    const bridge=group("Lefty O'Doul Bridge",-112.788,.054-3.90*.06,-60.772);
+    bridge.rotation.y=-Math.atan2(.175,2.686);bridge.scale.setScalar(.06);
+
+    // The district flattens the two approaches separately. Fit the deck
+    // across the skewed cut in the baked banks, from .054 down to .031.
+    const south=-3.5,north=(offset:number)=>50.15+.366*offset;
+    const grade=(station:number,offset:number)=>3.90-(.054-.031)/.06*
+      THREE.MathUtils.clamp((station-south)/(north(offset)-south),0,1);
+    const inland=-9.6,cove=14.5,depth=.62;
+    const deck=footprintGeometry([[south,inland],[north(inland),inland],
+      [north(cove),cove],[south,cove]],depth);
+    const vertices=deck.getAttribute('position');
+    for(let i=0;i<vertices.count;i++){
+      vertices.setY(i,vertices.getY(i)-depth+grade(vertices.getX(i),vertices.getZ(i)));
+    }
+    deck.computeVertexNormals();
+    mesh(deck,'#9a9d89',0,0,0,bridge).userData.roadExposure=1;
+
+    // Two through-truss planes carry the closed leaf. The high frame,
+    // its central pivot and the hanging concrete pair are on the north bank.
+    const sides=[-3.1,13.4];
+    for(const side of sides){
+      const bar=(a:number,h:number,b:number,k:number,width:number)=>
+        line([a,h,side],[b,k,side],width,width,steel,bridge);
+      const foot=(station:number)=>grade(station,side);
+      bar(2,foot(2),57,foot(57),.45);
+      bar(2,foot(2),9.5,12.7,.58);
+      bar(9.5,12.7,33,12.9,.52);
+      bar(33,12.9,57,15.2,.58);
+      for(const post of [9.5,17.3,25.2,33])bar(post,foot(post),post,12.8,.33);
+      bar(9.5,12.7,17.3,foot(17.3),.43);
+      bar(17.3,foot(17.3),25.2,12.8,.43);
+      bar(25.2,foot(25.2),33,12.9,.53);
+      bar(33,12.9,45,foot(45),.64);
+      bar(45,foot(45),57,15.2,.88);
+      bar(57,foot(57),57,15.2,.83);
+      bar(57,15.2,60.3,21.0,1.05);
+      bar(33,12.9,50,29.45,1.04);
+      bar(50,29.45,51.3,28.78,.77);
+      bar(51.3,28.78,65,28.78,.77);
+      bar(50,29.45,60.3,21.0,.91);
+      bar(60.3,21.0,65,28.75,.91);
+      bar(65,28.75,75.4,25.1,.75);
+      bar(60.3,21.0,75.4,25.1,.77);
+    }
+    for(const [station,height,width] of [[9.5,12.65,.44],[17.3,12.65,.36],
+      [25.2,12.65,.36],[33,12.75,.45],[56,14.8,.85],[60.3,21,.86],
+      [51,28.85,.68],[65,28.75,.75],[75.4,25.1,.72]]){
+      line([station,height,sides[0]],[station,height,sides[1]],width,width,steel,bridge);
+    }
+    // The 2014 north-bank oblique shows two tapered weights with daylight
+    // between them. The laser returns resolve their bottom ledges at 12.4 m.
+    const profile=new THREE.Shape();
+    profile.moveTo(68.25,21.85);profile.lineTo(70.45,21.85);profile.lineTo(72.1,23.1);
+    profile.lineTo(75.7,23.1);profile.lineTo(75.55,17.5);
+    profile.lineTo(73.3,12.45);profile.lineTo(69.05,12.45);profile.closePath();
+    for(const [edge,width] of [[-2.25,4.05],[9.85,2.75]]){
+      mesh(new THREE.ExtrudeGeometry(profile,{depth:width,bevelEnabled:false}),'#c6c5b3',0,0,edge,bridge);
+      const middle=edge+width/2;
+      line([75.2,25.1,middle],[74.9,22.75,middle],.7,.7,steel,bridge);
+    }
+  }
+
   const wharf=group('Brannan Street Wharf',0,0,0);
   const wharfTop=harborDatum.ferryApron,wharfSoffit=wharfTop-harborDatum.pierSlabThickness;
   slab(southBeach.features.wharf,wharfSoffit,harborDatum.pierSlabThickness,'#cbbfa9',wharf);
@@ -586,5 +652,6 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
     line([.018,.54,.022],[.114,.571,-.016],.025,.025,bronze,statue);
     line([.114,.571,-.016],[.151,.654,-.026],.013,.013,bronze,statue);
   }
+  addThirdStreetBridge();
   return {root,windows,updateMarina};
 }
