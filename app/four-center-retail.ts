@@ -1,3 +1,4 @@
+import {upperPlazaY as allee} from './plaza-levels.ts';
 import {FacadePanels} from './facade-panels.ts';
 import {addOshaDiningRoom} from './osha-dining-room.ts';
 import * as THREE from 'three';
@@ -7,7 +8,6 @@ import fontData from './harbor-font.json' with {type:'json'};
 type UV=[number,number];
 // The 2023 USGS 1.5 m ground grid gives 3.70–3.75 m at the dining strip
 // versus 3.39–3.45 m at the tree allée, whose modeled paving is at .163.
-const allee=.163;
 export const fourCenterDiningFloor=allee+(3.72-3.40)*.06;
 const font=new FontLoader().parse(fontData);
 // BXP's street, lobby and promenade plans, pp. 3–5. The eastern podium end

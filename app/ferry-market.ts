@@ -1,3 +1,4 @@
+import {artistRackGround,upperPlazaY} from './plaza-levels.ts';
 import * as THREE from 'three';
 import {ferryHallFloor} from './ferry-portico-access.ts';
 import {ferryTreeWalkHeight} from './ferry-tree-walks.ts';
@@ -53,7 +54,7 @@ const sites:Site[]=[
     [.71,-9.87,'shirts','fly'],[.69,-9.63,'frames','umbrella'],[.66,-9.39,'jewelry','open'],
     [.63,-9.15,'shirts','fly'],[.57,-8.91,'miniatures','umbrella'],[.42,-8.67,'prints','fly'],
     [.30,-8.43,'shirts','open'],
-  ] as const).map(([x,z,art,shade])=>({x,z,art,shade,floor:.116,section:'artist' as const,turn:true})),
+  ] as const).map(([x,z,art,shade])=>({x,z,art,shade,floor:upperPlazaY,section:'artist' as const,turn:true})),
   ...[-.94,-.55,-.16,.62,1.02,1.42].map((z,i)=>({x:-6.89,z,floor:.106,section:'rear' as const,
     stall:i===2?'flowers' as const:'produce' as const,turn:true})),
   {x:-5.84,z:-1.84,floor:.031,section:'front',stall:'produce'},
@@ -290,18 +291,19 @@ export function createFerryMarket(){
         // and jewelry. Display the shirt fronts on the back rail.
         // https://www.cityartapparel.com/about
         const rack=.056+.068*range(phase,.57,.81);
-        for(const x of [-.067,.067]){
-          shape(boxes,x,rack/2,.069,.003,rack,.003,steel);
+        function upright(x:number,z:number){
+          // The rack faces Market. Its local X points toward decreasing world Z.
+          const bottom=artistRackGround(site.z-x-.0015)-site.floor;
+          shape(boxes,x,(rack+bottom)/2,z,.003,rack-bottom,.003,steel);
         }
+        for(const x of [-.067,.067])upright(x,.069);
         shape(boxes,0,rack,.069,.137,.003,.003,steel);
         for(const [x,color] of [[-.040,'#d4b584'],[0,'#7e9fa0'],[.040,'#ece2c9']] as const){
           shape(boxes,x,rack-.026,.066,.026,.039,.004,color);
           shape(boxes,x,rack-.015,.066,.038,.013,.004,color);
           shape(boxes,x,rack-.023,.062,.016,.008,.001,'#465d63');
         }
-        for(const z of [-.04,.04]){
-          shape(boxes,-.078,rack/2,z,.003,rack,.003,steel);
-        }
+        for(const z of [-.04,.04])upright(-.078,z);
         shape(boxes,-.078,rack,0,.003,.003,.084,steel);
         for(let k=0;k<5;k++){
           const z=(k-2)*.014,cloth=['#ddd1ac','#797d95','#b56957','#7d9c99','#efe1c8'][k];

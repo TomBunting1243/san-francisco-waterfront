@@ -1,3 +1,4 @@
+import {southApron,upperPlazaY} from './plaza-levels.ts';
 import {addParkPadel} from './park-padel.ts';
 import * as THREE from 'three';
 import {westMarketGround,westParkPlans} from './curb-survey.ts';
@@ -92,13 +93,84 @@ function strip(field:Paving,a:Plan,b:Plan,width:number,height:Grade,paint:string
 function circle(field:Paving,u:number,v:number,r:number,height:Grade,paint:string){
   field.polygon(Array.from({length:48},(_,i)=>point(u+r*Math.cos(i*Math.PI/24),v+r*Math.sin(i*Math.PI/24))),height,paint);
 }
+// HALS CA-164 sheet 2.1 locates the sawtooth edge. B23 cross sections
+// locate the crest and toe under the Hyatt shadow, where the aerial loses them.
+// From the south opening toward the existing Osha-facing flight.
+type ReturnSection={toe:Plan;crest:Plan;brick:Plan;low:number;high:number};
+const returnSections:ReturnSection[]=[
+  {toe:[.60,southApron.walkZ],crest:[.50,southApron.walkZ],brick:point(697,362),low:brickGrade(.60,southApron.walkZ),high:southApron.walkY},
+  {toe:[.47,-8.36],crest:[.394,southApron.topZ],brick:[1.62,-8.24],low:.145,high:upperPlazaY},
+  {toe:[.88,-9.025],crest:[.798,-9.055],brick:[1.90,-8.80],low:.144,high:upperPlazaY},
+  {toe:[1.225,-9.51],crest:[1.10,-9.56],brick:[2.12,-9.25],low:.144,high:upperPlazaY},
+  {toe:stepFront[2],crest:point(876,163),brick:stepFront[2],low:brickGrade(...stepFront[2]),high:upperPlazaY},
+];
+type P3=[number,number,number];
+const at=(p:Plan,y:number):P3=>[p[0],y,p[1]];
+function face(field:Paving,a:P3,b:P3,c:P3,d:P3,color:string,up=false){
+  let tint=field.pigments.get(color);
+  if(!tint){tint=new THREE.Color(color);field.pigments.set(color,tint);}
+  for(const [v,w] of [[b,c],[c,d]]){
+    const normal=(v[2]-a[2])*(w[0]-a[0])-(v[0]-a[0])*(w[2]-a[2]);
+    if(up&&Math.abs(normal)<1e-10)continue;
+    for(const p of up&&normal<0?[a,w,v]:[a,v,w]){
+      field.positions.push(...p);field.colors.push(tint.r,tint.g,tint.b);
+    }
+  }
+}
+const mixPlan=(a:Plan,b:Plan,t:number):Plan=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+
+function artistReturn(field:Paving,bricks:Paving){
+  // Two intermediate treads and three noses are visible in P0027024.
+  // The fourth band meets the previously modeled flight at the next bend.
+  const westStations=[0,.25,.5,1,1],eastStations=[0,.25,.5,.75,1];
+  const levels=[1/3,1/3,2/3,1,1];
+  function slice(s:ReturnSection,j:number){
+    const east=s===returnSections.at(-1);
+    const p=mixPlan(s.toe,s.crest,(east?eastStations:westStations)[j]);
+    const heights=east?[.134,.1435,.153,.1625,s.high]:levels.map(k=>s.low+(s.high-s.low)*k);
+    return {p,next:heights[j],prev:j===0?s.low:heights[j-1]};
+  }
+  for(let i=1;i<returnSections.length;i++){
+    const a=returnSections[i-1],b=returnSections[i];
+    face(bricks,at(a.toe,a.low),at(b.toe,b.low),at(b.brick,brickGrade(...b.brick)),at(a.brick,brickGrade(...a.brick)),'#ffffff',true);
+    for(let j=0;j<5;j++){
+      const l=slice(a,j),r=slice(b,j);
+      face(field,at(r.p,r.prev),at(r.p,r.next),at(l.p,l.next),at(l.p,l.prev),'#a79884');
+      if(j<4){
+        const lb=slice(a,j+1),rb=slice(b,j+1);
+        face(field,at(l.p,l.next),at(r.p,r.next),at(rb.p,r.next),at(lb.p,l.next),granite,true);
+      }
+    }
+  }
+  // Replace the former diagonal cut across the public upper apron with the
+  // photographed paved field. The Market-side boundary keeps the existing
+  // promenade seam. The southern join ends before the landscaped island.
+  const [south,bend,middle,corner]=returnSections;
+  const parkEdge=(z:number)=>-.184+(z+9.066)*.446/2.518;
+  const row=(p:Plan,west:number,flat:number,outer:number,high:number)=>
+    [at([west,p[1]],outer),at([flat,p[1]],high),at(p,high)];
+  const join=point(733,96);
+  const rows=[
+    [at(join,.116),at(join,upperPlazaY),at(join,upperPlazaY)],
+    row(mixPlan(join,corner.crest,(-10.48-join[1])/(corner.crest[1]-join[1])),-.27,.25,.116,upperPlazaY),
+    row(corner.crest,-.137,.27,.116,upperPlazaY),
+    row([middle.crest[0]+.009,-9.066],parkEdge(-9.066),.19,.116,upperPlazaY),
+    row(middle.crest,parkEdge(middle.crest[1]),.18,.117,upperPlazaY),
+    row(mixPlan(middle.crest,bend.crest,(-8.78-middle.crest[1])/(bend.crest[1]-middle.crest[1])),parkEdge(-8.78),.135,.139,upperPlazaY),
+    row(bend.crest,parkEdge(bend.crest[1]),.11,.139,upperPlazaY),
+    row(south.crest,parkEdge(south.crest[1]),.37,.139,south.high),
+    row([.50,-7.37],parkEdge(-7.37),parkEdge(-7.37)+.20,.139,.116),
+  ];
+  for(let i=1;i<rows.length;i++)for(let j=1;j<3;j++)
+    face(field,rows[i-1][j-1],rows[i-1][j],rows[i][j],rows[i][j-1],sidewalk,true);
+}
 function upperTerrace(field:Paving){
   // The photographed flight turns twice near the restaurant. Continuous mitered
   // step bands connect the upper granite terrace to the open brick court.
   const end=trace([[703,236],[724,192],[876,163],[890,128],[1007,108],[1165,178]]);
   const back=trace([[1180,136],[1009,55],[818,78],[733,96]]);
-  field.polygon([...end,...back],level(.163),sidewalk);
-  for(let i=1;i<end.length;i++){
+  field.polygon([returnSections[3].crest,...end.slice(2),...back],level(upperPlazaY),sidewalk);
+  for(let i=3;i<end.length;i++){
     const lerp=(a:Plan,b:Plan,t:number):Plan=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
     for(let j=0;j<4;j++){
       const l=lerp(stepFront[i-1],end[i-1],j/4),r=lerp(stepFront[i],end[i],j/4);
@@ -168,7 +240,8 @@ export function embarcaderoPlaza(){
   const [a,b]=marketEdge;
   const ramp=[a,b,[b[0]+.20,b[1]],[a[0]+.20,a[1]]];
   field.polygon(ramp,(x,z)=>.139-.023*Math.min(1,Math.max(0,(x-(a[0]+(z-a[1])*(b[0]-a[0])/(b[1]-a[1])))/.20)),sidewalk);
-  bricks.polygon(brickBoundary,brickGrade,'#ffffff',true);
+  bricks.polygon([...returnSections.map(s=>s.brick),...brickBoundary.slice(4,-2)],brickGrade,'#ffffff',true);
+  artistReturn(field,bricks);
   upperTerrace(field);
   // The two green lawns flank the round stone landing, visible between Market
   // and the fountain. Their mapped edges preserve the diagonal access walks.

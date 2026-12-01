@@ -1,3 +1,4 @@
+import {upperPlazaY} from '../app/plaza-levels.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -124,7 +125,7 @@ test('the Embarcadero Plaza art row stands above the lower court and clears the 
       ray.set(new THREE.Vector3(x,1,z),down);
       const top=ray.intersectObjects(paved,false)[0];
       assert.equal(top?.object.name,'Granite terraces, lawns and walks');
-      assert.ok(Math.abs(top.point.y-.116)<.00001,'canopy corner crosses the terrace step');
+      assert.ok(Math.abs(top.point.y-upperPlazaY)<.00001,'canopy corner crosses the terrace step');
     }
   }
   assert.equal(footprints.length,5);
@@ -133,9 +134,9 @@ test('the Embarcadero Plaza art row stands above the lower court and clears the 
   const counters=section(open.boxes,'artist').filter(m=>Math.abs(width(m)-.128)<1e-5&&Math.abs(m[5]-.007)<1e-5);
   assert.equal(counters.length,7);
   for(const m of counters){
-    assert.ok(Math.abs((m[13]+m[5]/2-.116)/.06-.925)<.001);
+    assert.ok(Math.abs((m[13]+m[5]/2-upperPlazaY)/.06-.925)<.001);
     ray.set(new THREE.Vector3(m[12],1,m[14]),down);
-    assert.ok(Math.abs(ray.intersectObjects(paved,false)[0].point.y-.116)<.00001);
+    assert.ok(Math.abs(ray.intersectObjects(paved,false)[0].point.y-upperPlazaY)<.00001);
   }
   const roofWidths=section(open.roofs,'artist').map(width).sort((a,b)=>a-b);
   for(const [i,expected] of [.156*.78,.156*.78,.156,.156,.18].entries())
@@ -322,7 +323,7 @@ test('the baked waterfront keeps populated farmers market batches in the opening
   }
   assert.equal(prints.length,1);
   boxes.getMatrixAt(prints[0],matrix);
-  const aim=new THREE.Vector3().setFromMatrixPosition(matrix),eye=new THREE.Vector3(.28,.216,-8.74);
+  const aim=new THREE.Vector3().setFromMatrixPosition(matrix),eye=new THREE.Vector3(.28,upperPlazaY+.100,-8.74);
   const printRay=new THREE.Raycaster(eye,aim.clone().sub(eye).normalize());
   const hit=printRay.intersectObjects(market.root.children,false)[0];
   assert.ok(hit?.object===boxes&&hit.instanceId===prints[0],'open sightline to held print');
@@ -390,6 +391,8 @@ test('four shoppers walk separate aisles and stop within reach of goods at both 
 test('the print and clothing racks meet plaza grade and every display clears both crossing parties',async()=>{
   const {plazaCrossingCount,plazaCrossingPose}=await import('../app/plaza-walkers.ts');
   const {signalPeriod}=await import('../app/waterfront-signals.ts');
+  const {embarcaderoPlaza,plazaStandingHeight}=await import('../app/embarcadero-plaza.ts');
+  const plaza=embarcaderoPlaza();
   const market=createFerryMarket(),matrix=new THREE.Matrix4(),objects=[];
   market.update(+at('2026-11-21T20:00Z'));
   let frameFeet=0;
@@ -401,7 +404,9 @@ test('the print and clothing racks meet plaza grade and every display clears bot
       const b=batch.geometry.boundingBox.clone().applyMatrix4(matrix);
       objects.push(b);
       if(m[14]>-8.78&&m[14]<-8.32&&Math.abs(width(m)-.003)<1e-6&&m[5]>.1){
-        assert.ok(Math.abs(b.min.y-.116)<.0001);
+        const support=Math.max(...[b.min.x,b.max.x].flatMap(x=>
+          [b.min.z,b.max.z].map(z=>plazaStandingHeight(plaza,x,z))));
+        assert.ok(Math.abs(b.min.y-support)<.00001,'rack or canopy upright misses paving at '+m[12]+','+m[14]);
         frameFeet++;
       }
     }

@@ -69,3 +69,21 @@ test('La Chiffonnière has the 22-foot cut silhouette and two feet on its plinth
     for(const [u,v] of [[422,910],[318,193],[486,197],[245,316],[610,558]])assert.ok(!seen(u,v));
   }
 });
+
+test('Osha terrace and the seven artist pitches share the surveyed upper paving above the bent brick-facing stair',async()=>{
+  const {fourCenterDiningFloor}=await import('../app/four-center-retail.ts');
+  const floor=(x,z)=>hit(stone,80*(x+8),80*(z+12));
+  for(const [x,z] of [[.71,-9.87],[.69,-9.63],[.66,-9.39],[.63,-9.15],[.57,-8.91],[.42,-8.67],[.30,-8.43]]){
+    const rise=(fourCenterDiningFloor-floor(x,z))/.06;
+    assert.ok(rise>.25&&rise<.36,'patio-to-pitch fall at '+x+','+z+' was '+rise);
+  }
+  for(const [z,crest,toe] of [[-8.12,.40,.53],[-8.75,.60,.76],[-9.2,.86,1.10]]){
+    const approach=Array.from({length:81},(_,i)=>{
+      const x=crest+(toe-crest)*i/80;
+      return Math.max(floor(x,z)??0,hit(brick,80*(x+8),80*(z+12))??0);
+    });
+    const drops=approach.slice(1).map((h,i)=>approach[i]-h).filter(d=>d>.003);
+    assert.equal(drops.length,3,'three noses on the western return at '+z);
+    for(const d of drops)assert.ok(d/.06>.08&&d/.06<.20,'riser height at '+z);
+  }
+});
