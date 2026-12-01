@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {addPierNineFront,addPierNineRoof,pierNineDepth} from './pier-nine-front.ts';
+import {addPierNineSouth,pierNineSouthEndZ} from './pier-nine-south.ts';
 import {ferryWalkLens} from './ferry-walk-lights.ts';
 import {addWaterfrontRestaurantFront,addWaterfrontRestaurantSouthEnd,addWaterfrontRestaurantShell,restaurantCoping,restaurantFasciaHeight,restaurantStreetRoof} from './waterfront-restaurant.ts';
 import {staticBoxes} from './static-boxes.ts';
@@ -98,7 +100,15 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
     const face=new THREE.Group();face.position.set(mx,0,mz);face.rotation.y=Math.atan2(nx,nz);root.add(face);face.updateWorldMatrix(true,false);
     const exposed=facadeExposure(face,b.p,peers,[.03,.08],(n,y)=>n.h>y+.005&&y>(n.minH||0)-.005);
     const pane=(x:number,y:number,w:number,h:number)=>{if(![-w/2,0,w/2].every(dx=>exposed(x+dx,y)))return;box(w+.014,h+.014,.023,x,y,.026,dark,face);const p=face.localToWorld(new THREE.Vector3(x,y,.044));windows.push({x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w,h});};
-    const band=(y:number,h:number,d:number,c:string)=>{const n=Math.ceil(len/.17);let start=-1;for(let i=0;i<=n;i++){const open=i<n&&exposed(-len/2+(i+.5)*len/n,y);if(open&&start<0)start=i;if(!open&&start>=0){box((i-start)*len/n,h,d,-len/2+(start+i)*len/n/2,y,.039,c,face);start=-1;}}};
+    const band=(y:number,h:number,d:number,c:string,startX=-len/2)=>{
+      const width=len/2-startX;if(width<=0)return;
+      const n=Math.ceil(width/.17);let start=-1;
+      for(let i=0;i<=n;i++){
+        const open=i<n&&exposed(startX+(i+.5)*width/n,y);
+        if(open&&start<0)start=i;
+        if(!open&&start>=0){box((i-start)*width/n,h,d,startX+(start+i)*width/n/2,y,.039,c,face);start=-1;}
+      }
+    };
     faces.push({face,len,nx,nz,pane,band,exposed});
     if(profile==='pier'||profile==='bulkhead')continue;
     if(profile==='steuart-brick'){
@@ -335,11 +345,21 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
     // Every pier's street front faces inland; the long shed sides retain cargo bays.
     const front=faces.filter(f=>f.nz<-.45&&f.len>.8).sort((a,b)=>a.face.position.z-b.face.position.z)[0];
     for(const f of faces){const {len,face,pane,band}=f;if(len<.35)continue;
-      band(b.h+.012,.035,.085,cream);
+      if(pier===9&&f===front)continue;
+      // On the south wall, local +X runs bayward. Resume the common shed
+      // beyond the last surveyed high light, keeping bay centers on their grid.
+      const south=pier===9&&f.nx<-.5&&face.position.x<37.2;
+      const start=south?Math.max(-len/2,(pierNineSouthEndZ-face.position.z)/-f.nx):-len/2;
+      if(start>=len/2)continue;
+      band(b.h+.012,.035,.085,cream,start);
       const bays=Math.max(1,Math.round(len/(bulkhead?.46:.68))),step=len/bays;
-      for(let i=0;i<bays;i++){const x=-len/2+(i+.5)*step;pane(x,b.h*.43,Math.min(step*.64,.42),b.h*.63);box(.030,b.h-.04,.057,x-step*.46,b.h/2,.032,'#c7c7b3',face);}
+      for(let i=0;i<bays;i++){
+        const x=-len/2+(i+.5)*step,w=Math.min(step*.64,.42);
+        if(x-w/2>=start)pane(x,b.h*.43,w,b.h*.63);
+        if(x-step*.46>=start)box(.030,b.h-.04,.057,x-step*.46,b.h/2,.032,'#c7c7b3',face);
+      }
       if(!bulkhead&&f!==front&&len>3){
-        for(let y=.15;y<b.h-.04;y+=.11)band(y,.008,.014,'#b9beae');
+        for(let y=.15;y<b.h-.04;y+=.11)band(y,.008,.014,'#b9beae',start);
       }
     }
     const arch=(x:number,w:number,h:number,face:THREE.Group)=>{
@@ -348,7 +368,11 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
       for(const side of [-1,1])box(.065,h-w/2,.10,x+side*(w/2+.034),.05+(h-w/2)/2,.10,cream,face);
       box(.020,h,.022,x,.05+h/2,.115,'#7e9186',face);box(w,.020,.026,x,h*.36,.115,'#7e9186',face);
     };
-    if(front){const {face,len}=front;
+    if(pier===9&&front){
+      addPierNineFront(front.face,front.len,mesh,text);
+      addPierNineRoof(front.face,front.len,b.p,b.h,mesh);
+      addPierNineSouth(root,mesh);
+    }else if(front){const {face,len}=front;
       const mission=pier===26||pier===28,h=mission?Math.min(1.14,b.h):pier===24?.58:.90;
       if(bulkhead){
         for(const x of [-len*.3,len*.3]){box(1.05,.80,.24,x,.40,-.07,'#d1c9b2',face);arch(x,.46,.56,face);text(x<0?'PIER 3':'PIER 1 1/2',.082,x,.71,.12,face);}
@@ -368,6 +392,7 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
       const longest=faces.reduce((a,b)=>a.len>b.len?a:b),axis=new THREE.Vector2(longest.nz,-longest.nx),projection=b.p.map(p=>p[0]*axis.x+p[1]*axis.y),lo=Math.min(...projection),hi=Math.max(...projection);
       const perp=new THREE.Vector2(-axis.y,axis.x),lateral=b.p.map(p=>p[0]*perp.x+p[1]*perp.y),mid=(Math.min(...lateral)+Math.max(...lateral))/2;
       for(let t=lo+.6;t<hi-.35;t+=.62){const x=axis.x*t+perp.x*mid,z=axis.y*t+perp.y*mid;if(!insideBuilding(x,z,b.p))continue;
+        if(pier===9&&pierNineDepth(x,z)<60)continue;
         const monitor=box(.29,.14,.58,x,b.h+.055,z,'#b9c3b9');monitor.rotation.y=Math.atan2(axis.x,axis.y);const cap=box(.39,.025,.60,x,b.h+.138,z,'#899b97');cap.rotation.y=monitor.rotation.y;
         if(pier===15)for(const side of [-1,1]){const px=x+perp.x*.64*side,pz=z+perp.y*.64*side;if(!insideBuilding(px,pz,b.p))continue;const solar=box(.76,.025,.56,px,b.h+.04,pz,'#5a7680');solar.rotation.y=monitor.rotation.y;}
       }

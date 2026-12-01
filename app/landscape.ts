@@ -84,6 +84,7 @@ import {createEmbarcaderoCenter} from './embarcadero-center.ts';
 import {cupidsSpan,knollHeight,rinconGrass,rinconKnoll,rinconPoint,rinconUplights} from './rincon-park.ts';
 import {createBridgeTraffic} from './traffic-batches.ts';
 import {streetVehicleMaterial} from './street-vehicles.ts';
+import {pierNineShellPlan} from './pier-nine-front.ts';
 import {architectureProfile,referenceColor,refineReferenceMassing,referenceArchitecture} from './reference-architecture.ts';
 import {isMooredVessel,mooredVessel,pierThreeFloat} from './moored-vessels.ts';
 import {paintedLight} from './gouache-light.ts';
@@ -375,7 +376,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     }
     if((ribbed||hotel)&&!reference)
       downtownBuilding(mesh,b,h,buildingParents.has(b.id),color);
-    else if(reference!=='waterfront')mesh(footprintGeometry(b.p,h-minH),color,0,minH,0);
+    else if(reference!=='waterfront')mesh(footprintGeometry(b.id===25478417?pierNineShellPlan(b.p):b.p,h-minH),color,0,minH,0);
     if(detailedWaterfrontNames.has(b.name)){const detail=waterfrontLandmark(b,font);root.add(detail.root);windowPositions.push(...detail.windows);}
     if(characterBuildings.has(b.name)){const detail=buildingCharacter(b,detailedBuildings,font);root.add(detail.root);windowPositions.push(...detail.windows);}
     if(reference){const detail=referenceArchitecture(b,detailedBuildings,font);root.add(detail.root);windowPositions.push(...detail.windows);}
