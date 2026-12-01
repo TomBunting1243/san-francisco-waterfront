@@ -66,3 +66,25 @@ test('transparent glass returns, upper wire, playable side entrances and low sag
     assert.equal(mesh.geometry.attributes.panelType.count,kind.count);
   }
 });
+
+test('original green platforms and inward-facing floodlight heads read above the shared brick plaza',()=>{
+  for(const [i,court] of courts.entries()){
+    const pos=court.getObjectByName('Supported turf and skirt').geometry.attributes.position;
+    const a=coords(pos,0),b=coords(pos,1),d=coords(pos,3),center=b.clone().lerp(d,.5);
+    const long=d.clone().sub(a).normalize(),across=b.clone().sub(a).normalize();
+    const frame=court.getObjectByName('Cage frame and net tape').geometry.attributes.position;
+    const heads=new Set();
+    for(let k=0;k<frame.count;k++){
+      const relative=coords(frame,k).sub(center).divideScalar(.06);
+      if(relative.y<5.8)continue;
+      const l=relative.dot(long),w=relative.dot(across);
+      assert.ok(Math.abs(Math.abs(l)-6)<.3&&Math.abs(w)>4&&Math.abs(w)<4.8);
+      heads.add(Math.sign(l)+','+Math.sign(w));
+    }
+    assert.equal(heads.size,i<2?4:0);
+    for(let k=0;k<4;k++){
+      const v=coords(pos,k),rise=(v.y-plazaStandingHeight(plaza,v.x,v.z))/.06;
+      assert.ok(i<2?rise>=.49&&rise<.58:rise>.19&&rise<.25);
+    }
+  }
+});

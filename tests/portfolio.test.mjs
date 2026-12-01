@@ -829,11 +829,13 @@ test('Vaillancourt uses square precast courses and fourteen spillways above a lo
   assert.ok(vaillancourtPoolContains(4.65,-8.12));
   assert.ok(!vaillancourtPoolContains(4.65,-10));
   assert.equal(fountain.getObjectsByProperty('name','Overlook access stair').length,2);
-  assert.equal(fountain.getObjectsByProperty('name','Concrete lily pad').length,17);
+  assert.equal(fountain.getObjectsByProperty('name','Concrete lily pad').length,31);
+  fountain.updateWorldMatrix(true,true);
+  const localWater=new THREE.Box3().setFromObject(pool).max.y-fountain.position.y;
   const fallPositions=spillways.geometry.getAttribute('position');
   for(const {start,count} of spillways.userData.outlets){
     const heights=Array.from({length:count},(_,i)=>fallPositions.getY(start+i));
-    assert.ok(Math.abs(Math.min(...heights)+.013)<.0001 && Math.max(...heights)>-.007,
+    assert.ok(Math.abs(Math.min(...heights)-localWater)<.0001 && Math.max(...heights)>localWater+.006,
       'Each falling sheet must reach the surface from its own outlet');
   }
   const weathered=fountain.getObjectsByProperty('name','Architectural cast concrete');

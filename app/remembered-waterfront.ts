@@ -3,7 +3,7 @@ import {hillsPalomino} from './hills-plaza.ts';
 import * as THREE from 'three';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
 import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
-import {basinOutline,fountainCourses,observationDecks,planPoint,screenRuns,tubeWidth} from './vaillancourt-plan.ts';
+import {basinOutline,fountainCourses,observationDecks,planPoint,screenRuns,tubeWidth,fountainPads,plazaBrickGrade,fountainWaterY} from './vaillancourt-plan.ts';
 import {footprintGeometry} from './sf-map.ts';
 import {createFountainWater} from './fountain-flow.ts';
 
@@ -14,7 +14,19 @@ type XYZ=[number,number,number];
 const fountainSite=[5.26,.118,-8.22] as const;
 const fountainYaw=.171;
 const fountainBasin=basinOutline;
-const poolOutline=fountainBasin.map(([x,z])=>[x*.907,z*.907]);
+// Offset parallel to each side. A radial shrink makes the lower walk thinner
+// at the corners and gives different widths on neighboring ground transects.
+function insetFountain(distance:number){
+  const normals=fountainBasin.map(([x,z],i)=>{
+    const [bx,bz]=fountainBasin[(i+1)%fountainBasin.length];
+    return new THREE.Vector2(z-bz,bx-x).normalize();
+  });
+  return fountainBasin.map(([x,z],i)=>{
+    const n=normals[i],bisector=n.clone().add(normals[(i+normals.length-1)%normals.length]);
+    bisector.multiplyScalar(distance/bisector.dot(n));return [x+bisector.x,z+bisector.y];
+  });
+}
+const poolOutline=insetFountain(.06*2.27);
 export const fountainPavingCut=fountainBasin.map(([x,z])=>[
   fountainSite[0]+x*Math.cos(fountainYaw)+z*Math.sin(fountainYaw),
   fountainSite[2]-x*Math.sin(fountainYaw)+z*Math.cos(fountainYaw),
@@ -94,39 +106,64 @@ export function createRememberedWaterfront(font:Font,waterTime={value:0},nightIn
   fountain.rotation.y=fountainYaw;
   const cement=['#b9afa2','#b2a99c','#c1b8a9','#bdb3a4'];
   const shadow='#514f44', mortar='#a39e90', stairMetal='#686d61';
-  const basinHeight=-.013;
+  const basinHeight=fountainWaterY-fountainSite[1];
   const pool=mesh(footprintGeometry(poolOutline,.054),'#60928d',0,basinHeight-.054,0,fountain);
   pool.name='Sunken fountain pool';
-
-  // Continuous mitred treads and risers form the basin edge. Each corner shares
-  // its exact plan vertex with the next side, including the sloping east bank.
-  const bankLevels=[[1,.022],[.974,.012],[.941,.001],[.907,basinHeight]];
-  for(let i=1;i<bankLevels.length;i++){
-    const [outside,upper]=bankLevels[i-1],[inside,lower]=bankLevels[i];
-    const positions:number[]=[];
-    const triangle=(a:XYZ,b:XYZ,c:XYZ)=>positions.push(...a,...b,...c);
-    for(let j=0;j<fountainBasin.length;j++){
-      const a=fountainBasin[j],b=fountainBasin[(j+1)%fountainBasin.length];
-      const at=(p:number[],scale:number,y:number):XYZ=>[p[0]*scale,y,p[1]*scale];
-      const outerA=at(a,outside,upper),outerB=at(b,outside,upper);
-      const innerA=at(a,inside,upper),innerB=at(b,inside,upper);
-      const lowA=at(a,inside,lower),lowB=at(b,inside,lower);
-      triangle(outerA,innerB,outerB);triangle(outerA,innerA,innerB);
-      triangle(innerA,lowB,innerB);triangle(innerA,lowA,lowB);
+  // The plaza-facing curb stands 6–8 inches above the brick. The broad
+  // inner bench is a separate lower walk in the 2025 city survey and B23
+  // sections. Neither water nor tread tops follow the slope of the plaza.
+  const lowerWalk=basinHeight+.1524*.06;
+  const crest=insetFountain(.06*.65);
+  const brick=(p:number[])=>plazaBrickGrade(
+    fountainSite[0]+p[0]*Math.cos(fountainYaw)+p[1]*Math.sin(fountainYaw),
+    fountainSite[2]-p[0]*Math.sin(fountainYaw)+p[1]*Math.cos(fountainYaw))-fountainSite[1];
+  const coping:number[][]=[[],[],[]];
+  function bankQuad(layer:number,a:XYZ,b:XYZ,c:XYZ,d:XYZ){coping[layer].push(...a,...b,...c,...a,...c,...d);}
+  const at=(p:number[],y:number):XYZ=>[p[0],y,p[1]];
+  for(let j=0;j<fountainBasin.length;j++){
+    const k=(j+1)%fountainBasin.length,a=fountainBasin[j],b=fountainBasin[k],ia=crest[j],ib=crest[k],pa=poolOutline[j],pb=poolOutline[k];
+    const rear=j<2;
+    const outside=(p:number[])=>brick(p)-.010;
+    const cap=(p:number[])=>rear?brick(p):brick(p)+.1778*.06;
+    const rearWalk=brick(j===2?a:b);
+    bankQuad(0,at(a,outside(a)),at(a,cap(a)),at(b,cap(b)),at(b,outside(b)));
+    bankQuad(0,at(a,cap(a)),at(ia,cap(a)),at(ib,cap(b)),at(b,cap(b)));
+    if(rear){
+      bankQuad(1,at(ia,cap(a)),at(pa,cap(a)),at(pb,cap(b)),at(ib,cap(b)));
+      bankQuad(2,at(pa,cap(a)),at(pa,basinHeight-.014),at(pb,basinHeight-.014),at(pb,cap(b)));
+      continue;
     }
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    g.computeVertexNormals();mesh(g,cement[i%cement.length],0,0,0,fountain).name='Mitred fountain basin coping';
+    // The two short approaches at the ends of the U descend from the rear
+    // paving. The long court-facing side keeps its unbroken lower landing.
+    if(j===2)bankQuad(0,at(a,cap(a)),at(a,rearWalk),at(ia,rearWalk),at(ia,cap(a)));
+    if(j===4)bankQuad(0,at(b,rearWalk),at(b,cap(b)),at(ib,cap(b)),at(ib,rearWalk));
+    const length=Math.hypot(ib[0]-ia[0],ib[1]-ia[1]);
+    const flight=.06*.35/length;
+    const bounds=j===2?[0,flight,2*flight,1]:
+      j===4?[0,1-2*flight,1-flight,1]:[0,1];
+    const lerp=(p:number[],q:number[],t:number)=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
+    let previous=lowerWalk;
+    for(let i=1;i<bounds.length;i++){
+      const u=bounds[i-1],v=bounds[i],e=lerp(ia,ib,u),f=lerp(ia,ib,v),g=lerp(pa,pb,u),h=lerp(pa,pb,v);
+      const stair=j===2?3-i:j===4?i-1:0;
+      const y=lowerWalk+(rearWalk-lowerWalk)*stair/2;
+      const ca=THREE.MathUtils.lerp(cap(a),cap(b),u),cb=THREE.MathUtils.lerp(cap(a),cap(b),v);
+      if(y!==previous&&u>0){const corners:XYZ[]=[at(e,y),at(g,y),at(g,previous),at(e,previous)];if(y<previous)corners.reverse();bankQuad(1,corners[0],corners[1],corners[2],corners[3]);}
+      if(y!==ca||y!==cb)bankQuad(0,at(e,ca),at(e,y),at(f,y),at(f,cb));
+      bankQuad(1,at(e,y),at(g,y),at(h,y),at(f,y));
+      bankQuad(2,at(g,y),at(g,basinHeight-.014),at(h,basinHeight-.014),at(h,y));
+      previous=y;
+    }
   }
-  // Pedestals thread between the columns and the two galleries, from side to side.
-  const padTrace=[[491,655],[519,623],[545,593],[578,566],[602,535],[615,499],
-    [637,469],[661,440],[690,420],[721,396],[750,366],[775,336],[791,302],
-    [822,280],[855,266],[887,247],[916,223]];
-  const pads:XYZ[]=padTrace.map(([u,v])=>{const [x,z]=planPoint(u,v);return [x,.030,z];});
-  pads.forEach(([x,y,z],i)=>{
-    box(.055,.074,.055,x,y-.058,z,cement[1],fountain);
-    const pad=box(.081,.019,.073,x,y,z,cement[i%cement.length],fountain);
-    pad.name='Concrete lily pad';pad.rotation.y=.12+(i%4-1.5)*.20;
-  });
+  for(const [i,positions] of coping.entries()){
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.computeVertexNormals();mesh(geometry,cement[(i+1)%cement.length],0,0,0,fountain).name='Mitred fountain basin coping';
+  }
+  for(const {x,z,yaw} of fountainPads){
+    const stem=box(.031,.063,.031,x,lowerWalk-.044,z,cement[1],fountain);stem.rotation.y=yaw;
+    const pad=box(.070,.013,.070,x,lowerWalk-.0065,z,cement[2],fountain);
+    pad.rotation.y=yaw;pad.name='Concrete lily pad';
+  }
 
   type DuctSection={t:THREE.Vector3;u:THREE.Vector3;v:THREE.Vector3;length:number};
   const sectionsByColor=new Map<string,{positions:number[];pigment:number[]}>();
@@ -266,8 +303,8 @@ export function createRememberedWaterfront(font:Font,waterTime={value:0},nightIn
     const yaw=Math.atan2(bx-ax,bz-az),length=Math.hypot(bx-ax,bz-az)/count;
     for(let i=0;i<count;i++){
       const t=(i+.5)/count, x=ax+(bx-ax)*t,z=az+(bz-az)*t;
-      const h=.234+(i%4)*.006;
-      const post=group('Precast screen column',[x,0,z],fountain);post.rotation.y=yaw;
+      const h=brick([x,z])+(10+10/12)*.3048*.06-basinHeight;
+      const post=group('Precast screen column',[x,basinHeight,z],fountain);post.rotation.y=yaw;
       const wall=.012, d=length-.002,w=tubeWidth;
       for(const side of [-1,1]){
         box(wall,h,d,side*(w-wall)/2,h/2,0,cement[(i+1)%4],post);
@@ -276,26 +313,43 @@ export function createRememberedWaterfront(font:Font,waterTime={value:0},nightIn
       box(w-wall,.003,d-wall,0,h-.034,0,shadow,post);
     }
   }
-  for(const gallery of observationDecks){
-    const [x,z]=planPoint(...gallery.start as [number,number]);
-    const [bx,bz]=planPoint(...gallery.end as [number,number]);
-    const len=Math.hypot(bx-x,bz-z), g=group('Fountain overlook',[(x+bx)/2,0,(z+bz)/2],fountain);
-    g.rotation.y=Math.atan2(bx-x,bz-z);
-    box(.103,.025,len,0,.241,0,cement[2],g);
+  // Architectural sheet 7 calls for sixteen 9-inch treads and seventeen
+  // risers. The high grate finishes beside the screen at the deck datum.
+  for(const [index,gallery] of observationDecks.entries()){
+    const [x,z]=planPoint(gallery.foot[0],gallery.foot[1]);
+    const [bx,bz]=planPoint(gallery.toward[0],gallery.toward[1]);
+    const g=group('Fountain overlook',[x,brick([x,z]),z],fountain);g.rotation.y=Math.atan2(bx-x,bz-z);
+    const stair=group('Overlook access stair',[0,0,0],g);
+    const tread=.2286*.06,width=.91*.06,run=16*tread,guard=1.06*.06,landing=1.37*.06;
+    // The short upper grating bears on the outside wall of the adjoining
+    // concrete screen. Measure its reach in the frame of this flight.
+    const [start,end]:readonly [readonly [number,number],readonly [number,number],number]=screenRuns[index];
+    const [ax,az]=planPoint(...start),[ex,ez]=planPoint(...end);
+    const sin=Math.sin(g.rotation.y),cos=Math.cos(g.rotation.y);
+    const station=run+landing/2;
+    const t=(station-(ax-x)*sin-(az-z)*cos)/((ex-ax)*sin+(ez-az)*cos);
+    const sx=ax+(ex-ax)*t,sz=az+(ez-az)*t;
+    const center=(sx-x)*cos-(sz-z)*sin;
+    const bearing=center-Math.sign(center)*(tubeWidth/2-.006);
+    const outside=-Math.sign(center)*width/2;
+    const top=brick([sx,sz])-g.position.y+(10+10/12)*.3048*.06+.004;
+    const rise=top/17;
+    for(let i=0;i<16;i++){
+      const step=box(width,.003,tread,0,(i+1)*rise-.0015,(i+.5)*tread,'#b4ad98',stair);step.name='Open steel stair tread';
+    }
+    box(width,.005,1.17*.06,0,.001,-1.17*.06/2,'#a9a492',g).name='Lower overlook grate';
+    box(Math.abs(bearing-outside),.005,landing,(bearing+outside)/2,top-.0025,station,'#b4ad98',g).name='Upper overlook grate';
     for(const side of [-1,1]){
-      box(.006,.009,len,side*.052,.316,0,stairMetal,g);
-      for(let i=0;i<=12;i++)box(.005,.069,.005,side*.052,.284,len*(i/12-.5),stairMetal,g);
+      const dx=side*width/2;
+      beam([dx,0,0],[dx,top-.004,run],.006,stairMetal,stair);
+      beam([dx,guard+rise/2,0],[dx,top+guard,run],.0035,'#bdb49d',stair);
+      for(let i=0;i<16;i+=2)box(.0025,guard,.0025,dx,(i+1)*rise+guard/2,(i+.5)*tread,'#bdb49d',stair);
     }
-    const steps=group('Overlook access stair',[0,.022,len/2+.342],g);
-    for(let i=0;i<14;i++){
-      const y=i*.0172, z=-i*.0262;
-      box(.100,.008,.027,0,y,z,'#858879',steps);
-      if(i%3===0)for(const x of [-.052,.052])box(.005,.061,.005,x,y+.034,z,stairMetal,steps);
+    for(const dx of [outside,bearing]){
+      beam([dx,top+guard,run],[dx,top+guard,run+landing],.0035,'#bdb49d',g);
+      for(const f of [0,.5,1])box(.0025,guard,.0025,dx,top+guard/2,run+landing*f,'#bdb49d',g);
     }
-    for(const x of [-.052,.052]){
-      beam([x,-.004,0],[x,.220,-.342],.009,stairMetal,steps);
-      beam([x,.067,0],[x,.291,-.342],.006,stairMetal,steps);
-    }
+    beam([outside,top+guard,run+landing],[bearing,top+guard,run+landing],.0035,'#bdb49d',g);
   }
   // Pier 2's dining room occupies the open slot between the agriculture building and the ferry apron.
   // Its shortened service end leaves walkable connections to both adjacent gates.

@@ -7,9 +7,9 @@ import {FacadePanels,type FacadePoint} from './facade-panels.ts';
 // https://www.sfrecpark.org/m/newsflash/home/detail/2115
 // https://parkpadel.com/clubs/san-francisco
 export const padelSites=[
-  {name:'Round landing',x:3.2375,z:-8.15625,angle:2.374,turf:'#99ad54',skirt:'#637938',rise:.32},
-  {name:'Fountain',x:4.16875,z:-9.125,angle:-42.075,turf:'#a2b64e',skirt:'#637938',rise:.34},
-  {name:'October 2024',x:3.5275,z:-9.5149,angle:-42.075,turf:'#a5b994',skirt:'#3d4640',rise:.20},
+  {name:'Round landing',x:3.2375,z:-8.15625,angle:2.374,turf:'#99ad54',skirt:'#637938',rise:.50,lit:true},
+  {name:'Fountain',x:4.16875,z:-9.125,angle:-42.075,turf:'#a2b64e',skirt:'#637938',rise:.50,lit:true},
+  {name:'October 2024',x:3.5275,z:-9.5149,angle:-42.075,turf:'#a5b994',skirt:'#3d4640',rise:.20,lit:false},
 ] as const;
 const unit=.06,metal='#43504a',white='#e4e5d4';
 export const padelScreenName='Park Padel glass, wire cages and nets';
@@ -78,7 +78,8 @@ export function addParkPadel(plaza:THREE.Group,ground:(x:number,z:number)=>numbe
     for(const end of [-10,10]){
       panel(end,-5,end,5,0,3,0);panel(end,-5,end,5,3,4,1);
       for(const h of [3,4])beam(xyz(end,h,-5),xyz(end,h,5),.075,.075);
-      for(const w of [-5,5])beam(xyz(end,0,w),xyz(end,4,w),.10,.10);
+      const post=site.lit ? .16 : .10;
+      for(const w of [-5,5])beam(xyz(end,0,w),xyz(end,4,w),post,post);
       for(const w of [-3,-1,1,3]){
         beam(xyz(end,3,w),xyz(end,4,w),.035,.035);
         beam(xyz(end,0,w),xyz(end,3,w),.012,.012,'#798c7d');
@@ -92,16 +93,29 @@ export function addParkPadel(plaza:THREE.Group,ground:(x:number,z:number)=>numbe
         beam(xyz(10*sign,4,edge),xyz(6*sign,4,edge),.065,.065);
         beam(xyz(10*sign,3,edge),xyz(6*sign,3,edge),.065,.065);
         for(const l of [1,3.5,6])beam(xyz(l*sign,0,edge),xyz(l*sign,l===6?4:3,edge),.07,.07);
+        // Four light positions are legible in the original-court aerial.
+        // The walk photograph resolves the curved neck and paired flood heads.
+        if(site.lit){
+          const l=6*sign,inside=Math.sign(edge),stem=xyz(l,5.25,edge);
+          const elbow=xyz(l,5.67,edge-.18*inside),tip=xyz(l,5.93,edge-.54*inside);
+          beam(xyz(l,4,edge),stem,.083,.083);
+          beam(stem,elbow,.083,.083);
+          beam(elbow,tip,.083,.083);
+          for(const offset of [-.12,.12]){
+            beam(xyz(l+offset,5.95,edge-.48*inside),xyz(l+offset,5.90,edge-.79*inside),.19,.08);
+          }
+        }
       }
       beam(xyz(-6,3,edge),xyz(6,3,edge),.065,.065);
       panel(-1,edge,1,edge,2.2,3,1);
       beam(xyz(-1,2.2,edge),xyz(1,2.2,edge),.06,.06);
       beam(xyz(0,0,edge),xyz(0,.94,edge),.085,.085);
     }
-    for(let w=-5;w<5;w++){
+    // Four tape spans approximate the shallow sag to within 2.5 mm.
+    for(let w=-5;w<5;w+=2.5){
       const height=(d:number)=>.88+.04*(d/5)**2;
-      panel(0,w,0,w+1,.012,height(w),2,height(w+1));
-      beam(xyz(0,height(w)-.018,w),xyz(0,height(w+1)-.018,w+1),.018,.035,white);
+      panel(0,w,0,w+2.5,.012,height(w),2,height(w+2.5));
+      beam(xyz(0,height(w)-.018,w),xyz(0,height(w+2.5)-.018,w+2.5),.018,.035,white);
     }
     add(frames,'Cage frame and net tape');
   }

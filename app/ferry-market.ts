@@ -16,7 +16,7 @@ export function ferryMarketSchedule(at:Date){
 }
 
 type Stall='produce'|'flowers'|'info'|'tasting';
-type Site={x:number;z:number;floor:number;section:'front'|'rear'|'artist';approach?:'prints'|'shirts';stall?:Stall;turn?:boolean};
+type Site={x:number;z:number;floor:number;section:'front'|'rear'|'artist';art?:'shirts'|'frames'|'jewelry'|'miniatures'|'prints';shade?:'fly'|'umbrella'|'open';stall?:Stall;turn?:boolean};
 // Tent colors and activities come from the operator. Pitch assignments rotate.
 // https://foodwise.org/programs/seasonal-spotlight/
 // https://foodwise.org/markets/group-visits/
@@ -44,12 +44,14 @@ const sites:Site[]=[
   ...frontPitches.map(([x,stall])=>({x,z:-1.84,floor:.031,section:'front' as const,stall})),
   ...rearRows.flatMap(([z,row])=>row.map(x=>({x,z,floor:.096,section:'rear' as const,stall:'produce' as const}))),
   // SFAC Map 30 puts a row beside the lower plaza, between the Hyatt and the
-  // restroom/palms. The 2024 aerial locates the bend of the step. Set the tents
-  // back on the level paved side and face their counters into the upper aisle.
+  // restroom/palms. All seven counters face the level granite browsing aisle.
+  // The shelter mix is illustrative. The SFAC conduct guide allows umbrellas.
   // https://media.api.sf.gov/documents/Revolution_by_MarcoCochrane_B180_SFAC.pdf#page=18
-  ...[[.71,-9.87],[.69,-9.63],[.66,-9.39],[.63,-9.15],[.57,-8.91],[.42,-8.67],[.30,-8.43]]
-    .map(([x,z],i)=>({x,z,floor:.116,section:'artist' as const,turn:true,
-      approach:i===5?'prints' as const:i===6?'shirts' as const:undefined})),
+  ...([
+    [.71,-9.87,'shirts','fly'],[.69,-9.63,'frames','umbrella'],[.66,-9.39,'jewelry','open'],
+    [.63,-9.15,'shirts','fly'],[.57,-8.91,'miniatures','umbrella'],[.42,-8.67,'prints','fly'],
+    [.30,-8.43,'shirts','open'],
+  ] as const).map(([x,z,art,shade])=>({x,z,art,shade,floor:.116,section:'artist' as const,turn:true})),
   ...[-.94,-.55,-.16,.62,1.02,1.42].map((z,i)=>({x:-6.89,z,floor:.106,section:'rear' as const,
     stall:i===2?'flowers' as const:'produce' as const,turn:true})),
   {x:-5.84,z:-1.84,floor:.031,section:'front',stall:'produce'},
@@ -90,7 +92,7 @@ export function createFerryMarket(){
     lastState=key;activity=schedule;revision++;
     for(const mesh of batches)mesh.count=0;
     for(const [i,site] of sites.entries()){
-      const artist=site.section==='artist',printCounter=site.approach==='prints';
+      const artist=site.section==='artist',printCounter=site.art==='prints';
       const phase=clamp((schedule[site.section]-(i%5)*.018)/(1-(i%5)*.018));
       if(phase<=0)continue;
       function shape(mesh:THREE.InstancedMesh,x:number,y:number,z:number,w:number,h:number,d:number,color:string,rz=0,rx=0){
@@ -131,7 +133,9 @@ export function createFerryMarket(){
         person(0,-.104+counterShift,'#a96550',1);
       }else person(workerX,workerZ,coats[i%4]);
       const lift=range(phase,.23,.58),spread=range(phase,.33,.62);
-      const frame=.035+.095*lift,span=.021+.169*spread;
+      const frame=.035+.095*lift;
+      const openSpan=artist?(printCounter ? .18 : .156):.19;
+      const span=.021+(openSpan-.021)*spread;
       // Long farmers' tables fit beneath a rectangular fly. Keep the front-to-back
       // dimension and all four feet within the original strip of sidewalk.
       const depth=printCounter?span*.77:span;
@@ -140,12 +144,17 @@ export function createFerryMarket(){
       // shows isolated burgundy, blue and ochre flies in the rear rows.
       const rearCloth=site.section==='rear'?['#a95760','#66839a','#c0a05f'][i%11]:undefined;
       const cloth=artist?'#f6f4e8':site.stall==='info'?'#408456':site.stall==='tasting'?'#da7731':rearCloth??canvas[i%canvas.length];
-      if(phase>.18){
+      if(phase>.18&&site.shade==='umbrella'){
+        // A small square parasol on a weighted foot leaves the browsing side open.
+        shape(boxes,-.034,.004,.022,.032,.008,.032,steel);
+        shape(boxes,-.034,frame/2,.022,.003,frame,.003,steel);
+        shape(roofs,-.034,frame+.016,.022,span*.78,.032,span*.78,'#ded9cb');
+      }else if(phase>.18&&site.shade!=='open'){
         for(const dx of [-1,1])for(const dz of [-1,1]){
           const x=dx*width*.47,z=dz*depth*.47;
           shape(boxes,x,frame/2,z,.003,frame,.003,steel);
         }
-        const height=.022+.032*spread;
+        const height=.022+(artist ? .012 : .032)*spread;
         shape(roofs,0,frame+height/2,0,width,height,depth,cloth);
         for(const dz of [-1,1])shape(boxes,0,frame-.007,dz*depth*.49,width,.014,.002,cloth);
         for(const dx of [-1,1])shape(boxes,dx*width*.49,frame-.007,0,.002,.014,depth,cloth);
@@ -195,7 +204,19 @@ export function createFerryMarket(){
           shape(boxes,.015,.066,-.050+counterShift,.028,.002,.042,'#f1dfbf',0,.17);
           shape(boxes,.015,.0674,-.050+counterShift,.023,.001,.028,'#5c8681',0,.17);
         }
-      }else if(artist&&phase>.57&&i%3===1){
+      }else if(site.art==='miniatures'&&displayed){
+        // Commons 52432879, Kleinlercher, August 2016: decorated vehicles on a dark
+        // countercloth, with an exhibition certificate facing the customer.
+        shape(boxes,0,tableY+.0045,-.031,.128,.002,.048,'#48464a');
+        shape(boxes,0,tableY-.011,-.054,.128,.032,.002,'#48464a');
+        shape(boxes,0,tableY-.013,-.056,.018,.013,.001,'#e4dcc4');
+        for(const [j,x] of [-.044,-.015,.015,.044].entries()){
+          const color=['#a55d46','#9c793f','#497771','#b17550'][j];
+          shape(boxes,x,tableY+.009,-.034,.013,.007,.008,color);
+          shape(boxes,x,tableY+.014,-.034,.011,.003,.007,'#515c59');
+          shape(boxes,x,tableY+.0165,-.034,.014,.002,.009,color);
+        }
+      }else if(site.art==='frames'&&phase>.57){
         for(let k=0;k<4;k++){
           const x=(k-1.5)*.029;
           shape(boxes,x,.082,-.036,.025,.047,.003,wood,-.04);
@@ -203,14 +224,14 @@ export function createFerryMarket(){
           shape(boxes,x,.084,-.041,.017,.025,.001,['#6a8d90','#c69469','#878562','#586e81'][k]);
           shape(boxes,x,.079,-.042,.016,.006,.001,'#475c5e');
         }
-      }else if(artist&&phase>.57&&i%3===2){
+      }else if(site.art==='jewelry'&&phase>.57){
         for(let k=0;k<3;k++){
           const x=(k-1)*.039;shape(boxes,x,.059,-.03,.035,.004,.029,'#595b58');
           shape(rounds,x,.078,-.018,.023,.033,.012,'#474848');
           for(const side of [-1,1])shape(boxes,x+side*.004,.081,-.024,.0017,.014,.0015,'#d0ae71',-side*.34);
           shape(rounds,x,.074,-.025,.005,.006,.003,'#c4a275');
         }
-      }else if(artist&&phase>.57){
+      }else if(site.art==='shirts'&&phase>.57){
         // The plaza sells original silk-screened city apparel as well as prints
         // and jewelry. Display the shirt fronts on the back rail.
         // https://www.cityartapparel.com/about

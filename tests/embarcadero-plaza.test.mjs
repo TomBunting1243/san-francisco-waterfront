@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {FontLoader} from 'three/addons/loaders/FontLoader.js';
 import fontData from '../app/harbor-font.json' with {type:'json'};
 import {embarcaderoPlaza} from '../app/embarcadero-plaza.ts';
-import {createRememberedWaterfront} from '../app/remembered-waterfront.ts';
+import {createRememberedWaterfront,fountainPavingCut} from '../app/remembered-waterfront.ts';
 import {screenRuns,planPoint} from '../app/vaillancourt-plan.ts';
 
 const plaza=embarcaderoPlaza(),fountain=createRememberedWaterfront(new FontLoader().parse(fontData)).getObjectByName('Vaillancourt Fountain');
@@ -43,7 +43,12 @@ test('the original drawing registers at the three observed concrete screen ends;
   }
   const steps=fountain.getObjectsByProperty('name','Mitred fountain basin coping');
   assert.equal(steps.length,3);
-  for(const step of steps)assert.equal(step.geometry.attributes.position.count,5*12);
+  const inside=new THREE.Vector3(5.26,0,-8.22);
+  for(const [x,z] of fountainPavingCut){
+    const edge=new THREE.Vector3(x,0,z).lerp(inside,.008);
+    const hits=new THREE.Raycaster(new THREE.Vector3(edge.x,1,edge.z),down).intersectObjects(steps);
+    assert.ok(hits.length,'the joined coping covers each corner of the surveyed outline');
+  }
   assert.equal(fountain.getObjectByName('Fountain spillways').userData.outlets.length,14);
 });
 

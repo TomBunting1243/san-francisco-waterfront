@@ -68,7 +68,7 @@ test('both market crews reverse setup at 2 pm and leave by 2:30 Pacific; artists
   for(const still of [false,true]){
     const clear=scene(market,'2026-11-21T22:30Z',still);
     for(const key of ['roofs','boxes','people'])assert.ok(clear[key].length&&clear[key].every(m=>m[14]<-6));
-    assert.equal(clear.roofs.length,7);
+    assert.equal(clear.roofs.length,5);
   }
   const night=scene(market,'2026-11-21T08:00Z');
   assert.ok(market.root.children.every(m=>!m.visible));
@@ -78,7 +78,7 @@ test('fixed-plaza pitches wrap around the south end without obstructing the ferr
   const market=createFerryMarket(),s=scene(market,'2026-11-21T20:00Z');
   const rear=s.roofs.filter(m=>m[14]>2),south=s.roofs.filter(m=>m[12]<-6.2&&m[14]>-1.2&&m[14]<1.8);
   assert.equal(rear.length,27);assert.equal(south.length,7);
-  assert.equal(section(s.roofs,'front').length,15);assert.equal(section(s.roofs,'artist').length,7);
+  assert.equal(section(s.roofs,'front').length,15);assert.equal(section(s.roofs,'artist').length,5);
   const root=new THREE.Group(),terminal=buildFerryTerminal((g,c,x,y,z,parent)=>{
     const mesh=new THREE.Mesh(g);mesh.position.set(x,y,z);parent.add(mesh);return mesh;
   },root);
@@ -127,7 +127,19 @@ test('the Embarcadero Plaza art row stands above the lower court and clears the 
       assert.ok(Math.abs(top.point.y-.116)<.00001,'canopy corner crosses the terrace step');
     }
   }
-  assert.equal(footprints.length,7);
+  assert.equal(footprints.length,5);
+  // Count counters independently of roofs: two artists use open displays.
+  const open=scene(market,'2026-11-21T20:00Z');
+  const counters=section(open.boxes,'artist').filter(m=>Math.abs(width(m)-.128)<1e-5&&Math.abs(m[5]-.007)<1e-5);
+  assert.equal(counters.length,7);
+  for(const m of counters){
+    assert.ok(Math.abs((m[13]+m[5]/2-.116)/.06-.925)<.001);
+    ray.set(new THREE.Vector3(m[12],1,m[14]),down);
+    assert.ok(Math.abs(ray.intersectObjects(paved,false)[0].point.y-.116)<.00001);
+  }
+  const roofWidths=section(open.roofs,'artist').map(width).sort((a,b)=>a-b);
+  for(const [i,expected] of [.156*.78,.156*.78,.156,.156,.18].entries())
+    assert.ok(Math.abs(roofWidths[i]-expected)<1e-5,'artist shelter width');
   const feet=[];
   for(let i=0;i<parts.count;i++){
     parts.getMatrixAt(i,matrix);
@@ -138,7 +150,7 @@ test('the Embarcadero Plaza art row stands above the lower court and clears the 
     assert.ok(floor&&Math.abs(floor.point.y-box.min.y)<.00001,'canopy foot meets level paving');
     feet.push(box.min.y);
   }
-  assert.equal(feet.length,28);
+  assert.equal(feet.length,14);
 });
 test('outdoor tables follow documented storefronts and leave the passenger routes and market aisles open',async()=>{
   const {ferryPatios}=await import('../app/ferry-patios.ts');
@@ -393,7 +405,7 @@ test('the print and clothing racks meet plaza grade and every display clears bot
       }
     }
   }
-  assert.equal(frameFeet,12,'eight awning posts and four clothes-rail uprights');
+  assert.equal(frameFeet,8,'four awning posts and four clothes-rail uprights');
   for(let t=0;t<signalPeriod*2;t+=.125)for(let i=0;i<plazaCrossingCount;i++){
     const p=plazaCrossingPose(t,i);
     assert.ok(objects.every(b=>Math.hypot(Math.max(0,b.min.x-p.x,p.x-b.max.x),

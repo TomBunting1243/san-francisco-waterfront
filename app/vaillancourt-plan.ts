@@ -12,10 +12,25 @@ export const basinOutline=[[316,803],[717,116],[1642,172],[1543,674],[927,1050]]
 export const screenRuns=[
   [[368,770],[744,157],18],[[744,157],[1563,221],20],
 ] as const;
+// Architecture sheet 7 locates the first tread and the bearing toward the
+// upper grate. Both flights rise toward the bend between the concrete screens.
 export const observationDecks=[
-  {start:[417,574],end:[578,306],inward:[.86,.51]},
-  {start:[911,104],end:[1200,127],inward:[-.08,1]},
+  {foot:[474,520],toward:[552,389]},
+  {foot:[1198,144],toward:[1070,134]},
 ];
+const padRows=[
+  {n:14,a:[466,764.5],b:[762.3,303.7]},
+  {n:3,a:[794.6,268.2],b:[882,275.2]},
+  {n:6,a:[929.6,241.6],b:[1150.2,260.6]},
+  {n:8,a:[1190,299.3],b:[1498,324.4]},
+];
+// Pool coping sheet S2, registered at both exposed ends in the 2024 ortho.
+export const fountainPads=padRows.flatMap(({n,a,b})=>Array.from({length:n},(_,i)=>{
+  const f=i/(n-1),[x,z]=planPoint(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f);
+  return {x,z,yaw:Math.atan2(a[0]-b[0],a[1]-b[1])};
+}));
+export const plazaBrickGrade=(x:number,z:number)=>.127-.0012*(x-2)+.0008*(z+8);
+export const fountainWaterY=.094;
 const runs:{id:string;stations:Station[];fall:boolean}[]=[];
 function trace(id:string,stations:Station[],fall=true){runs.push({id,stations,fall});}
 // Starting at the corner and following the eastern screen. Side arms rise at
@@ -25,7 +40,9 @@ trace('EC lower',[[832,164,142],[823,279,142]]);
 trace('EF',[[960,171,-20],[960,171,182],[951,264,182],[946,355,47]],false);
 trace('EF transverse',[[965,64,183],[952,263,183],[1065,271,183]]);
 trace('EJ',[[1134,184,-20],[1134,184,184],[1121,351,313],[1100,570,32]]);
-trace('EJ brace',[[1224,486,-12],[1224,486,41],[1109,464,110]],false);
+// Sculpture sheet S4 shows the foot behind the low end of the A. The
+// square side outlet crosses the plane of the brace above the pool.
+trace('EJ brace',[[1118,400,-12],[1118,400,20],[1110,466,57],[1224,476,57]],false);
 trace('EL',[[1215,190,-18],[1215,190,140],[1344,200,140],[1344,200,63]]);
 trace('EO',[[1348,204,-20],[1348,204,166],[1340,291,223],[1226,346,301],[1229,395,235]]);
 // Bent north screen. The free-standing PA fountain crosses the open pool on its

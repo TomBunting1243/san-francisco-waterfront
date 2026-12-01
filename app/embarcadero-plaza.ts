@@ -2,7 +2,7 @@ import {addParkPadel} from './park-padel.ts';
 import * as THREE from 'three';
 import {westMarketGround,westParkPlans} from './curb-survey.ts';
 import {fountainPavingCut} from './remembered-waterfront.ts';
-import {cutPavingAtBasin} from './vaillancourt-plan.ts';
+import {cutPavingAtBasin,plazaBrickGrade} from './vaillancourt-plan.ts';
 import {waterfrontTree} from './waterfront-trees.ts';
 import landscape from '../public/data/waterfront-landscape.json' with {type:'json'};
 
@@ -17,7 +17,7 @@ const level=(y:number):Grade=>()=>y;
 // adjacent Market pedestrian crossing in the miniature's waterfront datum.
 // https://embarcaderoplaza.com/history
 // https://sfmea.sfplanning.org/Appendix%206%20-%20Cultural%20Resources%20Supporting%20Material.pdf
-const brickGrade:Grade=(x,z)=>.127-.0012*(x-2)+.0008*(z+8);
+const brickGrade:Grade=plazaBrickGrade;
 const stepFront=trace([[711,238],[731,198],[882,169],[895,134],[1006,114],[1162,184]]);
 const brickBoundary=trace([[675,288],[711,238],[731,198],[882,169],[895,134],[1006,114],[1162,184],
   [1161,251],[1133,275],[1118,339],[1091,368],[973,385],[949,383],[851,357],
