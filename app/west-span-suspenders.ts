@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {bridgeLayout} from './bridge-layout.ts';
+import {bridgeLayout,westernSpanDeckShift} from './bridge-layout.ts';
 import {addBayLightStrand} from './bay-lights.ts';
 import {westMainCableRadius,westTowerCableX} from './west-span-towers.ts';
 
@@ -23,8 +23,8 @@ export function addWestSpanSuspenders(bridge:THREE.Group,mesh:MeshFactory){
   const collar=new THREE.CylinderGeometry(1,1,1,8,1,true).rotateX(Math.PI/2);
   for(const side of [-1,1])for(const [from,to,ya,yb,count] of spans){
     const x=side*westTowerCableX, main=ya===yb,sag=main?westMainSag:1.65;
-    const level=(t:number)=>ya+(yb-ya)*t-4*sag*t*(1-t);
-    const slope=(t:number)=>(yb-ya-4*sag*(1-2*t))/(to-from);
+    const level=(t:number)=>ya+(yb-ya)*t-4*sag*t*(1-t)+westernSpanDeckShift(from+(to-from)*t);
+    const slope=(t:number)=>(level(t+.0001)-level(t-.0001))/(.0002*(to-from));
     const path=(lift:number)=>{
       const samples=Array.from({length:33},(_,i)=>new THREE.Vector3(x,level(i/32)+lift,THREE.MathUtils.lerp(from,to,i/32)));
       return new THREE.CatmullRomCurve3(samples);
@@ -62,11 +62,12 @@ export function addWestSpanSuspenders(bridge:THREE.Group,mesh:MeshFactory){
         for(const edge of [-1,1])for(const leg of [-1,1]){
           const deltaZ=leg*shaftSpacing;
           const upper=top+slope(t)*deltaZ;
-          const h=upper-tread,legX=edge*westMainCableRadius;
+          const foot=tread+westernSpanDeckShift(z+deltaZ);
+          const h=upper-foot,legX=edge*westMainCableRadius;
           // The eight shortest side-span connections use rigid steel suspenders.
           const diameter=rigid?.0042:ropeRadius;
-          tube(rod,legX,(upper+tread)/2,dz+deltaZ,diameter,h,diameter,0,rigid?.82:1);
-          tube(rod,legX,tread+.012,dz+deltaZ,.0039,.024,.0039,0,.83);
+          tube(rod,legX,(upper+foot)/2,dz+deltaZ,diameter,h,diameter,0,rigid?.82:1);
+          tube(rod,legX,foot+.012,dz+deltaZ,.0039,.024,.0039,0,.83);
         }
         if(i%4===0){
           for(const edge of [-1,1])tube(rod,edge*.014,top+.037,dz,.0016,.044,.0016,0,.91);

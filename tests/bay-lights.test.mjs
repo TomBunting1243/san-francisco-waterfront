@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {compileFunction} from 'node:vm';
 import {MathUtils,MeshStandardMaterial,Raycaster,ShaderLib,Vector3,Vector4} from 'three';
 import {createLandscape} from '../app/landscape.ts';
-import {bridgeLayout} from '../app/bridge-layout.ts';
+import {bridgeLayout,westernSpanRoadElevation} from '../app/bridge-layout.ts';
 import {configureBayWater} from '../app/bay-water.ts';
 import {createBayLights,addBayLightStrand,bayLightPattern} from '../app/bay-lights.ts';
 
@@ -16,7 +16,7 @@ test('the installation follows the outer face of each north suspender from road 
   for(let i=0;i<positions.length;i+=3){
     assert.ok(positions[i]>.75&&positions[i]<.78);
     assert.equal(positions[i+2],45);
-    assert.ok(positions[i+1]>4.24&&positions[i+1]<8);
+    assert.ok(positions[i+1]>westernSpanRoadElevation(45)&&positions[i+1]<8);
   }
 });
 test('one night draw has a pausable shader clock and drops out of the daytime render',()=>{
@@ -135,7 +135,7 @@ test('both cable valleys carry four 2¼-inch suspender legs per band down to the
   g.updateMatrixWorld(true);
   const steel=g.children.filter(o=>o.name==='Cable bands and four-legged suspenders');
   for(const [a,b] of [[bridgeLayout.towers[0],bridgeLayout.towers[1]],[bridgeLayout.towers[2],bridgeLayout.towers[3]]]){
-    const mid=(a+b)/2,tread=bridgeLayout.upperDeck+.0755+.015;
+    const mid=(a+b)/2,tread=westernSpanRoadElevation(mid)+.015;
     for(const side of [-1,1])for(const dz of [-.015,.015]){
       const y=tread+.043,ray=new Raycaster(new Vector3(side*westTowerCableX+.045,y,mid+dz),new Vector3(-1,0,0),0,.1);
       const hits=ray.intersectObjects(steel).map(h=>h.point.x).filter((v,i,arr)=>i===0||Math.abs(v-arr[i-1])>.0001);

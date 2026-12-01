@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {createBridgeTraffic} from '../app/traffic-batches.ts';
 import {streetVehicleMaterial} from '../app/street-vehicles.ts';
-import {bridgeLayout,bridgePoint} from '../app/bridge-layout.ts';
+import {bridgeLayout,bridgePoint,westernSpanRoadElevation} from '../app/bridge-layout.ts';
 import {bridgeLaneCenters} from '../app/bridge-deck.ts';
 import {driverPose,rideDuration} from '../app/driver-rides.ts';
 
@@ -20,7 +20,11 @@ test('both traffic decks share one draw and twelve painted geometries through re
       const shape=car.children[0].geometry;
       if(!shape.boundingBox)shape.computeBoundingBox();
       const tread=point.y+shape.boundingBox.min.y*car.scale.y;
-      assert.ok(Math.abs(tread-(west?bridgeLayout.upperDeck+.0755:bridgeLayout.lowerDeck+.058))<.00001);
+      const heading=axis.clone().transformDirection(matrix);
+      for(const dz of [-.075,.075]){
+        const tire=tread+dz*heading.y/heading.z;
+        assert.ok(Math.abs(tire-westernSpanRoadElevation(point.z+dz,!west))<.00001);
+      }
       assert.ok(point.z>=0&&point.z<bridgeLayout.length+(west?8.6:0));
       assert.ok(axis.clone().transformDirection(matrix).z*(west?-1:1)>.999);
       assert.ok(car.position.distanceTo(point)<.00002);

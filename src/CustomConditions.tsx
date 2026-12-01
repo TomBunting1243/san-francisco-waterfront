@@ -2,6 +2,11 @@ import {useEffect,useId,useRef,useState,type RefObject} from 'react';
 import {sanFranciscoTime,timeMinutes,timeText,weatherLabels,type Conditions,type Weather} from './conditions.ts';
 
 const rideNames={bridge:'Bay Bridge drive',streetcar:'F-line streetcar'} as const;
+const viewKeys=[
+  {id:'waterfront',label:'Waterfront'},
+  {id:'streetcar',label:'Streetcar'},
+  {id:'bridge',label:'Bridge'},
+] as const;
 export type Ride={mode:keyof typeof rideNames;paused:boolean};
 type Props={
   value:Conditions;change:(value:Conditions)=>void;
@@ -13,34 +18,6 @@ export default function CustomConditions({value,change,ride,startRide,toggleRide
   const [open,setOpen]=useState(false),[liveTime,setLiveTime]=useState(sanFranciscoTime);
   const anchor=useRef<HTMLDivElement>(null),pause=useRef<HTMLButtonElement>(null),liveSwitch=useRef<HTMLInputElement>(null),panel=useId();
   const mode=ride?.mode;
-  const [harbor,setHarbor]=useState<{tide:string;source:string;sailing:string;departure?:string;gate?:string}>();
-  useEffect(()=>{
-    if(!open)return;
-    let active=true;
-    const refresh=async()=>{
-      const {harborConditionsAt,refreshHarborTide}=await import('../app/harbor-conditions.ts');
-      const show=()=>{
-        if(!active)return;
-        const {tide,next}=harborConditionsAt(new Date(),value.minutes);
-        const height=(tide.meters*3.28084).toFixed(1);
-        const departure=next.status==='scheduled'
-          ? (next.daysAhead===1?'Tomorrow ':next.daysAhead?'In '+next.daysAhead+' days ':'')+timeText(next.minutes)
-          : undefined;
-        const measured=tide.source!=='mean level';
-        setHarbor({
-          tide:measured?height+' ft MLLW':'Mean sea level',
-          source:measured?'NOAA '+(tide.source==='observed'?'observation':'prediction'):'Observation unavailable',
-          sailing:next.status==='scheduled'?next.destination:next.status==='outside feed'?'Outside published timetable':'No further published sailing',
-          departure,gate:next.status==='scheduled'?next.gate:undefined
-        });
-      };
-      show();
-      if(value.minutes===undefined){await refreshHarborTide(new Date());show();}
-    };
-    void refresh();
-    const timer=setInterval(()=>void refresh(),60000);
-    return()=>{active=false;clearInterval(timer);};
-  },[open,value.minutes]);
   useEffect(()=>{
     if(mode)pause.current?.focus({preventScroll:true});
   },[mode]);
@@ -85,17 +62,17 @@ export default function CustomConditions({value,change,ride,startRide,toggleRide
     </button>
     <div id={panel} className="standalone-custom-panel" hidden={!open} role="group" aria-label="Custom conditions">
       <div className="standalone-custom-view standalone-field">
-        <label htmlFor={panel+'-view'}>View</label>
-        <div className="standalone-choice"><select id={panel+'-view'} value={mode??'waterfront'} onChange={e=>{
-          const selection=e.target.value;
-          setOpen(false);
-          if(selection==='bridge'||selection==='streetcar')startRide(selection);
-          else endRide();
-        }}>
-          <option value="waterfront">Waterfront</option>
-          <option value="bridge">{rideNames.bridge}</option>
-          <option value="streetcar">{rideNames.streetcar}</option>
-        </select><span className="standalone-caret" aria-hidden="true"/></div>
+        <span className="standalone-field-label" id={panel+'-view'}>View</span>
+        <div className="standalone-view-keys" role="group" aria-labelledby={panel+'-view'}>
+          {viewKeys.map(({id,label})=><button key={id} type="button" data-view-key={id}
+            aria-pressed={id===(mode??'waterfront')} title={id==='waterfront'?label:rideNames[id]}
+            onClick={()=>{
+              setOpen(false);
+              if(id===(mode??'waterfront'))customButton.current?.focus({preventScroll:true});
+              else if(id==='waterfront')endRide();
+              else startRide(id);
+            }}>{label}</button>)}
+        </div>
       </div>
       <div className="standalone-field"><div className="standalone-custom-time">
         <label htmlFor={panel+'-time'}>San Francisco time</label>
@@ -113,10 +90,6 @@ export default function CustomConditions({value,change,ride,startRide,toggleRide
         <option value="">Local weather</option>
         {Object.entries(weatherLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
       </select><span className="standalone-caret" aria-hidden="true"/></div></div>
-      {harbor&&<dl className="standalone-harbor-data">
-        <div><dt>Tide</dt><dd>{harbor.tide}<small>{harbor.source}</small></dd></div>
-        <div><dt>Next SF Bay Ferry</dt><dd>{harbor.sailing}{harbor.departure&&<small>{harbor.departure} · Gate {harbor.gate}</small>}</dd></div>
-      </dl>}
       <button className="standalone-custom-reset" type="button" disabled={!custom}
         onClick={()=>{setLiveTime(sanFranciscoTime());change({});liveSwitch.current?.focus();}}>Reset to live</button>
     </div>

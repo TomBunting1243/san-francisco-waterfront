@@ -3,7 +3,7 @@ import {fremontTurnLane} from './fremont-turn-lane.ts';
 import { approachLampStart, approachLampSpacing } from './authored-road-light.ts';
 import data from '../public/data/approach-soma.json' with {type:'json'};
 import { bayReliefGround } from './bay-relief.ts';
-import { bridgeLayout } from './bridge-layout.ts';
+import { rampDatum,westernSpanRoadElevation } from './bridge-layout.ts';
 import {roadPaintLift} from './bridge-deck.ts';
 import { createStreetVehicle, streetVehicleMaterial, streetVehicleTreadHeight } from './street-vehicles.ts';
 
@@ -33,9 +33,10 @@ function measured(points:number[][]) {
   });
 }
 function gradeAt(stations:number[][],z:number){
-  const index=Math.min(stations.length-1,Math.max(1,stations.findIndex(([distance])=>-z<=distance)));
+  if(-z>=stations.at(-1)![0])return stations.at(-1)![1];
+  const index=Math.max(1,stations.findIndex(([distance])=>-z<=distance));
   const [from,y0]=stations[index-1],[to,y1]=stations[index];
-  return lerp(y0,y1,smoothstep(-z,from,to));
+  return lerp(y0,y1,THREE.MathUtils.clamp((-z-from)/(to-from),0,1));
 }
 
 function axis(knots:Knot[],grade:Grade,branch=false,firstHeading?:number){
@@ -62,8 +63,19 @@ function axis(knots:Knot[],grade:Grade,branch=false,firstHeading?:number){
   return {sample,knots,length};
 }
 
-const westGrade=[[22.65,bridgeLayout.upperDeck+.0755],[35,4.13],[56,3.22],[84,2.06],[102,1.65],[123,1.45],[151,1.07],[160,.94]];
-const eastGrade=[[22.65,bridgeLayout.lowerDeck+.058],[36,3.48],[55,2.94],[85,2.01],[104,1.62],[128,1.41],[151,1.04],[160,.93]];
+// Roadway strips on the two registered Skyway axes, USGS San Francisco
+// 2023. Airborne returns cannot separate the lower road through the stacked
+// section; its grade interpolates to the exposed eastbound roadway at -43.22.
+// Beyond the well-resolved medians the existing representation resumes.
+const westGrade=[[22.6527,westernSpanRoadElevation(0)],...[ [26.85,43.78],[29.81,42.12],[32.7842,40.84],
+  [35.76,39.58],[38.76,38.29],[41.77,36.76],[46.56,34.2],[52.50,30.7],[58.44,27.2],
+  [64.37,23.4],[70.3,19.7],[76.25,16.0],[82.2,12.2],[88.14,10.1],[94.09,10.3],
+  [105.96,11],[117.93,11.8],[129.92,12.9],[140.66,13.4],[144.68,14.6]].map(([z,h])=>[z,rampDatum(h)]),
+  [151,1.07],[160,.94]];
+const eastGrade=[[22.6527,westernSpanRoadElevation(0,true)],...[[43.22,27.31],[47.69,25.36],[52.43,23.6],
+  [58.34,20.1],[64.2,16.3],[70.09,14.9],[75.98,14.3],[81.87,12.0],[87.77,10.2],[93.66,10.4],
+  [105.61,10.8],[117.59,11.6],[129.42,12.0],[140.19,13.3],[144.55,14.6]].map(([z,h])=>[z,rampDatum(h)]),
+  [151,1.04],[160,.93]];
 const main=[axis(measured(data.west.points),(_,z)=>gradeAt(westGrade,z)),axis(measured(data.east.points),(_,z)=>gradeAt(eastGrade,z))];
 const exits=new Set(['Harrison Street exit','Fremont Street exit','Fifth Street exit','Fourth Street exit','Seventh Street exit','Ninth Street exit']);
 const westConnect=new Set(['Harrison Street exit','Fremont Street exit','Fifth Street exit','Fifth Street entrance','Ninth Street exit']);
@@ -117,27 +129,50 @@ const rampSections=[
 const metres=.06, measuredStart=475*metres, deckEnd=699*metres, parapetWidth=.047;
 const fremontRoute=ramps[data.ramps.indexOf(fremontRoad)];
 const originalFremont=fremontRoute.ramp;
-const landingGrade=.031,landingDatum=8.145;
+const landingGrade=.031;
+// Longitudinal strip at the westbound travel lane. The last column is
+// lateral grade from independent 7 m wide local plane fits. Leave the shared
+// gore unbanked, then introduce the measured superelevation of the curve.
+const eyeProfile=[[0,40.84,0],[25,40.26,0],[50,39.56,0],[75,38.64,-.031],
+  [100,37.35,-.084],[125,35.96,-.096],[150,34.39,-.096],[175,32.89,-.091],
+  [180,32.63,-.090],[195,31.83,-.085],[205.1,31.27,-.084],[215,30.80,-.082],
+  [230,30.09,-.080],[250,29.22,-.082],[275,28.29,-.067],[300,27.37,-.044],
+  [350,25.48,-.050],[400,23.71,-.045],[430,22.72,-.050],[450,22.11,-.059],
+  [475,21.36,(21.005-21.730)/(7.35+4.43)]];
+let goreTieStation=0,goreHeightCorrection=0;
 function measuredFremont(s:number){
   const raw=originalFremont.sample(s);
-  if(s<=430*metres)return raw;
+  if(s<measuredStart){
+    const station=s/metres,idx=Math.max(1,eyeProfile.findIndex(r=>r[0]>=station));
+    const a=eyeProfile[idx-1],b=eyeProfile[idx],t=(station-a[0])/(b[0]-a[0]);
+    const bank=lerp(a[2],b[2],t),h=rampDatum(lerp(a[1],b[1],t));
+    // Right cap centres relative to the registered travel track, from distinct
+    // elevated 3DEP returns outside the running lanes (100–475 m). Preserve
+    // the original fork edge until it separates from the mainline.
+    const widen=smoothstep(s,430*metres,measuredStart);
+    const capOffset=lerp(4.45,4.68,smoothstep(station,100,205))
+      +.79*smoothstep(station,205,300)+.08*smoothstep(station,300,475);
+    const rightEdge=lerp(raw.width,.5*laneWidth+capOffset*metres+parapetWidth/2,smoothstep(station,50,100));
+    const leftEdge=lerp(-raw.width,-4.43*metres-parapetWidth/2,widen);
+    const shift=(rightEdge+leftEdge)/2;
+    const road=h+bank*(shift-.5*laneWidth);
+    const y=lerp(gradeAt(westGrade,raw.z),road,smoothstep(station,50,78));
+    return {...raw,x:raw.x+Math.sin(raw.heading)*shift,z:raw.z+Math.cos(raw.heading)*shift,
+      y:y+goreHeightCorrection*(1-smoothstep(Math.abs(s-goreTieStation),0,1.2)),bank,shift,width:(rightEdge-leftEdge)/2};
+  }
   const station=Math.min(s,deckEnd)/metres;
   const i=rampSections.findIndex(r=>r[0]>=station-1e-8);
   const a=rampSections[Math.max(0,i-1)],b=rampSections[i];
   const u=a===b?0:(station-a[0])/(b[0]-a[0]);
   const left=lerp(a[1],b[1],u),right=lerp(a[2],b[2],u);
   const leftY=lerp(a[3],b[3],u),rightY=lerp(a[4],b[4],u);
-  const mix=smoothstep(s,430*metres,measuredStart),shift=mix*(left+right)*metres/2;
-  // Extend the first measured three-percent grade into the upstream blend,
-  // avoiding a level shelf before the first surveyed cross section.
-  const approachRise=Math.max(0,475-station)*.0308;
-  const y=landingGrade+((leftY+rightY)/2+approachRise-landingDatum)*metres;
+  const shift=(left+right)*metres/2;
   return {...raw,x:raw.x+Math.sin(raw.heading)*shift,z:raw.z+Math.cos(raw.heading)*shift,
-    y:lerp(raw.y,y,mix),bank:mix*(rightY-leftY)/(right-left),shift,
-    width:lerp(raw.width,(right-left)*metres/2+parapetWidth/2,mix)};
+    y:rampDatum((leftY+rightY)/2),bank:(rightY-leftY)/(right-left),shift,
+    width:(right-left)*metres/2+parapetWidth/2};
 }
 const fremont={...originalFremont,sample:measuredFremont,knots:[...originalFremont.knots,
-  ...[430, ...rampSections.map(r=>r[0]),696.6,698.5].map(m=>{
+  ...[...eyeProfile.map(r=>r[0]), ...rampSections.map(r=>r[0]),696.6,698.5].map(m=>{
     const s=m*metres,{x,z,lanes}=measuredFremont(s);return {s,x,z,lanes};
   })]};
 fremontRoute.ramp=fremont;
@@ -158,11 +193,14 @@ export function westboundExitPose(distance:number){
   }
   const at=onRamp?fremont.sample(s):main[0].sample(distance);
   const offset=onRamp ? .5*laneWidth-at.shift:2*laneWidth;
-  const [x,y,z]=section(at,offset,0);
-  return {x,y:s>430*metres&&s<deckEnd?fremontDeckHeight(s,x,z):y,z,heading:at.heading};
+  const [x,,z]=section(at,offset,0);
+  return {x,y:westboundPavementHeight(distance,x,z),z,heading:at.heading};
 }
 function fremontCapHeight(s:number){
-  return lerp(.103,.80*metres,smoothstep(s,430*metres,measuredStart));
+  // 2023 rail returns at 100–450 m cluster 0.7–0.9 m above the
+  // cross-sloped pavement. Tie to the mainline and measured landing caps.
+  return lerp(.103,.84*metres,smoothstep(s,50*metres,100*metres))
+    -.04*metres*smoothstep(s,430*metres,measuredStart);
 }
 // Register ramp cross-sections to the piecewise-linear outer edge of the
 // actual mainline triangles (including the mesh chunk boundary at s=12).
@@ -188,7 +226,13 @@ function bisect(hi:number,before:(s:number)=>boolean){
   return (lo+hi)/2;
 }
 const goreRamp=bisect(5,s=>mouthSlice(s).overlap>0);
-const gore={ramp:goreRamp,main:mouthSlice(goreRamp).main};
+const goreMouth=mouthSlice(goreRamp),gore={ramp:goreRamp,main:goreMouth.main};
+// The clipped inner edge comes from mainline triangles. Match the exact
+// terminal edge height on the independently stationed exit slab as well.
+const goreSection=fremont.sample(goreRamp);
+goreTieStation=goreRamp;
+goreHeightCorrection=goreMouth.inner[1]-section(goreSection,-goreSection.width,0)[1];
+fremont.knots.push({s:goreRamp,x:goreSection.x,z:goreSection.z,lanes:goreSection.lanes});
 function intervals(length:number,knots:Knot[]) {
   const positions=[...knots.map(k=>k.s),...Array.from({length:Math.ceil(length/.8)},(_,i)=>i*.8)].sort((a,b)=>a-b);
   return positions.filter((s,i)=>i===0||s-positions[i-1]>1e-8);
@@ -215,15 +259,19 @@ function slabGeometry(axis:typeof main[number],from:number,to:number,offsetA:num
 // One asphalt surface between the two carriageways. OSM uses one shared
 // node at the split; drawing both full-width ribbons there would stack two
 // slightly different decks. Cut the ramp to the actual main-deck edge.
-function fremontMouthGeometry(){
+function mouthRows(){
   const cuts=new Set([0,gore.ramp,...intervals(fremont.length,fremont.knots).filter(s=>s<gore.ramp)]);
   for(const row of mainEdgeRows)if(row.s>fremontFork&&row.s<gore.main)
     cuts.add(bisect(gore.ramp,s=>mouthSlice(s).main<row.s));
-  const stations=[...cuts].sort((a,b)=>a-b),bounds=stations.map(mouthSlice),positions:number[]=[],code:number[]=[];
+  return [...cuts].sort((a,b)=>a-b).map(s=>{const row=mouthSlice(s);return {s,left:row.inner,right:row.outer,main:row.main};});
+}
+const mouthPavement=mouthRows();
+function fremontMouthGeometry(){
+  const bounds=mouthPavement,positions:number[]=[],code:number[]=[];
   for(let i=1;i<bounds.length;i++){
     const a=bounds[i-1],b=bounds[i];
-    positions.push(...a.outer,...b.outer,...b.inner,...a.outer,...b.inner,...a.inner);
-    const lo=100+Math.round(stations[i-1]*50),hi=100+Math.round(stations[i]*50);code.push(lo,hi,hi,lo,hi,lo);
+    positions.push(...a.right,...b.right,...b.left,...a.right,...b.left,...a.left);
+    const lo=100+Math.round(a.s*50),hi=100+Math.round(b.s*50);code.push(lo,hi,hi,lo,hi,lo);
   }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -245,13 +293,16 @@ const mainPavement=main.map(pavementRows);
 const fremontPavement=pavementRows(fremont);
 // The car follows its registered horizontal path. Its tire height comes
 // from the actual triangle below that path, including between survey rows.
-function fremontDeckHeight(s:number,x:number,z:number){
-  let lo=0,hi=fremontPavement.length-1;
+function deckRowIndex(rows:readonly {s:number}[],s:number){
+  let lo=0,hi=rows.length-1;
   while(hi-lo>1){
     const mid=(lo+hi)>>1;
-    if(fremontPavement[mid].s<s)lo=mid;else hi=mid;
+    if(rows[mid].s<s)lo=mid;else hi=mid;
   }
-  const a=fremontPavement[lo],b=fremontPavement[hi];
+  return lo;
+}
+function deckHeight(rows:readonly {s:number;left:number[];right:number[]}[],s:number,x:number,z:number){
+  const lo=deckRowIndex(rows,s),a=rows[lo],b=rows[lo+1];
   const r=a.right,l=b.left;
   const dx=l[0]-r[0],dz=l[2]-r[2];
   const side=dx*(z-r[2])-dz*(x-r[0]);
@@ -260,6 +311,18 @@ function fremontDeckHeight(s:number,x:number,z:number){
   const tx=third[0]-r[0],tz=third[2]-r[2],det=dx*tz-dz*tx;
   const u=((x-r[0])*tz-(z-r[2])*tx)/det,v=side/det;
   return r[1]+u*(l[1]-r[1])+v*(third[1]-r[1]);
+}
+function fremontDeckHeight(s:number,x:number,z:number){return deckHeight(fremontPavement,s,x,z);}
+export function westboundPavementHeight(distance:number,x:number,z:number){
+  const s=distance-fremontFork;
+  if(s>=deckEnd)return landingGrade;
+  if(s>=gore.ramp)return fremontDeckHeight(s,x,z);
+  if(s<=0)return deckHeight(mainPavement[0],distance,x,z);
+  const lo=deckRowIndex(mouthPavement,s),a=mouthPavement[lo],b=mouthPavement[lo+1];
+  const ax=a.left[0],az=a.left[2],dx=b.left[0]-ax,dz=b.left[2]-az;
+  const side=dx*(z-az)-dz*(x-ax),outside=dx*(b.right[2]-az)-dz*(b.right[0]-ax);
+  if(side*outside>=0)return deckHeight(mouthPavement,s,x,z);
+  return deckHeight(mainPavement[0],lerp(a.main,b.main,(s-a.s)/(b.s-a.s)),x,z);
 }
 export function fremontLandingDeckRows(){
   // Include the row preceding 620 m so paint crossing the boundary can clip
@@ -294,6 +357,10 @@ function pavementMarkings(rows:ReturnType<typeof pavementRows>){
             const value=first?a.left[k]+u*(a.right[k]-a.left[k])+v*(b.left[k]-a.left[k]):
               b.right[k]+(1-u)*(b.left[k]-b.right[k])+(1-v)*(a.right[k]-b.right[k]);
             vertices.push(value+(k===1?roadPaintLift:0));
+          }
+          if(rows===fremontPavement&&a.s<gore.ramp){
+            const end=vertices.length;
+            vertices[end-2]=roadPaintLift+westboundPavementHeight(fremontFork+lerp(a.s,b.s,v),vertices[end-3],vertices[end-1]);
           }
         };
         for(let i=1;i+1<poly.length;i++){vertex(poly[0]);vertex(poly[i]);vertex(poly[i+1]);}
@@ -401,7 +468,7 @@ export function buildApproachRoad(mesh:ApproachMesh,root:THREE.Group,paint=stree
       if(axis===fremont&&s<gore.ramp)continue;
       const lanes=Math.round(p.lanes);
       for(let lane=1;lane<lanes;lane++){
-        const x=(lane-lanes/2)*laneWidth;
+        const x=(lane-lanes/2)*laneWidth-(axis===fremont?p.shift:0);
         mesh(marking(s,Math.min(s+.25,dividerEnd),()=>x,.008),'#cbcbbb',0,0,0,group);
       }
     }

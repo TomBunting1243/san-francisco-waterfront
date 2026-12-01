@@ -161,15 +161,14 @@ export async function verifyWaterfront(send,evaluate,url,signal,{evidenceDir,che
     const waterfront=await waitFor('waterfront matrices',readMatrices,m=>m?.viewMatrix&&m.projectionMatrix);
     const eye=m=>new Vector3().setFromMatrixPosition(new Matrix4().fromArray(m).invert());
     for(const mode of ['bridge','streetcar']){
-      // The native select change goes through the same React handler as keyboard selection.
       await evaluate(send,`document.querySelector('.standalone-custom-trigger').click()`);
       const selected=await evaluate(send,`(() => {
-        const select=document.querySelector('.standalone-custom-view select');
-        if(!select?.getClientRects().length)return false;
-        select.value=${JSON.stringify(mode)};
-        return select.dispatchEvent(new Event('change',{bubbles:true}));
+        const key=document.querySelector('[data-view-key="'+${JSON.stringify(mode)}+'"]');
+        if(!key?.getClientRects().length)return false;
+        key.click();
+        return true;
       })()`);
-      assert.ok(selected,'The standalone View selector must be visible');
+      assert.ok(selected,'The selected ride key must be visible');
       await waitFor(mode+' boarding',()=>evaluate(send,`document.querySelector('.world').dataset.view===${JSON.stringify(mode)}&&!!document.querySelector('.ride-boarding[data-ready="true"]')`),Boolean,90_000);
       await evaluate(send,`document.querySelector('button[aria-label="Pause ride"]').click()`);
       await awaitScene('paused '+mode,state=>state.motion==='paused');

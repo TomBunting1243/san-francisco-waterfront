@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {bridgeLayout} from './bridge-layout.ts';
+import {bridgeLayout,westernSpanRoadElevation} from './bridge-layout.ts';
 import {bridgeLaneCenters} from './bridge-deck.ts';
 import {createStreetVehicle,streetVehicleTreadHeight} from './street-vehicles.ts';
 
@@ -49,8 +49,7 @@ export function createBridgeTraffic(material:THREE.MeshStandardMaterial){
       for(let row=0;row<count;row++){
         const car=models[fleet.length%models.length].clone();
         car.scale.setScalar(.25);
-        const roadTop=westbound?bridgeLayout.upperDeck+.0755:bridgeLayout.lowerDeck+.058;
-        car.position.set(x,roadTop-streetVehicleTreadHeight,0);
+        car.position.x=x;car.rotation.order='YXZ';
         car.rotation.y=westbound?Math.PI/2:-Math.PI/2;
         poses.add(car);
         // At launch the driver is .95 short of the wrap. Exactly bisect
@@ -65,7 +64,10 @@ export function createBridgeTraffic(material:THREE.MeshStandardMaterial){
   const {batch,sync}=batchTraffic(poses,material,'Bay Bridge vehicles');
   function update(elapsed:number){
     for(const {car,phase,speed,length} of fleet){
-      car.position.z=THREE.MathUtils.euclideanModulo(phase+speed*elapsed,length);
+      const z=THREE.MathUtils.euclideanModulo(phase+speed*elapsed,length),east=speed>0;
+      const front=westernSpanRoadElevation(z+.075,east),back=westernSpanRoadElevation(z-.075,east);
+      car.position.z=z;car.position.y=(front+back)/2-streetVehicleTreadHeight;
+      car.rotation.z=Math.atan2((front-back)*(east?1:-1),.15);
     }
     sync();
   }

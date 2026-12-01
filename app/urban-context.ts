@@ -9,6 +9,7 @@ import {Earcut} from 'three/src/extras/Earcut.js';
 import mapped from '../public/data/urban-context.json' with {type:'json'};
 import approach from '../public/data/approach-soma.json' with {type:'json'};
 import {approachLengths,approachPose} from './approach-road.ts';
+import {streetVehicleTreadHeight} from './street-vehicles.ts';
 import {bayReliefGround,bayReliefBankHeight,drapePavement,type PavementPoint} from './bay-relief.ts';
 
 type Tile = [number, number, string, string, number[]];
@@ -26,7 +27,7 @@ const taggedColors=mapped.colors.map(paint);
 const streetPaint=paint('#9b9e96'), alleyPaint=paint('#b8b5a8');
 const deckPaint=paint('#849493'), beamPaint=paint('#929e98');
 const joins=[mapped.joins.west[0],mapped.joins.east[0]];
-const approachDecks=approachLengths.map((length,i)=>approachPose(i===1,length,0).y+.01375);
+const approachDecks=approachLengths.map((length,i)=>approachPose(i===1,length,0).y+streetVehicleTreadHeight);
 
 class Reader {
   view: DataView;
@@ -164,15 +165,15 @@ class Footprint {
 
 function roadHeight(x:number,z:number,elevated:boolean,clearance:number){
   if(!elevated)return bayReliefBankHeight(x,z)+clearance;
-  const ground=bayReliefGround(x,z);
-  // Both SF Public Works carriageways continue into the same US-101 interchange.
-  // Keep the measured approach surface tangent in grade through the dataset boundary.
-  let y=ground+.72;
-  for(const [i,[jx,jz]] of joins.entries()){
-    const k=THREE.MathUtils.smoothstep(Math.hypot(x-jx,z-jz),0,7);
-    y=THREE.MathUtils.lerp(approachDecks[i],y,k);
-  }
-  return y;
+  const interchange=bayReliefGround(x,z)+.72;
+  // Use a single elevation field for all connecting roads. Each join owns its
+  // full deck width, so the adjacent carriageway cannot pull its edge down.
+  const distance=(i:number)=>Math.max(0,Math.hypot(x-joins[i][0],z-joins[i][1])-.5);
+  const west=distance(0),east=distance(1),nearest=Math.min(west,east);
+  if(nearest>=6.5)return interchange;
+  const eastWeight=THREE.MathUtils.smoothstep(west/(west+east),0,1);
+  const joined=THREE.MathUtils.lerp(approachDecks[0],approachDecks[1],eastWeight);
+  return THREE.MathUtils.lerp(joined,interchange,THREE.MathUtils.smoothstep(nearest,0,6.5));
 }
 
 function addRoad(surface:Surface,path:XZ[],kind:number){

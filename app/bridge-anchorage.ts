@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {westMainCableRadius,westTowerCableX} from './west-span-towers.ts';
-import {bridgeLayout} from './bridge-layout.ts';
+import {bridgeLayout,bridgeSupportHeight} from './bridge-layout.ts';
 
 type BridgeMesh=(shape:THREE.BufferGeometry,color:string,x:number,y:number,z:number,parent:THREE.Group)=>THREE.Mesh;
 type Level=[y:number,halfWidth:number,halfDepth:number,recessWidth:number,recessDepth:number];
@@ -17,10 +17,12 @@ export function addBridgeAnchorages(bridge:THREE.Group,mesh:BridgeMesh,lower:num
     const g=new THREE.Group();g.name=name;g.position.z=z;bridge.add(g);return g;
   }
   function box(w:number,h:number,d:number,x:number,y:number,z:number,c:string,g:THREE.Group,name=''){
-    const member=mesh(unit,c,x,y,z,g);member.scale.set(w,h,d);member.name=name;return member;
+    const lo=bridgeSupportHeight(g.position.z+z,y-h/2),hi=bridgeSupportHeight(g.position.z+z,y+h/2);
+    const member=mesh(unit,c,x,(lo+hi)/2,z,g);member.scale.set(w,hi-lo,d);member.name=name;return member;
   }
   function link(a:XYZ,b:XYZ,r:number,c:string,g:THREE.Group,name:string){
-    const from=new THREE.Vector3(...a),delta=new THREE.Vector3(...b).sub(from);
+    const from=new THREE.Vector3(a[0],bridgeSupportHeight(g===bridge?a[2]:g.position.z+a[2],a[1]),a[2]);
+    const delta=new THREE.Vector3(b[0],bridgeSupportHeight(g===bridge?b[2]:g.position.z+b[2],b[1]),b[2]).sub(from);
     const mid=from.addScaledVector(delta,.5);
     const pipe=mesh(new THREE.CylinderGeometry(r,r,delta.length(),8),c,mid.x,mid.y,mid.z,g);
     pipe.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());pipe.name=name;return pipe;
@@ -35,7 +37,7 @@ export function addBridgeAnchorages(bridge:THREE.Group,mesh:BridgeMesh,lower:num
       const cloud=.044*Math.sin(x*19.7+z*3.27+edge)*Math.cos(y*3.17+band*.7);
       const runs=.051*Math.sin(x*33+z*31.3+edge*.43);
       const stain=.94+cloud+runs+(edge===2||edge===8?-.085:.009);
-      positions.push(x,y,z);colors.push(stain*1.014,stain*1.003,stain*.987);
+      positions.push(x,bridgeSupportHeight(g.position.z+z,y),z);colors.push(stain*1.014,stain*1.003,stain*.987);
     }
     function point([x,z]:XY,y:number):XYZ{return [x,y,z];}
     for(let j=1;j<rings.length;j++){
@@ -133,7 +135,7 @@ export function addBridgeAnchorages(bridge:THREE.Group,mesh:BridgeMesh,lower:num
   ];
   for(const side of [-1,1]){
     const shell=new THREE.Shape();
-    sideProfile.forEach(([z,y],i)=>i===0?shell.moveTo(-side*z,y):shell.lineTo(-side*z,y));shell.closePath();
+    sideProfile.forEach(([z,y],i)=>i===0?shell.moveTo(-side*z,bridgeSupportHeight(w4.position.z+z,y)):shell.lineTo(-side*z,bridgeSupportHeight(w4.position.z+z,y)));shell.closePath();
     const hood=mesh(new THREE.ExtrudeGeometry(shell,{depth:.164,bevelEnabled:false}),steel,side*.557,0,0,w4);
     hood.rotation.y=side*Math.PI/2;hood.name='W4 folded steel A-frame shroud';
     for(const z of [-1.17,-.84,-.51,-.18,.18,.51,.84,1.17]){

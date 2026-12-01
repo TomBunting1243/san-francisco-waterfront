@@ -5,14 +5,14 @@ import {FontLoader} from 'three/addons/loaders/FontLoader.js';
 import fontData from '../app/harbor-font.json' with {type:'json'};
 import data from '../public/data/approach-soma.json' with {type:'json'};
 import {shuffleBillboardAds,anthropicCopy,buildApproachBillboards,spaceXCopy,palantirCopy,palantirLines} from '../app/approach-billboards.ts';
-import {approachDistance,approachGround,approachLengths,approachPose,buildApproachRoad,fremontFork,fremontExitDistance,westboundExitPose} from '../app/approach-road.ts';
+import {approachDistance,approachGround,approachLengths,approachPose,buildApproachRoad,fremontFork,fremontExitDistance,westboundExitPose,westboundPavementHeight} from '../app/approach-road.ts';
 import sharp from 'sharp';
 import {extraBillboardAds,renderBillboardEdition,billboardCaptions} from '../app/billboard-editions.ts';
 import {waterfrontKioskSites} from '../app/waterfront-kiosk-sites.ts';
 import {billboardSites} from '../app/billboard-sites.ts';
 import {bayReliefPosition} from '../app/bay-relief.ts';
 import {bakeBlocks} from '../app/city-blocks.ts';
-import {bridgeLayout} from '../app/bridge-layout.ts';
+import {bridgeLayout,westernSpanRoadElevation} from '../app/bridge-layout.ts';
 import {driverPose} from '../app/driver-rides.ts';
 import {placePassenger} from '../app/ride-interior.ts';
 
@@ -24,7 +24,7 @@ function addMesh(geometry,color,x,y,z,parent){
 test('the Skyway continues from both suspension decks past Sixth with supported flyovers',()=>{
   assert.equal(data.ramps.length,11);
   for(const [index,road] of [data.west,data.east].entries()){
-    const east=index===1,span=east?bridgeLayout.lowerDeck+.058:bridgeLayout.upperDeck+.0755;
+    const east=index===1,span=westernSpanRoadElevation(0,east);
     const start=approachPose(east,0,0);
     assert.equal(start.x,bridgeLayout.origin[0]);assert.equal(start.z,bridgeLayout.origin[1]);
     assert.ok(Math.abs(start.y+.01375-span)<1e-6);
@@ -44,10 +44,10 @@ test('the Fremont exit has yellow on the driver’s left and white on the right 
   buildApproachRoad(addMesh,root);root.updateMatrixWorld(true);
   const surfaces=root.children[0].children.filter(m=>m.isMesh&&!m.isInstancedMesh);
   const down=new THREE.Vector3(0,-1,0);
-  // The earlier two-lane section has constant width. At the bend the
+  // The right shoulder widens before the bend. At each probe the
   // surveyed lines diverge, about 0.59 m inboard of the lidar cap centres.
   const samples=[
-    [.60*fremontExitDistance,-.316,.100],
+    [fremontFork+205*.06,-.316,(4.68-.59)*.06],
     [fremontFork+475*.06,(-4.43+.59-1.8)*.06,(7.35-.59-1.8)*.06],
     [fremontFork+550*.06,(-6.53+.59-1.8)*.06,(12.33-.59-1.8)*.06],
   ];
@@ -92,6 +92,16 @@ test('the descending Fremont pavement and two cap noses match the lidar cross se
     const laneOffset=1.8+((p.x-x)*Math.sin(h)+(p.z-z)*Math.cos(h))/.06;
     assert.ok(Math.abs(p.y-(.031+(lz+bank*(laneOffset-left)-8.145)*.06))<.002);
   }
+  for(const [station,offset,bank] of [[150,4.5,-.096],[205,4.68,-.084],[300,5.47,-.044]]){
+    const p=westboundExitPose(fremontFork+station*.06);
+    const right=new THREE.Vector3(Math.sin(p.heading),0,Math.cos(p.heading));
+    const origin=new THREE.Vector3(p.x,p.y+1.18*.06,p.z);
+    const hit=new THREE.Raycaster(origin,right,0,(offset+1)*.06).intersectObjects(concrete,false);
+    assert.equal(hit.length,0,'clear seated sightline '+station);
+    const upper=origin.clone().addScaledVector(right,offset*.06);
+    const cap=new THREE.Raycaster(upper,down,0,.13).intersectObjects(concrete,false)[0];
+    assert.ok(cap && Math.abs((cap.point.y-p.y)/.06-bank*offset-.84)<.10,'registered low cap '+station);
+  }
   const faces=surfaces.filter(m=>m.name==='Fremont parapet end');
   assert.equal(faces.length,2);
   for(const [i,[x,z,h,t]] of [[-35.7795756,-32.5039831,-1.4053014,-7.16],
@@ -106,6 +116,32 @@ test('the descending Fremont pavement and two cap noses match the lidar cross se
     const ray=new THREE.Raycaster(new THREE.Vector3(p.x,p.y+.04,p.z),down,0,.08);
     const road=ray.intersectObjects(asphalt,false)[0];
     assert.ok(road&&Math.abs(p.y-road.point.y)<.003,'tire support at '+s);
+  }
+});
+
+test('the Fremont fork and running lane descend through the USGS 2023 upper roadway strips',()=>{
+  const root=new THREE.Group();buildApproachRoad(addMesh,root);root.updateMatrixWorld(true);
+  const asphalt=root.children[0].children.filter(m=>m.isMesh&&!m.isInstancedMesh&&m.material.color.getHexString()==='738587');
+  const ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
+  for(const [m,elevation] of [[0,40.84],[50,39.56],[100,37.35],[150,34.39],[180,32.63],[195,31.83],
+    [205.1,31.27],[215,30.80],[230,30.09],[250,29.22],[275,28.29],[300,27.37],[350,25.48],[400,23.71],[430,22.72],[475,21.36]]){
+    const distance=fremontFork+.06*m,p=westboundExitPose(distance);
+    assert.ok(Math.abs((p.y-.031)/.06+8.145-elevation)<.04,'upper roadway elevation at '+m);
+  }
+  let prior=westboundExitPose(fremontFork-1);
+  for(let d=fremontFork-.994;d<fremontFork+475*.06;d+=.006){
+    const p=westboundExitPose(d),grade=(p.y-prior.y)/Math.hypot(p.x-prior.x,p.z-prior.z);
+    assert.ok(grade<=.001&&grade>-.07,'continuous downhill grade at '+d+' '+grade);
+    prior=p;
+  }
+  for(let m=-15;m<475;m+=1.39){
+    const d=fremontFork+.06*m,p=westboundExitPose(d);
+    for(const offset of [-.054,0,.054]){
+      const x=p.x+Math.sin(p.heading)*offset,z=p.z+Math.cos(p.heading)*offset;
+      ray.set(new THREE.Vector3(x,p.y+.06,z),down);ray.far=.12;
+      const hit=ray.intersectObjects(asphalt,false)[0];
+      assert.ok(hit&&Math.abs(hit.point.y-westboundPavementHeight(d,x,z))<.00035,'wheel on poured pavement at '+[m,offset]);
+    }
   }
 });
 

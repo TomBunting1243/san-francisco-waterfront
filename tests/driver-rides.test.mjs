@@ -4,7 +4,7 @@ import * as T from 'three';
 import {driverPose,rideDuration,museumLegDuration} from '../app/driver-rides.ts';
 import {addBridgeDeck,roadPaintLift} from '../app/bridge-deck.ts';
 import {bridgeLayout,bridgePoint} from '../app/bridge-layout.ts';
-import {westboundExitPose,fremontFork,buildApproachRoad} from '../app/approach-road.ts';
+import {westboundExitPose,westboundPavementHeight,fremontFork,buildApproachRoad} from '../app/approach-road.ts';
 import {bayReliefGround} from '../app/bay-relief.ts';
 import {museumDoorStation} from '../app/streetcar-ride-path.ts';
 import {northWaterfrontGrade,streetPose,trackAt,trackCenterlines} from '../app/streets.ts';
@@ -70,7 +70,7 @@ test('the westbound driver clears YBI and stays at seated eye height over both c
       const top=new T.Vector3(center.x,center.y+.135,center.z).addScaledVector(right,offset);
       const ray=new T.Raycaster(top,down,0,.16);
       const asphalt=ray.intersectObjects(meshes,false)[0];
-      assert.ok(asphalt&&Math.abs(asphalt.point.y-center.y)<.0035,'Fremont pavement at '+[distance,offset,center.y,asphalt?.point.y]);
+      assert.ok(asphalt&&Math.abs(asphalt.point.y-westboundPavementHeight(distance,top.x,top.z))<.00035,'Fremont pavement at '+[distance,offset,asphalt?.point.y]);
       assert.ok(!ray.intersectObjects(parapets,false).some(h=>h.point.y>center.y+.015),
         'clear of both concrete gore noses at '+distance);
     }

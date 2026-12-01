@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { addBridgeDeck, bridgeLaneCenters } from '../app/bridge-deck.ts';
 import { addBridgeAnchorages, bridgeAnchorageStations } from '../app/bridge-anchorage.ts';
-import { bridgeLayout } from '../app/bridge-layout.ts';
+import {bridgeLayout,bridgeSupportHeight,westernSpanDeckShift} from '../app/bridge-layout.ts';
 import { createDoradoFerry,doradoDimensions,doradoWake } from '../app/dorado-ferry.ts';
 import { createStreetcar,pccDimensions } from '../app/streetcar.ts';
 import { buildStreetcarTrack,streetcarPose,streetcarTrack,trackAt,trackCenterlines } from '../app/streets.ts';
@@ -112,22 +112,20 @@ test('both bridge roadways have five marked lanes wide enough for the traffic mo
   const laneWidth=bridgeLaneCenters[1]-bridgeLaneCenters[0];
   const stripes=deck.children.filter(o=>o.name==='Lane stripe'&&o.position.z===.62);
   assert.equal(stripes.length,8);
-  for(const level of [3.6,4.4]){
-    assert.equal(new Set(stripes.filter(o=>Math.abs(o.position.y-level)<.10).map(o=>o.position.x)).size,4);
+  for(const exposure of [3,4]){
+    assert.equal(new Set(stripes.filter(o=>o.userData.roadExposure===exposure).map(o=>o.position.x)).size,4);
   }
   const shoulders=deck.children.filter(o=>o.name==='Left shoulder'||o.name==='Right shoulder');
   for(const o of [...stripes,...shoulders]){
-    assert.equal(o.geometry.index.count,6);
+    const west=o.userData.roadExposure===3,asphalt=west?4.4+.0755:3.6+.058;
     const verts=o.geometry.getAttribute('position'),normals=o.geometry.getAttribute('normal');
     for(let i=0;i<verts.count;i++){
-      assert.ok(Math.abs(verts.getY(i))<1e-8);assert.ok(normals.getY(i)>.99999);
+      const pos=o.localToWorld(new THREE.Vector3().fromBufferAttribute(verts,i));
+      assert.ok(Math.abs(pos.y-asphalt-westernSpanDeckShift(pos.z,!west)-.00012)<1e-6);
+      assert.ok(normals.getY(i)>.999);
     }
     assert.ok(o.geometry.userData.roadPaint);
-  }
-  for(const o of shoulders){
-    const westbound=o.position.y>4;
-    assert.equal(Math.sign(o.position.x),(o.name==='Left shoulder'?-1:1)*(westbound?1:-1));
-    assert.ok(Math.abs(o.position.y-(westbound?4.4+.0755:3.6+.058)-.00012)<1e-6);
+    if(o.name.includes('shoulder'))assert.equal(Math.sign(o.position.x),(o.name==='Left shoulder'?-1:1)*(west?1:-1));
   }
   const paint=streetVehicleMaterial();
   for(let i=0;i<4;i++){
@@ -157,11 +155,11 @@ test('the Bay Bridge anchorages and Pier W1 leave both road decks clear',()=>{
     for(const lane of bridgeLaneCenters)for(const offset of [-.045,0,.045]){
       for(const level of [lower,upper]){
         for(const height of [.089,.18]){
-          assert.equal(along(lane+offset,level+height,z-2.2,1,4.4).length,0,anchor.name+' blocks a roadway');
+          assert.equal(along(lane+offset,level+westernSpanDeckShift(z,level===lower)+height,z-2.2,1,4.4).length,0,anchor.name+' blocks a roadway');
         }
       }
     }
-    assert.equal(along(0,upper+.75,z-2.2,1,4.4).length,0,anchor.name+' puts a crossbar over the upper road');
+    assert.equal(along(0,upper+westernSpanDeckShift(z)+.75,z-2.2,1,4.4).length,0,anchor.name+' puts a crossbar over the upper road');
   }
   assert.equal(w7.position.z,bridgeLayout.length);
   const backs=w7.getObjectsByProperty('name','W7 cable into rock anchorage');
@@ -182,14 +180,14 @@ test('the Bay Bridge anchorages and Pier W1 leave both road decks clear',()=>{
       ray.far=.553;assert.equal(ray.intersectObject(w7,true).length,0,'W7 leaves the full width out to both outer shoulder stripes clear');
     }
   }
-  const inset=along(0,1.63,w1.position.z-2,1,4)[0],shoulder=along(.62,1.63,w1.position.z-2,1,4)[0];
+  const inset=along(0,bridgeSupportHeight(w1.position.z,1.63),w1.position.z-2,1,4)[0],shoulder=along(.62,bridgeSupportHeight(w1.position.z,1.63),w1.position.z-2,1,4)[0];
   assert.ok(inset&&shoulder&&inset.point.z-shoulder.point.z>.14,'Pier W1 has a backed architectural recess');
   assert.ok(along(0,-.73,w4.position.z-2,1,3).length,'The center caisson extends below the bay');
   assert.equal(w4.getObjectsByProperty('name','W4 folded steel A-frame shroud').length,2);
   for(const cable of bridge.getObjectsByProperty('name','Continuous land cable tail')){
     const bounds=new THREE.Box3().setFromObject(cable);
     assert.ok(bounds.min.z<land.position.z+1.66&&bounds.max.z>w1.position.z-.01);
-    assert.ok(bounds.min.y<.75&&bounds.max.y>4.84);
+    assert.ok(bounds.min.y<.75&&bounds.max.y>bridgeSupportHeight(w1.position.z,4.84));
   }
   assert.equal(bridge.getObjectsByProperty('name','Continuous land cable tail').length,2);
 });

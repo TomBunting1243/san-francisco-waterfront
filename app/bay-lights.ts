@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {bridgeLayout} from './bridge-layout.ts';
+import {bridgeLayout,westernSpanRoadElevation} from './bridge-layout.ts';
 
 export const bayLensOffset=.005;
 
@@ -7,7 +7,7 @@ export const bayLensOffset=.005;
 // the northern waterfront. LED groups share a draw and a clock across spans.
 export function addBayLightStrand(positions:number[],side:number,z:number,top:number){
   if(side<0)return;
-  const base=bridgeLayout.upperDeck+.0755+.070;
+  const base=westernSpanRoadElevation(z)+.070;
   for(let y=base;y<top-.012;y+=.061)positions.push(side+bayLensOffset,y,z);
 }
 

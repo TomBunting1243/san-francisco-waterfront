@@ -40,6 +40,7 @@ import {addSurveyBlocks,addSurveyFront,outsideSurveyRoads,surveyedHeight} from '
 import {addSpearEntranceTrees} from './spear-entrance-trees.ts';
 import {addSpearStreetMarkings} from './spear-street-markings.ts';
 import {addSpearParking,spearParkingContactName} from './spear-parking.ts';
+import {essexBuildingLift,groundEssexBuilding} from './essex-ground.ts';
 import {howardShopLanding} from './howard-express.ts';
 import {addHowardParking} from './howard-parking.ts';
 import {addHowardBikeway} from './howard-bikeway.ts';
@@ -88,7 +89,7 @@ import {isMooredVessel,mooredVessel,pierThreeFloat} from './moored-vessels.ts';
 import {paintedLight} from './gouache-light.ts';
 import {windowGlow,applyWindowLighting} from './window-lighting.ts';
 import {waterfrontLandmark,detailedWaterfrontNames} from './waterfront-landmarks.ts';
-import {bridgeLayout,bridgePoint} from './bridge-layout.ts';
+import {bridgeLayout,bridgePoint,westernSpanRoadElevation,westernSpanDeckShift} from './bridge-layout.ts';
 import {addWestSpanSuspenders} from './west-span-suspenders.ts';
 import {createBayLights} from './bay-lights.ts';
 import {buildApproachRoad} from './approach-road.ts';
@@ -427,7 +428,10 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     }
   }
   for(const building of [...detailedBuildings,...smallHarborBuildings]){
+    const lift=essexBuildingLift(building.parent??building.id);
+    const firstBody=root.children.length,firstWindow=windowPositions.length;
     addBuilding(building);
+    if(lift!==undefined)groundEssexBuilding(root,firstBody,windowPositions,firstWindow,lift,building.h);
     if(shouldYield())yield 2;
   }
   const salesforce=createSalesforceTower(mappedBuildings.find(b=>b.name==='Salesforce Tower')!,nightInk,artClock);
@@ -459,7 +463,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     new THREE.Vector3(.071,.065,0),new THREE.Vector3(.143,.059,0)),6,.0038,6,false);
   const lampShell=new THREE.SphereGeometry(1,10,6);
   for(let i=0,z=1.2;z<bridgeEnd;z+=2.45,i++){
-    const side=i%2===0?-1:1,x=side*.62,base=deckHigh+.0755;
+    const side=i%2===0?-1:1,x=side*.62,base=westernSpanRoadElevation(z);
     mesh(lampPole,'#929e9e',x,base+.255,z,bridge);
     const arm=mesh(lampArm,'#a2afae',x,base+.506,z,bridge);
     if(side>0)arm.rotation.y=Math.PI;
@@ -472,8 +476,9 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   bridge.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(roadLightPositions,3)),roadLightMaterial));
   // Bents carry the city approach between the anchorage and the shore.
   for(const z of [0,7]){
-    for(const x of [-.85,.85])box(.22,3.75,.3,x,1.7,z,'#a8b7b3',bridge);
-    box(2.1,.19,.4,0,3.55,z,'#9aa9a5',bridge);
+    const shift=westernSpanDeckShift(z,true);
+    for(const x of [-.85,.85])box(.22,3.75+shift,.3,x,1.7+shift/2,z,'#a8b7b3',bridge);
+    box(2.1,.19,.4,0,3.55+shift,z,'#9aa9a5',bridge);
   }
   const vehiclePaint=streetVehicleMaterial();
   const updateApproach=buildApproachRoad(mesh,root,vehiclePaint);

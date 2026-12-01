@@ -12,7 +12,7 @@ const num=n=>n.toLocaleString('en-US');
 const order=(a,b)=>a<b?-1:a>b?1:0;
 const label=s=>s.replaceAll('|','／').replace(/[\[\]]/g,'').trim();
 const title=name=>path.basename(name).replace(/\.(?:test\.)?[a-z]+$/,'').replace(/^(?:import-|survey-)/,'').replace(/-/g,' ');
-const publicSource=name=>notes.includes(name)||name==='THIRD-PARTY-NOTICES.md'||/^(?:(?:app|src)\/.*\.(?:ts|tsx)|public\/data\/.*\.json|scripts\/(?:import-|clip-|survey-).*\.(?:mjs|py)|tests\/.*\.test\.mjs)$/.test(name);
+const publicSource=name=>notes.includes(name)||/^references\/essex-ground\/(?:ground-grid|curb-returns|warning-panels)\.json$/.test(name)||name==='THIRD-PARTY-NOTICES.md'||/^(?:(?:app|src)\/.*\.(?:ts|tsx)|public\/data\/.*\.json|scripts\/(?:import-|clip-|survey-).*\.(?:mjs|py)|tests\/.*\.test\.mjs)$/.test(name);
 async function inputs(){
   if(fs.existsSync(here('scripts/city-export.mjs'))){
     const {sourceReader,createExport}=await import('./city-export.mjs');
@@ -118,6 +118,7 @@ const units={
  'sightline-streets':'street:road polygons sidewalk:sidewalk polygons curb:curb polygons bars:crossing stripes trees:tree records',
  'south-beach':'buildings:building features docks:dock features roads:road features','steuart-junction':'curves:track curves',
  'survey-blocks':'buildings:building features outsideRoads:road segments','survey-shore':'piles:pile positions decks:deck outlines',
+ 'essex-ground':'points:pavement and curb vertices faces:surface classes buildings:graded building footprints cuts:warning-panel curb openings',
  'natoma-landings':'vertices:curb and paving vertices faces:paving and curb surface classes',
  'fremont-bus-plaza':'vertices:plaza mesh vertices faces:pavement and curb surface classes',
  'fremont-ginkgos':'$:Public Works ginkgo locations',

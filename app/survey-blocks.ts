@@ -1,3 +1,4 @@
+import {addEssexGround,essexBuildingLift,essexFacadeLift,essexPavingRemainder} from './essex-ground.ts';
 import {addSpearEntranceWalk} from './spear-entrance-walk.ts';
 import {howardMissionAsphalt} from './howard-mission-bikeway.ts';
 import {cutCurbPalmBed,curbPalmBeds,medianPalmBeds,openMedianSidewalk} from './median-palm-sites.ts';
@@ -241,6 +242,7 @@ export function addSurveyBlocks(mesh:Surface){
       tile.quad([x,bed.grade,z],[u,bed.grade,v],[u,.030,v],[x,.030,z],'#898477');
     }
   }
+  addEssexGround(tileAt(-54,-43));
   addRinconCurbEdge(tileAt(-28,-2));
   const warnings=new Tile(),warningUV=addFremontApproachCurbs(tileAt(-30,-32),warnings);
   addNatomaLandings(tileAt(-25,-33),warnings,warningUV);
@@ -274,7 +276,7 @@ export function addSurveyBlocks(mesh:Surface){
   addSurveyCurbs(mesh);addPromenadeCrossings(mesh);addTransbayCrossings(mesh);addFremontMarkings(mesh);addHowardBealeThroughPaint(mesh);
   for(const [kind,polygons] of Object.entries(survey.streets)){
     const [height,color]=pavement[kind];
-    for(const [i,polygon] of polygons.entries())for(const piece of fremontPlazaRemainder(kind,i)??fremontPavingRemainder(kind,i)??natomaPavingRemainder(kind,i)??folsomPavement[kind]?.[i]??replacementPavement(kind,i,polygon)){
+    for(const [i,polygon] of polygons.entries())for(const piece of essexPavingRemainder(kind,i)??fremontPlazaRemainder(kind,i)??fremontPavingRemainder(kind,i)??natomaPavingRemainder(kind,i)??folsomPavement[kind]?.[i]??replacementPavement(kind,i,polygon)){
       if(kind==='sidewalk'&&(i===229||i===234)&&addSpearEntranceWalk(i,piece,mesh,p=>at(p).top(p,height,color)))continue;
       if(kind==='sidewalk'&&piece[0].some(([x,z])=>x>=-56&&x<=30&&z>=-8&&z<=2)){
         const id=Math.floor(piece[0][0][0]/12);let tile=walkTiles.get(id);
@@ -307,8 +309,14 @@ export function addSurveyBlocks(mesh:Surface){
   for(const [i,[height,plan]] of (survey.buildings as [number,Plan][]).entries()){
     if(addDonCheeVent(mesh,plan[0]))continue;
     const tile=at(plan);
+    const first=tile.positions.length;
     walls(tile,plan,height,masonry[i%masonry.length],false);
     tile.top(plan,height,'#afa998');
+    const lift=essexBuildingLift('survey-'+i);
+    if(lift!==undefined)for(let j=first;j<tile.positions.length;j+=3){
+      const [x,y,z]=[tile.positions[j],tile.positions[j+1],tile.positions[j+2]];
+      tile.positions[j+1]+=essexFacadeLift(x,y,z,lift,height);
+    }
   }
   for(const [key,tile] of tiles)mesh(tile.geometry(),'#ffffff',0,0,0).name='Surveyed streets and buildings '+key;
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as T from 'three';
 import {addUpperParapet,addBridgeMarkings} from '../app/bridge-deck.ts';
-import {bridgeLayout} from '../app/bridge-layout.ts';
+import {bridgeLayout,westernSpanRoadElevation} from '../app/bridge-layout.ts';
 import {westTowerCableX,westMainCableRadius} from '../app/west-span-towers.ts';
 import {bakeBlocks} from '../app/city-blocks.ts';
 
@@ -15,6 +15,7 @@ function top(x,z){const r=new T.Raycaster(new T.Vector3(x,asphalt+.3,z),new T.Ve
 
 test('both raised shoulder treads receive all four suspender legs and continue through the island joint',()=>{
   for(const z of [.1,15.64,36.85,100.31,163.771,bridgeLayout.length-.0001,bridgeLayout.length+.0001,bridgeLayout.length+10]){
+    const asphalt=westernSpanRoadElevation(z);
     for(const side of [-1,1]){
       assert.equal(top(side*.5535,z),undefined,'outer edge of painted shoulder stripe stays exposed');
       for(const dx of [-westMainCableRadius,westMainCableRadius])for(const dz of [-.008,.008]){
@@ -38,4 +39,30 @@ test('fasteners and tread joints carry pigment through the geographic architectu
   const marks=new T.Group();
   addBridgeMarkings(marks,mesh,0,1,asphalt,true);
   for(const shoulder of marks.children.filter(m=>m.name.includes('shoulder')))assert.equal(Math.abs(shoulder.position.x),.548);
+});
+
+test('the two wearing surfaces, shoulder paint and treads follow the sampled SF profile through the joint',async()=>{
+  const {addBridgeDeck,roadPaintLift}=await import('../app/bridge-deck.ts');
+  const group=new T.Group(),length=bridgeLayout.length;
+  const deck=addBridgeDeck(group,mesh,length,bridgeLayout.lowerDeck,bridgeLayout.upperDeck);group.updateMatrixWorld(true);
+  const roads=deck.children.filter(m=>m.userData.roadExposure&&!m.geometry.userData.roadPaint);
+  const edgePaint=deck.children.filter(m=>m.name==='Left shoulder'||m.name==='Right shoulder');
+  const down=new T.Vector3(0,-1,0);
+  for(let z=.007;z<length;z+=.369){
+    for(const east of [false,true]){
+      const expected=westernSpanRoadElevation(z,east),ray=new T.Raycaster(new T.Vector3(.548,expected+.02,z),down,0,.04);
+      const asphalt=ray.intersectObjects(roads,false)[0],paint=ray.intersectObjects(edgePaint,false)[0];
+      assert.ok(asphalt&&Math.abs(asphalt.point.y-expected)<.00001,'asphalt at '+z);
+      assert.ok(paint&&Math.abs(paint.point.y-asphalt.point.y-roadPaintLift)<.000012,'paint film at '+z);
+    }
+  }
+  // Four continuous box walls have triangles parallel to the route. Only
+  // the two actual ends can contribute a transverse cap normal.
+  for(const road of roads){
+    const position=road.geometry.attributes.position,normal=road.geometry.attributes.normal;
+    for(let i=0;i<position.count;i++)if(Math.abs(normal.getZ(i))>.99){
+      const z=road.localToWorld(new T.Vector3().fromBufferAttribute(position,i)).z;
+      assert.ok(Math.min(Math.abs(z),Math.abs(z-length))<.0001);
+    }
+  }
 });

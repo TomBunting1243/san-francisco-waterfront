@@ -1,7 +1,7 @@
 import {bridgeJourney,cityDrivePoint} from './bridge-city-drive.ts';
-import {fremontExitDistance,westboundExitPose} from './approach-road.ts';
+import {fremontExitDistance,westboundExitPose,westboundPavementHeight} from './approach-road.ts';
 import {bridgeLaneCenters} from './bridge-deck.ts';
-import {bridgeLayout,bridgePoint} from './bridge-layout.ts';
+import {bridgeLayout,bridgePoint,westernSpanRoadElevation} from './bridge-layout.ts';
 import {pccDimensions} from './streetcar.ts';
 import {pccDoorLead,ferryStopX,washingtonStopX,washingtonDwell} from './washington-call.ts';
 import {museumDoorStation,streetcarRideBody} from './streetcar-ride-path.ts';
@@ -34,7 +34,7 @@ export function rideDuration(mode:RideMode){
 const rightLane=bridgeLaneCenters[4];
 const spanJoint=bridgePoint(rightLane,0),approachJoint=westboundExitPose(0);
 function bridgeRoad(station:number):Point{
-  if(station>=0)return {...bridgePoint(rightLane,station),y:bridgeLayout.upperDeck+.0755};
+  if(station>=0)return {...bridgePoint(rightLane,station),y:westernSpanRoadElevation(station)};
   if(-station>fremontExitDistance)return cityDrivePoint(-station-fremontExitDistance);
   const p=westboundExitPose(-station);
   const jointWeight=Math.max(0,1+station/2)**2;
@@ -45,7 +45,9 @@ function bridgeRoad(station:number):Point{
 function sedanEye(station:number):Point{
   const p=bridgeRoad(station),before=bridgeRoad(station+.06),after=bridgeRoad(station-.06);
   const dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz);
-  return {x:p.x+.38*metres*dz/len,y:p.y+1.18*metres,z:p.z-.38*metres*dx/len};
+  const x=p.x+.38*metres*dz/len,z=p.z-.38*metres*dx/len;
+  const y=station<0&&-station<=fremontExitDistance?westboundPavementHeight(-station,x,z):p.y;
+  return {x,y:y+1.18*metres,z};
 }
 
 // Constant acceleration into cruise, then a matching braking distance into the platform.
