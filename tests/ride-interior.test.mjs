@@ -220,3 +220,20 @@ test('both passenger eyes sit above their cushions with the seated operator at t
   }
   interiors.dispose();
 });
+
+test('both sedan hands wrap the primary steering rim at the upper quadrants',()=>{
+  const {root,show,dispose}=createRideInteriors();show('sedan');
+  const cab=root.children[0],firstDriver=cab.geometry.userData.driverFirstFace;
+  for(const side of [-1,1]){
+    const origin=new T.Vector3(-.027+side*.152,-.318,-.5).multiplyScalar(.06);
+    const contacts=new T.Raycaster(origin,new T.Vector3(0,0,-1),0,.146*.06).intersectObject(cab,false);
+    const rim=contacts.findIndex(hit=>hit.faceIndex<firstDriver);
+    assert.ok(rim>0&&rim<contacts.length-1,'driver surfaces on both sides of the rim');
+    assert.equal(new T.Color().fromBufferAttribute(cab.geometry.attributes.color,contacts[rim].face.a).getHexString(),'626760');
+    for(const hand of [contacts[rim-1],contacts[rim+1]]){
+      assert.ok(hand.faceIndex>=firstDriver);
+      assert.ok(Math.abs(hand.point.z-contacts[rim].point.z)<.04*.06,'hand within four centimetres of rim face');
+    }
+  }
+  dispose();
+});

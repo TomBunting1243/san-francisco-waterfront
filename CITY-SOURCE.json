@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "sourceCommit": "d0964e8f29f366f1840921925b4265e35f26ea7b",
-  "treeHash": "d8c95b20ded6822a57f1ef5499bd3e8ccc6d3d687a0eeb8758be95fcdf6df14c",
+  "sourceCommit": "c8cc850fe7c07596684733fd7414a18403a1dc99",
+  "treeHash": "54f006f2ecd84f20acba13edc658d33d5a4113341292017d6e496de05eab6410",
   "files": {
     ".github/workflows/check.yml": "6c70a8c7d87048a4fce02ad15c5a4fac974eaa4e21e01345b73f36edbe2af2f4",
     ".gitignore": "ecd5010a3402cecec47b1b1a958bdf052e2aefabcc3be0a2a36a2292d7a4d8f7",
@@ -252,7 +252,7 @@
     "app/reference-architecture.ts": "d4d1344ec9ebecc17b1a3c48851a0caaad73d42a3277f4fed16c8ed98e58ba09",
     "app/relief-cover.ts": "499c7398be1aeba91092f915d1a45ddd368f069f6d503a3059f0b3ae5587203b",
     "app/remembered-waterfront.ts": "e5addd0c22cd0dedbec3c86b5c211a167115b92679e93aba635cd8ef94fb3c21",
-    "app/ride-driver.ts": "470f8de3f9fe1938894ff4fc357c23a5c2cab40d63081483bdd28a1ad33f446d",
+    "app/ride-driver.ts": "9719b2511d26c270ed557302a270b91ca59384fe3200adf068061559da7429ba",
     "app/ride-interior.ts": "014c09a41ff7278d559934d51d58b5e6c70d25e2eafd32918e2581c6c059d357",
     "app/rincon-center.ts": "76e6a6ef9f208b7b52e5bc59fa81b03456898c9e5ba5348824a02979d1064b91",
     "app/rincon-curb-edge.ts": "ca0913e8707ad2f4778f04ae6a72dc5cfd927b92dd41a36720e46f31c07a3d6e",
@@ -667,7 +667,7 @@
     "tests/protected-track-riders.test.mjs": "a2832130201b69a66d42a32fb23b054a52c27dedb98b8173d048be8e0a0d3572",
     "tests/providian-building.test.mjs": "5c26b7ab61e9d0c5cb5c7f9006c778a64b2377118b7d21ae628d41aeafbfc474",
     "tests/railway-museum.test.mjs": "2904c21864e8316aa14fc42a0002c7c28ab8967c458530603b2ad28d273f1bb1",
-    "tests/ride-interior.test.mjs": "bdabce8c442269bc28cc1cceae56fa28321dafd8323bc5b11817a111c24798fd",
+    "tests/ride-interior.test.mjs": "42f7eda1bc8734b81a474e75980f4e760a0088944d330428c2c2dc84b401eacc",
     "tests/rincon-center.test.mjs": "c8b7d0744fa6556a3e0acadf615ac95f9d8513e73071692333b30bf5cb7f27a0",
     "tests/rincon-park.test.mjs": "773652199d790b5638823b3d515777137e854241f1002f36cbee1f36dd7551c5",
     "tests/rincon-residential.test.mjs": "e11fd619ffdda633a0d882432a83a725c6fbca49332dc6b91fd716ce88a8d410",
