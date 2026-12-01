@@ -70,6 +70,55 @@ test('the Steuart rider waits for the arriving coach, taps at the reader and cle
   set(26.81);assert.equal(rider.visible,false);
 });
 
+test('the boarding rider plants on the curb lip and lifts both shoe soles over the real front sill',async()=>{
+  const {addSurveyBlocks}=await import('../app/survey-blocks.ts');
+  const scene=createPromenadeTransit(),coach=scene.poses.getObjectByName('2 Sutter coach 1');
+  const rider=scene.poses.getObjectByName('Boarding passenger');
+  const legs=rider.getObjectsByProperty('name','Walking leg');
+  const down=new THREE.Vector3(0,-1,0),ray=new THREE.Raycaster();
+  const set=t=>{scene.update(t-7);scene.poses.updateMatrixWorld(true);};
+  set(20);
+  const ground=[],material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  addSurveyBlocks((g,color,x,y,z)=>{
+    const mesh=new THREE.Mesh(g,material);mesh.position.set(x,y,z);mesh.updateMatrixWorld();ground.push(mesh);return mesh;
+  });
+  // Use all four corners of the actual colored shoe bottom, plus points
+  // along its length so the narrow nosing can fall inside the footprint.
+  const pos=legs[0].geometry.attributes.position;
+  const bottom=new THREE.Box3();
+  for(let i=0;i<pos.count;i++)if(pos.getY(i)<-.8)bottom.expandByPoint(new THREE.Vector3().fromBufferAttribute(pos,i));
+  assert.ok(!bottom.isEmpty());
+  const v=new THREE.Vector3();
+  function support(x,z,meshes){
+    ray.set(coach.localToWorld(new THREE.Vector3(x,.44,z)),down);
+    const hit=ray.intersectObjects(meshes,false)[0];
+    return hit&&coach.worldToLocal(hit.point.clone()).y;
+  }
+  for(let i=0;i<=306;i++){
+    set(17.5+i/60);
+    for(const leg of legs)for(const x of [bottom.min.x,bottom.max.x])for(let j=0;j<=8;j++){
+      v.set(x,bottom.min.y,THREE.MathUtils.lerp(bottom.min.z,bottom.max.z,j/8));
+      coach.worldToLocal(leg.localToWorld(v));
+      if(v.z>1.261)continue;
+      const y=support(v.x,v.z,[coach.children[0]]);
+      assert.ok(y===undefined||v.y>=y-.001,'shoe through coach at '+(17.5+i/60));
+    }
+  }
+  for(const [start,end,index,meshes] of [[17.52,18.0,1,ground],[19.84,20.25,1,ground],[21.0,21.45,1,[coach.children[0]]]]){
+    let planted;
+    for(const t of [start,(start+end)/2,end]){
+      set(t);
+      const sole=coach.worldToLocal(legs[index].localToWorld(new THREE.Vector3(0,bottom.min.y,0)));
+      assert.ok(Math.abs(sole.y-support(sole.x,sole.z,meshes))<.002,'planted on actual surface at '+t);
+      if(planted)assert.ok(sole.distanceTo(planted)<.001,'planted sole slides at '+t);
+      planted=sole;
+    }
+  }
+  // A direct seek across the dwell restores the ordinary gait.
+  set(12);const walking=legs.map(l=>l.matrixWorld.clone());
+  set(20.325);set(12);legs.forEach((l,i)=>assert.ok(l.matrixWorld.equals(walking[i])));
+});
+
 test('Market terminal rider reads the timetable, returns to the bench and sits with planted feet',()=>{
   const scene=createPromenadeTransit(),actor=scene.poses.getObjectByName('Market terminal timetable reader');
   const market=scene.poses.getObjectByName('Steuart and Market sheltered terminal');

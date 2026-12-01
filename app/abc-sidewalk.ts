@@ -18,9 +18,10 @@ const faces=Object.entries(data.faces) as [keyof typeof paint,number[]][];
 export function addAbcSidewalk(tile:SectionTile){
   const roadClass=tile.roadClass;
   for(const [kind,indices] of faces){
-    // Only the four original Vallejo road triangles carried a night wash.
-    // The new tie across the bare intersection inherits its ambient lighting.
-    tile.roadClass=kind==='originalLane'?1:0;
+    // Six and seven mark exposed ABC paving. Subtracting six recovers the
+    // original ambient / road receiver even when the local dusk blend is off.
+    const paving=kind==='street'||kind==='walk'||kind==='curbTop'||kind==='warning'||kind==='apron';
+    tile.roadClass=kind==='originalLane'?7:paving?6:0;
     const local=new Map<number,number>();
     const vertices:Point[]=[],ordered:number[]=[];
     for(const index of indices){

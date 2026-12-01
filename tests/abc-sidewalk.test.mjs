@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import {createLandscape} from '../app/landscape.ts';
+import {createLandscape,createStreetIllumination} from '../app/landscape.ts';
 import {createUrbanContext} from '../app/urban-context.ts';
 import {bayReliefGround} from '../app/bay-relief.ts';
 
@@ -71,7 +71,7 @@ test('the vehicle crossing meets the same asphalt grade and the retained Vallejo
   }
 });
 
-test('the corner and crossing keep the v93 night receiver on the original Vallejo travel lane',()=>{
+test('the corner and crossing keep the v93 road class within the two tagged ABC paving receivers',()=>{
   function exposure(w,n){
     const hit=sample(w,n).all[0];
     assert.equal(hit.object.name,'City block 1,-1');
@@ -80,8 +80,37 @@ test('the corner and crossing keep the v93 night receiver on the original Vallej
   }
   for(const w of [4,12,16,20,26,34]){
     const previousEdge=-5.8011901072+.0087004974*w;
-    assert.deepEqual(exposure(w,previousEdge-.10),[1,1,1]);
-    assert.deepEqual(exposure(w,previousEdge+.10),[0,0,0]);
+    assert.deepEqual(exposure(w,previousEdge-.10),[7,7,7]);
+    assert.deepEqual(exposure(w,previousEdge+.10),[6,6,6]);
   }
-  assert.deepEqual(exposure(-4,8),[0,0,0]);
+  assert.deepEqual(exposure(-4,8),[6,6,6]);
+});
+
+test('the Vallejo pole response attaches to local paving, the clipped city terrain and its one streamed road tile',()=>{
+  const illumination=createStreetIllumination(city.root,city.streetGlobes,city.waterMaterial,true,city.trafficHeadlamps);
+  try {
+    const materialSource=mesh=>{
+      const library=THREE.ShaderLib[mesh.material.isMeshLambertMaterial?'lambert':'standard'];
+      const shader={uniforms:{},vertexShader:library.vertexShader,fragmentShader:library.fragmentShader};
+      mesh.material.onBeforeCompile(shader,{});
+      return shader.fragmentShader;
+    };
+    const marked=[];
+    city.root.traverse(mesh=>{
+      const field=mesh.geometry?.getAttribute('roadExposure');
+      if(field?.array.some(v=>v===6||v===7))marked.push(mesh);
+    });
+    assert.equal(marked.length,1);
+    assert.equal(marked[0].name,'City block 1,-1');
+    assert.match(materialSource(marked[0]),/if\(civilRoadCode<0\.\)/);
+    const ground=city.relief.root.getObjectByName('city elevation');
+    assert.match(materialSource(ground.getObjectByName('Survey-clipped coastal terrain')),/vallejoSpill/);
+    const regularGround=ground.children.find(m=>m.name!=='Survey-clipped coastal terrain');
+    assert.doesNotMatch(materialSource(regularGround),/vallejoSpill/);
+    const local=context.children.filter(o=>o.isMesh&&o.material.customProgramCacheKey()==='urban-vallejo-v1');
+    assert.equal(local.length,1);
+    assert.match(materialSource(local[0]),/civilNight>\.12 && facadeUV\.x< -1\.5/);
+    const other=context.children.find(o=>o.isMesh&&o.material!==local[0].material);
+    assert.doesNotMatch(materialSource(other),/vallejoSpill/);
+  }finally{illumination.dispose();}
 });

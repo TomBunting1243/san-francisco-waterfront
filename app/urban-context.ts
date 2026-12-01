@@ -1,3 +1,4 @@
+import {vallejoLightGLSL} from './vallejo-light.ts';
 import {abcRoadRemainder} from './abc-sidewalk.ts';
 import {addPier31RoofSection,pier31SideParapet} from './pier31-roof-section.ts';
 import {addPier31NorthWall,addPier31ShedEnd} from './pier31-shed-end.ts';
@@ -56,7 +57,8 @@ class Surface {
   private indices=new Uint32Array(16384);
   vertexCount=0;
   private indexCount=0;
-  reset(){this.vertexCount=0;this.indexCount=0;}
+  hasVallejoRoad=false;
+  reset(){this.vertexCount=0;this.indexCount=0;this.hasVallejoRoad=false;}
   vertex(x:number,y:number,z:number,color:Paint,u=-1,v=-1){
     const n=this.vertexCount++,p=n*3;
     if(p===this.xyz.length){
@@ -237,7 +239,9 @@ function addRoad(surface:Surface,path:XZ[],kind:number){
       if(elevated)surface.quad(previous[0],l,r,previous[1]);
       else{
         function roadFace(indices:number[],points:PavementPoint[]){
-          const split=abcRoadRemainder(points)??drapePavement(points[0],points[1],points[2],clearance);
+          const vallejo=abcRoadRemainder(points);
+          if(vallejo)surface.hasVallejoRoad=true;
+          const split=vallejo??drapePavement(points[0],points[1],points[2],clearance);
           if(!split){surface.triangle(indices[0],indices[1],indices[2]);return;}
           for(const polygon of split){
             const ids=polygon.map(([px,py,pz,across])=>surface.vertex(px,py,pz,color,roadCode,across));
@@ -274,7 +278,7 @@ function tileReader(tile:Tile){
   };
 }
 
-function neighborhoodMaterial(night:{value:number},share:{value:number}){
+function neighborhoodMaterial(night:{value:number},share:{value:number},vallejo=false){
   const material=new THREE.MeshLambertMaterial({vertexColors:true});
   material.onBeforeCompile=shader=>{
     shader.uniforms.civilNight=night;shader.uniforms.surveyRoomShare=share;
@@ -282,6 +286,11 @@ function neighborhoodMaterial(night:{value:number},share:{value:number}){
       facadeUV=uv;
       surveyWallSeed=floor(dot(position.xz,normal.xz)*2.+.5)+floor(dot(normal.xz,vec2(33.,67.))+.5);
     `);
+    if(vallejo){
+      shader.vertexShader='varying vec3 vallejoPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvallejoPosition=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader='varying vec3 vallejoPosition;\n'+vallejoLightGLSL+shader.fragmentShader;
+    }
     // Fade individual bays below pixel resolution. UVs run along each measured facade.
     shader.fragmentShader='uniform float civilNight,surveyRoomShare; varying vec2 facadeUV; varying float surveyWallSeed;\n'+distantRoomsGLSL+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 occupiedRooms=vec3(0.);
@@ -303,10 +312,19 @@ function neighborhoodMaterial(night:{value:number},share:{value:number}){
           float across=clamp(abs(facadeUV.y),0.,1.);
           float widthInPixels=1./max(.001,fwidth(facadeUV.y));
           float wash=mix(.48,.92+.08*(1.-across),smoothstep(.25,1.8,widthInPixels));
-          gl_FragColor.rgb+=vec3(.143,.108,.068)*strength*wash*smoothstep(.12,.91,civilNight);
+          gl_FragColor.rgb+=vec3(.143,.108,.068)*strength*wash*smoothstep(.12,.91,civilNight)${vallejo?'*(1.-vallejoBlend)':''};
         }
         #include <fog_fragment>`);
+    if(vallejo)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float vallejoBlend=0.;
+      if(civilNight>.12 && facadeUV.x< -1.5){
+        vallejoBlend=vallejoWeight(vallejoPosition);
+        if(vallejoBlend>0.)outgoingLight+=vallejoBlend*
+          vallejoSpill(vallejoPosition,diffuseColor.rgb,smoothstep(.12,.92,civilNight));
+      }
+      #include <opaque_fragment>`);
   };
+  material.customProgramCacheKey=()=>vallejo?'urban-vallejo-v1':'urban-neighborhood';
   return material;
 }
 
@@ -324,6 +342,7 @@ export function createUrbanContext():UrbanContext{
   const root=new THREE.LOD() as UrbanContext;root.name='San Francisco municipal neighborhood survey';
   const night={value:0},share={value:0};root.setNight=(value,occupied=value*.30)=>{night.value=value;share.value=occupied;};
   const material=neighborhoodMaterial(night,share),frustum=new THREE.Frustum();
+  let vallejoMaterial:THREE.MeshLambertMaterial|undefined;
   const projection=new THREE.Matrix4(),last=new THREE.Matrix4(),inverseRoot=new THREE.Matrix4();
   const eye=new THREE.Vector3(),center=new THREE.Vector3(),forward=new THREE.Vector3();
   const pending=new Set(tileData.map(data=>{
@@ -366,7 +385,8 @@ export function createUrbanContext():UrbanContext{
         const tile=queue[next++];surface.reset();current={tile,read:tileReader(tile.data)};
       }
       if(!current.read(surface,deadline))return false;
-      const mesh=new THREE.Mesh(surface.geometry(),material);
+      const tileMaterial=surface.hasVallejoRoad?(vallejoMaterial??=neighborhoodMaterial(night,share,true)):material;
+      const mesh=new THREE.Mesh(surface.geometry(),tileMaterial);
       mesh.name='Surveyed neighborhood roofs, facades and streets';mesh.matrixAutoUpdate=false;
       // Survey tiles own static, opaque indices in source order. Coarse ranges
       // discard offscreen streets and roofs in the passenger view.

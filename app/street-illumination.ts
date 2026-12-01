@@ -1,3 +1,4 @@
+import {vallejoLightGLSL} from './vallejo-light.ts';
 import * as THREE from 'three';
 import {authoredStreetField,approachLampStart,approachLampSpacing} from './authored-road-light.ts';
 import {bridgeLayout} from './bridge-layout.ts';
@@ -307,7 +308,7 @@ const roadIllumination=`
     }
     // The same SFPUC pole may already have a detailed fixture. Only make
     // up the difference below that source, never add a second pool over it.
-    outgoingLight+=waterfrontStreetNight*(.035+.86*diffuseColor.rgb)*vec3(1.,.73,.45)*max(0.,flux-existingRoadLamp);
+    outgoingLight+=waterfrontStreetNight*(.035+.86*diffuseColor.rgb)*vec3(1.,.73,.45)*max(0.,flux-existingRoadLamp)*(1.-vallejoBlend);
   }
 `;
 
@@ -386,9 +387,19 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
       let surfaceLight=illumination;
       if(roads&&roadMaterials.has(mat)){
         shader.uniforms.measuredRoadBounds={value:roads.bounds};shader.uniforms.measuredRoadField={value:roads.texture};
-        shader.vertexShader='attribute float roadExposure; varying float civilRoad;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncivilRoad=roadExposure;');
-        shader.fragmentShader='varying float civilRoad; uniform vec4 measuredRoadBounds; uniform sampler2D measuredRoadField;\n'+shader.fragmentShader;
-        surfaceLight='float existingRoadLamp=0.;\n'+illumination.replace('vec3 spill=shelterSpill','existingRoadLamp=field.r*lampZ*.82;\n      vec3 spill=shelterSpill')+roadIllumination;
+        shader.vertexShader='attribute float roadExposure; varying float civilRoadCode;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncivilRoadCode=roadExposure==6.?-1.:roadExposure==7.?-2.:roadExposure;');
+        shader.fragmentShader=vallejoLightGLSL+'\nvarying float civilRoadCode; uniform vec4 measuredRoadBounds; uniform sampler2D measuredRoadField;\n'+shader.fragmentShader;
+        surfaceLight=`
+          float civilRoad=civilRoadCode, vallejoBlend=0.;
+          if(civilRoadCode<0.){
+            civilRoad=-1.-civilRoadCode;
+            if(waterfrontStreetNight>0.)vallejoBlend=vallejoWeight(waterfrontLightPosition);
+          }
+          float existingRoadLamp=0.;
+        `+illumination.replace('vec3 spill=shelterSpill','existingRoadLamp=field.r*lampZ*.82;\n      vec3 spill=shelterSpill')+roadIllumination+`
+          if(vallejoBlend>0.)outgoingLight+=vallejoBlend*
+            vallejoSpill(waterfrontLightPosition,diffuseColor.rgb,waterfrontStreetNight);
+        `;
         if(headlamps){
           shader.uniforms.howardCars={value:headlamps.cars};shader.uniforms.howardReach={value:headlamps.reach};
           shader.fragmentShader='uniform vec4 howardCars[2]; uniform vec2 howardReach;\n'+shader.fragmentShader;
@@ -414,7 +425,7 @@ export function createStreetIllumination(root:THREE.Group,globes:number[],water:
       shader.fragmentShader=uniforms+shader.fragmentShader.replace('#include <opaque_fragment>',surfaceLight+'\n#include <opaque_fragment>');
     };
     const installed=mat.onBeforeCompile;
-    mat.customProgramCacheKey=()=>key+(roadMaterials.has(mat)?(headlamps?'|authored-road-headlamps-v1':'|authored-road-v1'):'')+(paper&&enableRides?'|paper-cab-v1':'')+(enableRides?'|street-surface-cab-v2':'|street-surface-light-v2');mat.needsUpdate=true;
+    mat.customProgramCacheKey=()=>key+(roadMaterials.has(mat)?(headlamps?'|authored-road-headlamps-v2':'|authored-road-v2'):'')+(paper&&enableRides?'|paper-cab-v1':'')+(enableRides?'|street-surface-cab-v2':'|street-surface-light-v2');mat.needsUpdate=true;
     restore.push(()=>{if(mat.onBeforeCompile===installed){mat.onBeforeCompile=previous;mat.customProgramCacheKey=cache;mat.needsUpdate=true;}});
 
   }

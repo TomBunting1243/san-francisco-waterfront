@@ -1,3 +1,4 @@
+import {vallejoLightGLSL} from './vallejo-light.ts';
 import {abcGroundHeight,abcTerrainRemainders} from './abc-sidewalk.ts';
 import {tintYerbaBuenaBank,yerbaBuenaWoodland} from './yerba-buena-woodland.ts';
 import {reliefCover} from './relief-cover.ts';
@@ -283,7 +284,7 @@ function landColor({lng, lat, meters, x, z}: ReturnType<typeof surfaceVertex>, c
   return color;
 }
 
-function* terrain(grid: HeightGrid, material: THREE.Material, shouldYield:()=>boolean) {
+function* terrain(grid: HeightGrid, material: THREE.Material, shouldYield:()=>boolean, clippedMaterial=material) {
   const vertices = new Float32Array(grid.cols * grid.rows * 3);
   const colors = new Float32Array(vertices.length);
   const indices: number[] = [];
@@ -355,7 +356,7 @@ function* terrain(grid: HeightGrid, material: THREE.Material, shouldYield:()=>bo
   const group = new THREE.Group();
   group.name = grid.name + ' elevation';
   if(nearshore.positions.length){
-    const mesh=new THREE.Mesh(nearshore.geometry(),material);
+    const mesh=new THREE.Mesh(nearshore.geometry(),clippedMaterial);
     mesh.name='Survey-clipped coastal terrain';
     group.add(mesh);
   }
@@ -641,10 +642,26 @@ export function* bayReliefStages(shouldYield:()=>boolean) {
   root.add(distantGoldenGate(bayReliefPosition,waterSurface.level,material({color:'#ac7969'},16)));
   root.add(distantEastSpan(bayReliefPosition,waterSurface.level,material({vertexColors:true},16)));
   const ground = material({vertexColors:true}, 85, true);
+  // Bare relief receives the same local spill across the original street end.
+  const vallejoGround=material({vertexColors:true},85,true);
+  const groundCompileVallejo=vallejoGround.onBeforeCompile;
+  vallejoGround.onBeforeCompile=function(shader,renderer){
+    groundCompileVallejo.call(this,shader,renderer);
+    shader.vertexShader='varying vec3 vallejoPosition;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nvallejoPosition=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader='varying vec3 vallejoPosition;\n'+vallejoLightGLSL+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      if(reliefNight>.12){
+        float vallejoBlend=vallejoWeight(vallejoPosition);
+        if(vallejoBlend>0.)outgoingLight+=vallejoBlend*
+          vallejoSpill(vallejoPosition,diffuseColor.rgb,smoothstep(.12,.92,reliefNight));
+      }
+      #include <opaque_fragment>`);
+  };
+  vallejoGround.customProgramCacheKey=()=>'bay-relief-ground-vallejo-v1';
   const masonry = material({vertexColors:true}, 105);
   root.add(oaklandContainerCranes(bayReliefPosition,bayReliefGround,masonry));
   const concrete = material({color:'#e4dac2'}, 110);
-  for(const grid of grids)root.add(yield* terrain(grid,ground,shouldYield));
+  for(const grid of grids)root.add(yield* terrain(grid,ground,shouldYield,grid.name==='city'?vallejoGround:ground));
   root.add(islandShore(ground));
   root.add(yerbaBuenaWoodland(bayReliefPosition,bayReliefGround,ground));
   const housing=material({vertexColors:true},105),roomShare={value:0},housingCompile=housing.onBeforeCompile;
