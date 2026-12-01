@@ -73,8 +73,10 @@ export function ferryHall(font:Font) {
     p.lineTo(-r,lo);p.closePath();
     return extrude(p,th,ashlar,x,0,-th,g);
   }
-  function archedOpening(g:THREE.Group,x:number,w:number,lo:number,hi:number,r:number,top:number,style:'small'|'tall'){
-    lowerPanel(g,x,w,lo,hi,r,top).name='Pierced arcade panel';
+  function archedOpening(g:THREE.Group,x:number,w:number,lo:number,hi:number,r:number,top:number,style:'small'|'tall',upperLights=false){
+    // The outer portico bays have three square-headed openings above each
+    // of the small doors (Highsmith 20635). Leave space for their reveals.
+    lowerPanel(g,x,w,lo,upperLights ? .625 : hi,r,top).name='Pierced arcade panel';
     const edge=style==='tall'?.017:.010;
     const spring=top-r;
     mesh(new THREE.TorusGeometry(r+.006,edge,5,16,Math.PI),pale,x,spring,.009,g);
@@ -187,15 +189,29 @@ export function ferryHall(font:Font) {
   for(const [i,span] of [.41,.60333,.60334,.60333,.41].entries()){
     const x=cursor+span/2,outer=i===0||i===4,r=outer?.117:.196;
     const top=outer?.537:.784;
-    archedOpening(portico,x,span,.111,1.023,r,top,'tall');
+    archedOpening(portico,x,span,.111,1.023,r,top,'tall',outer);
     const lineA=-(streetZ-porticoZ),lineB=lineA-.491;
     const clear=2*r,entryTop=outer?.343:.397;
     // Page & Turnbull 2024, memo fig. 2 and exhibit 46. The three large
     // fanlights are set into the FRONT wall of the portico. The elevator
     // and breezeway doors are on line A, the outer market doors on line B.
-    entries.fanlight(x,r*1.92,entryTop+.012,top-.010,-.070);
-    box(clear+.014,.026,.065,x,entryTop,-.035,'#b2b09b',portico);
-    if(outer)sash(portico,x,.59,span*.67,.133,.008,'small');
+    entries.fanlight(x,r,entryTop+.013,top,-.070);
+    box(clear+.014,.026,.073,x,entryTop,-.039,'#b2b09b',portico);
+    if(outer){
+      const sill=.625,lintel=.772,opening=.066,pitch=.089;
+      const wallDepth=.082;
+      box(span,1.023-lintel,wallDepth,x,(1.023+lintel)/2,-wallDepth/2,ashlar,portico);
+      for(const dir of [-1,1]){
+        const jamb=(span-opening)/2-pitch;
+        box(jamb,lintel-sill,wallDepth,x+dir*(span-jamb)/2,(sill+lintel)/2,-wallDepth/2,ashlar,portico);
+        box(pitch-opening,lintel-sill,wallDepth,x+dir*pitch/2,(sill+lintel)/2,-wallDepth/2,ashlar,portico);
+      }
+      for(const u of [-pitch,0,pitch]){
+        entries.pane(x+u,(sill+lintel)/2,-.062,opening,lintel-sill,deep);
+        entries.pane(x+u,sill+.052,-.058,opening,.004,'#798277');
+      }
+      box(2*pitch+opening+.035,.014,.055,x,sill-.007,.011,pale,portico);
+    }
     const doorZ=outer?lineB:lineA;
     // Keep the front portion of the portico open sideways as in exhibit 46.
     if(outer){

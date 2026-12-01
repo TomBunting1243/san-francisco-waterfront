@@ -30,26 +30,66 @@ export function ferryGlazing(parent:THREE.Group){
   }
   // Page & Turnbull existing photo, exhibit 46: metal-framed half-round
   // lights, patterned upper glazing and rectangular operable lights below.
-  function fanlight(x:number,w:number,bottom:number,top:number,z:number){
-    const r=w/2,spring=top-r;
+  function fanlight(x:number,openingRadius:number,bottom:number,openingTop:number,z:number){
+    const r=openingRadius*.96,w=r*2,spring=openingTop-openingRadius,top=spring+r;
     const roof=(u:number)=>spring+Math.sqrt(Math.max(0,r*r-u*u));
     const tints=['#445757','#64716b','#3f5151','#596964'];
-    for(let i=0;i<18;i++){
-      const a=-r+i*w/18,b=-r+(i+1)*w/18;
-      quad([x+a,bottom,z],[x+b,bottom,z],[x+b,roof(b),z],[x+a,roof(a),z],tints[Math.floor(i/3)%4]);
+    // Highsmith 20635, Market-axis portrait, and Port exhibit 46. Seven tall
+    // lower lights at the main arches support a much finer square-and-cross
+    // grille. The outer bays are narrower. Sizes and paint are photo fits.
+    const bays=w>.3?7:5,pitch=w/bays,bar=pitch*.060;
+    const grilleBase=spring-pitch*.78;
+    // The stone reveal uses 20 straight chords. Seat the curved sash on
+    // those very chords and share its inner edge with the glass. Include
+    // the bay divisions so the glazing colors meet at their mullions.
+    const step=Math.PI/20;
+    const angles=Array.from({length:21},(_,i)=>i*step);
+    for(let i=1;i<bays;i++)angles.push(Math.acos(1-2*i/bays));
+    angles.sort((a,b)=>a-b);
+    function archPoint(angle:number,rad:number):Pt{
+      return [x+rad*Math.cos(angle),spring+rad*Math.sin(angle),z];
     }
-    for(let i=1;i<6;i++){
-      const u=(i/6-.5)*w,h=roof(u)-bottom;
-      pane(x+u,bottom+h/2,z+.004,.005,h,metal);
+    function rebate(angle:number):Pt{
+      const mid=(Math.floor(angle/step)+.5)*step;
+      return archPoint(angle,openingRadius*Math.cos(step/2)/Math.cos(angle-mid));
     }
-    pane(x,spring,z+.006,w,.008,metal);
-    pane(x,(spring+bottom)/2,z+.005,w,.007,metal);
-    // Diagonal glazing bars in the upper semicircle, clipped to the spring line.
-    for(const slope of [-1,1])for(const intercept of [-.4,.06,.52,.98]){
-      const d=intercept*r,root=Math.sqrt(2*r*r-d*d);
-      let a=(-slope*d-root)/2,b=(-slope*d+root)/2;
-      if(slope===1)a=Math.max(a,-d);else b=Math.min(b,d);
-      if(b>a)beam(x+a,spring+slope*a+d,x+b,spring+slope*b+d,z+.008,.0045,metal);
+    for(let i=1;i<angles.length;i++){
+      const right=angles[i-1],left=angles[i];
+      if(left-right<1e-8)continue;
+      const l=archPoint(left,r),h=archPoint(right,r);
+      const bay=Math.floor(bays*(1+Math.cos((left+right)/2))/2);
+      quad([l[0],bottom,z],[h[0],bottom,z],h,l,tints[bay%4]);
+      quad(l,h,rebate(right),rebate(left),bronze);
+    }
+    for(const dir of [-1,1]){
+      pane(x+dir*(openingRadius+r)/2,(bottom+spring)/2,z,openingRadius-r,spring-bottom,bronze);
+    }
+    for(let i=0;i<bays;i++){
+      const left=-r+i*pitch,right=left+pitch;
+      if(i>0){
+        const h=roof(left)-bottom;
+        pane(x+left,bottom+h/2,z+.004,bar*1.6,h,metal);
+      }
+      // Clip each diagonal analytically at the round head. Above the spring
+      // the valid interval for y = slope*u + offset lies between these roots.
+      for(let y=grilleBase;y<top;y+=pitch){
+        for(const slope of [-1,1]){
+          const offset=y-spring-(slope===1?left:-right);
+          const radical=2*r*r-offset*offset;
+          let a=left,b=right;
+          if(slope*left+offset>0 || slope*right+offset>0){
+            if(radical<=0)continue;
+            const root=Math.sqrt(radical);
+            a=Math.max(a,(-slope*offset-root)/2);
+            b=Math.min(b,(-slope*offset+root)/2);
+          }
+          if(b-a>bar)beam(x+a,spring+slope*a+offset,x+b,spring+slope*b+offset,z+.006,bar,'#788078');
+        }
+      }
+    }
+    for(let y=grilleBase;y<top;y+=pitch){
+      const half=Math.sqrt(r*r-Math.max(0,y-spring)**2);
+      pane(x,y,z+.008,2*half,bar*1.5,metal);
     }
   }
   function doors(x:number,w:number,z:number,lo:number,h:number,open=false){

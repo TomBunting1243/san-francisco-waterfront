@@ -238,3 +238,28 @@ test('night glass, neon and stone retain their own colors in the baked Ferry Bui
     assert.ok(neon.getX(bay)>.9&&neon.getY(bay)<.15&&neon.getX(city)<neon.getX(bay)*.4);
   }
 });
+
+test('the five west fanlight sashes close the masonry reveal up to the round head',()=>{
+  const portico=ferryHall(font).root.getObjectByName('Central five-bay entrance');
+  portico.updateWorldMatrix(true,true);
+  const glazing=portico.getObjectByName('Recessed west glazing and shop interiors');
+  const ray=new THREE.Raycaster(),front=new THREE.Vector3(),target=new THREE.Vector3();
+  let cursor=-2.63/2;
+  for(const [bay,span] of [.41,.60333,.60334,.60333,.41].entries()){
+    const outer=bay===0||bay===4,r=outer?.117:.196;
+    const center=cursor+span/2,spring=(outer?.537:.784)-r;
+    for(let i=0;i<20;i++){
+      // Midpoint of a real straight masonry chord. The sash must reach
+      // within 0.5 mm (world scale) of that chord at its glazing plane.
+      const a=i*Math.PI/20,b=(i+1)*Math.PI/20,inset=r-.00003;
+      target.set(center+inset*(Math.cos(a)+Math.cos(b))/2,
+        spring+inset*(Math.sin(a)+Math.sin(b))/2,-.070);
+      front.copy(target).add(new THREE.Vector3(.025,-.055,.3));
+      portico.localToWorld(front);portico.localToWorld(target);
+      ray.set(front,target.clone().sub(front).normalize());
+      assert.ok(ray.intersectObject(glazing).some(hit=>hit.point.distanceTo(target)<.0001),
+        'unfilled arch head at bay '+bay+', chord '+i);
+    }
+    cursor+=span;
+  }
+});

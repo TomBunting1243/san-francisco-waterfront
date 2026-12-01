@@ -338,6 +338,8 @@ These original image addresses were matched to retained downloads using the acqu
 
 ### Ferry Building entrance, counter and public art
 
+- [Carol M. Highsmith’s 2012 Market Street view, Library of Congress item 2013630063](https://www.loc.gov/item/2013630063/). The west entrance photograph resolves the curved sash, cross-pattern grille and the square-headed window groups at the ends of the portico. The model fits these divisions to its existing arch profiles and stone bays.
+- [Port of San Francisco, existing portico and arcade conditions, March 11, 2024, p. 46](https://www.sfport.com/media/9504/download#page=46). The existing-condition photographs show the grille from within the arcade. They inform the pattern and recess. The glazing depth and sash section are model fits.
 - [Andy Hayler’s 2013 Slanted Door entrance photograph](https://b70f084e29f3f8faffb0-389fffc5b90936635d166a32fdb11b6a.ssl.cf3.rackcdn.com/andy-hayler-slanted-door-entrance-w709-h532.jpg)
 - [Cathy Chaplin’s 2007 Taylor’s Automatic Refresher service counter](https://lh3.googleusercontent.com/cathy.danh/RpVBoJ97RJI/AAAAAAAAAeo/Fcc-IFYtCBM/s512/IMG_3347.jpg)
 - [La Chiffonnière public tour turntable, August 2025](https://embarcaderoplaza.com/videos/2025-08-10-la-chiffonniere-render.mp4)
