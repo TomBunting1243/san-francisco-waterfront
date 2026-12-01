@@ -631,6 +631,10 @@ Pi.1415926535 photographed the shoreline, Ferry Building and island while travel
 
 On the terminal’s fixed South Basin apron, round white columns support the segmented pale canopy alongside a green queue guard and timber waiting seats. The roofed floating berths move separately with the tide. The reconstruction retains the historical footprint of Sinbad’s in part of the modern covered walk. Bench spacing and glass opacity are estimated. [ROMA project gallery](https://www.romacollaborative.com/downtown-ferry-terminal-extension) · [SFCTA opening photographs](https://www.sfcta.org/blogs/weta-and-sf-port-partner-expand-downtown-ferry-terminal)
 
+### Rincon Park mainland seawall railing
+
+The Planning Commission packet photographs show a concrete top and bottom beam, square posts and open vertical balusters beside Cupid’s Span. The 2024 municipal aerial locates the 203 m run. Forty-nine sections of the 2023 USGS point cloud put the median cap 1.06 m above the ledge, with roughly 2.58 m between posts. The modeled rail meets the existing terrace grade. Baluster widths and individual finishes are photographic estimates. [Existing conditions, sheets 20 and 24](https://commissions.sfplanning.org/hpcpackets/2012-0893ENV.pdf#page=27) · [City orthophotography](https://tile.sf.gov/) · [USGS 2023 San Francisco survey](https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CA_SanFrancisco_1_B23/ept.json)
+
 ### Local after-dark lighting at Rincon Park, Station 35 and Hills Plaza
 
 Kevin Wenning’s low view toward the bridge shows warm grass pools, an intense highlight on the nearer gold limb, red fletching and a much darker return limb. The modeled lights are attached to the surveyed crest. Their positions, beam widths and the arrangement of small grass bunches are interpreted from the photograph. The lawn and sculpture store the light on existing materials for the evening transition. [Photographer’s night view](https://intentionallylost.com/photo-collections/cupids-span-at-night/)

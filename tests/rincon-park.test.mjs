@@ -89,3 +89,35 @@ test('three grounded uplights produce separate lawn pools and a grazing highligh
   assert.ok(Math.max(...near)>4*Math.max(...far));
   assert.ok(Math.max(...levels(shaft))>.1&&Math.max(...levels(byName('Ribbed red fletching')))>.12);
 });
+
+test('the Rincon seawall posts stand on the ledge and its vertical balusters leave openings',async()=>{
+  const {rinconSeawall}=await import('../app/rincon-seawall.ts');
+  const group=rinconSeawall();group.updateMatrixWorld(true);
+  const rail=group.getObjectByName('Rincon concrete seawall railing');
+  const ledge=group.getObjectByName('Rincon seawall footing ledge');
+  const ray=new THREE.Raycaster(),p=new THREE.Vector3(),pos=rail.geometry.attributes.position;
+  const feet=new Set();
+  for(let i=0;i<pos.count;i++){
+    p.fromBufferAttribute(pos,i).applyMatrix4(rail.matrixWorld);
+    if(Math.abs(p.y-.110)>.00001)continue;
+    const key=p.x.toFixed(5)+','+p.z.toFixed(5);
+    if(feet.has(key))continue;
+    feet.add(key);ray.set(p.clone().add(new THREE.Vector3(0,.03,0)),new THREE.Vector3(0,-1,0));
+    const support=ray.intersectObject(ledge)[0];
+    assert.ok(support&&Math.abs(support.point.y-p.y)<.00001);
+  }
+  assert.equal(feet.size,320);
+  const d=new THREE.Vector3(0,0,1).transformDirection(rail.matrixWorld);
+  function crosses(x,y){
+    ray.set(rail.localToWorld(new THREE.Vector3(x,y,-.04)),d);
+    return ray.intersectObject(rail).length>0;
+  }
+  assert.ok(crosses(.080,.060)&&crosses(.080,.014));
+  let runs=0,last=false;
+  for(let x=.017;x<.155;x+=.0005){
+    const solid=crosses(x,.034);
+    if(solid&&!last)runs++;
+    last=solid;
+  }
+  assert.equal(runs,8);
+});

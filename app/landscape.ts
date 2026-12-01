@@ -31,6 +31,7 @@ export {setFerryClockTime} from './ferry-clock-tower.ts';
 import {downtownBuilding,applyDowntownGlazing,bindFacadeClock,createFacadeClock} from './downtown-buildings.ts';
 import {northPierApronGeometry} from './north-pier-apron.ts';
 import {exploratoriumBuckyball} from './exploratorium-buckyball.ts';
+import {rinconSeawall} from './rincon-seawall.ts';
 import {addSurveyShore,seawallAt} from './survey-shore.ts';
 import {bayReliefBankHeight,bayReliefStages} from './bay-relief.ts';
 import {createSalesforceTower,createTransamericaPyramid} from './skyline-towers.ts';
@@ -571,15 +572,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
       mesh(new THREE.CylinderGeometry(.016,.021,top-bottom,8),'#788178',x,(top+bottom)/2,z);
     }
   }
-  const railLine=[-37.70,-35.953,-31.273,-27.403,-25.6].map(x=>[x,seawallAt(x)!.z-.035]);
-  linePath(railLine,.006,rinconGround+.061,'#839a91');
-  for(let i=1;i<railLine.length;i++){
-    const [ax,az]=railLine[i-1],[bx,bz]=railLine[i],n=Math.ceil(Math.hypot(bx-ax,bz-az)/.3);
-    for(let j=0;j<n;j++){
-      const x=ax+(bx-ax)*j/n,z=az+(bz-az)*j/n;
-      pole(new THREE.Vector3(x,.012,z),new THREE.Vector3(x,rinconGround+.061,z),.004,'#6f8887');
-    }
-  }
+  root.add(rinconSeawall());
   function waterfrontBench(x:number,y:number,z:number,angle=0){
     const g=new THREE.Group();g.name='Promenade bench';g.position.set(x,y,z);g.rotation.y=angle;g.scale.setScalar(.53);root.add(g);
     for(let slat=0;slat<3;slat++)box(.254,.010,.023,0,.048,-.024+slat*.025,'#ac9573',g);
