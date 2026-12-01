@@ -755,8 +755,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         sun.shadow.intensity=directSun;
         const shadows=!economy&&quality>0&&directSun>.015;
         if(renderer.shadowMap.enabled!==shadows){renderer.shadowMap.enabled=shadows;if(shadows)renderer.shadowMap.needsUpdate=true;host.dataset.shadows=String(shadows);}
-        const morning=lighting.hours<12?1:.55;
-        const mist=fog*(.62+.38*cloud)*morning*(1-rain*.45);
+        const mist=fog*(.62+.38*cloud)*lighting.mistWeight*(1-rain*.45);
         const glow=nightPrint?0:lighting.sunset*(1-rain*.91)*(1-fog*.86)*(1-cloud*.72);
         if(!still&&!reducedMotion.current)cloudClock+=dt;
         if(!streetView){

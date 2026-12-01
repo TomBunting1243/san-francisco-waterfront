@@ -136,3 +136,60 @@ export function createPier14Chairs(){
   }
   const mesh=f.mesh(paint);mesh.name='Pier 14 swivel chairs on the breakwater';return mesh;
 }
+
+// ROMA's Pier 14 seated and cyclist views resolve the perforated silhouette:
+// the rods pass through flat dogleg plates. Profile and spacing are photo fits.
+export function createPier14Rail(closedRing:number[][]){
+  const f=new FacadePanels(), ring=closedRing.slice(0,-1);
+  const normals=ring.map(([x,z],i)=>{
+    const [ex,ez]=ring[(i+1)%ring.length], length=Math.hypot(ex-x,ez-z);
+    return [(z-ez)/length,(ex-x)/length];
+  });
+  // Intersect adjacent inset lines so all nine rails meet around the head.
+  const miters=normals.map(([x,z],i)=>{
+    const [px,pz]=normals[(i+ring.length-1)%ring.length],div=1+px*x+pz*z;
+    return [(px+x)/div,(pz+z)/div];
+  });
+  for(const [i,[x,z]] of ring.entries()){
+    const j=(i+1)%ring.length,[ex,ez]=ring[j],len=Math.hypot(ex-x,ez-z);
+    if((z+ez)/2<.02)continue; // preserve the open shore entrance
+    // The chairs at the rounded end approach the edge more closely. Taper
+    // the horizontal return of the plates there, keeping every foot on deck.
+    const returnAt=(pz:number)=>1-.56*THREE.MathUtils.smoothstep(pz,11.49,11.68);
+    const startReturn=returnAt(z),endReturn=returnAt(ez);
+    const at=(t:number,h:number,inset:number,miter=true):FacadePoint=>{
+      const startDepth=inset*(1-t)*startReturn,endDepth=inset*t*endReturn;
+      const startNormal=miter?miters[i]:normals[i],endNormal=miter?miters[j]:normals[i];
+      return [x+t*(ex-x)+startDepth*startNormal[0]+endDepth*endNormal[0],deck+h,
+        z+t*(ez-z)+startDepth*startNormal[1]+endDepth*endNormal[1]];
+    };
+    function extrude(t0:number,t1:number,profile:Point[],tone:string,miter=true){
+      const a=profile.map(([h,d])=>at(t0,h,d,miter)),b=profile.map(([h,d])=>at(t1,h,d,miter));
+      for(let k=0;k<a.length;k++){
+        const next=(k+1)%a.length;
+        f.quad(a[k],a[next],b[next],b[k],tone);
+      }
+    }
+    const knee=.024;
+    const inset=(h:number)=>h<=knee?.019-.011*h/knee:.008+.017*(h-knee)/(.068-knee);
+    for(const h of [.010,.017,.024,.031,.038,.045,.052,.059,.068]){
+      const radius=h===.068?.0017:.00085,d=inset(h);
+      extrude(0,1,[[h-radius,d],[h,d-radius],[h+radius,d],[h,d+radius]],'#839293');
+    }
+    const plates=Math.max(1,Math.round(len/.12));
+    for(let k=0;k<plates;k++){
+      const t=(k+.5)/plates,half=.0013/len;
+      const edge=(h:number,side:number):Point=>[h,inset(h)+side*.002];
+      const profile=[edge(0,-1),edge(knee,-1),edge(.068,-1),
+        edge(.068,1),edge(knee,1),edge(0,1)];
+      extrude(t-half,t+half,profile,'#707f80',false);
+      const left=profile.map(([h,d])=>at(t-half,h,d,false));
+      const right=profile.map(([h,d])=>at(t+half,h,d,false));
+      for(const [a,b,c,d] of [[0,1,4,5],[1,2,3,4]]){
+        f.quad(left[d],left[c],left[b],left[a],'#8c9998');
+        f.quad(right[a],right[b],right[c],right[d],'#8c9998');
+      }
+    }
+  }
+  const mesh=f.mesh(paint);mesh.name='Pier 14 folded steel guardrail';return mesh;
+}

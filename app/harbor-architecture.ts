@@ -10,7 +10,7 @@ import {createStreetVehicle,streetVehicleMaterial} from './street-vehicles.ts';
 import type { FerryConnection } from './ferry-terminal.ts';
 import {ferryWalkLens} from './ferry-walk-lights.ts';
 import {addPier14Corpus} from './pier14-corpus.ts';
-import {createPier14Plaza,createPier14Chairs,pier14Ground} from './pier14-plaza.ts';
+import {createPier14Plaza,createPier14Chairs,createPier14Rail,pier14Ground} from './pier14-plaza.ts';
 
 type Building = (typeof mappedBuildings)[number];
 type Pier = (typeof sfMap.piers)[number];
@@ -593,20 +593,21 @@ export function harborPublicPiers(piers:Pier[],font:Font){
   for(const p of [classic,modern]){
     const historic=p===classic, x=historic?27.28:-17.31;
     const length=historic?14.42:11.97, width=historic?.437:.275;
-    const color=historic?'#537277':'#80999e', top=historic?.35:.128;
+    const color=historic?'#537277':'#80999e';
     // The historic timber promenade has cast iron balusters. The breakwater uses an open modern rail.
-    for(const edge of edges(p.p)){
-      if(edge.z<.02)continue;
-      const f=m.facade(edge);
-      m.box(edge.w+.008,historic?.026:.004,historic?.034:.005,0,top,-.019,color,f);
-      m.box(edge.w,historic?.018:.003,historic?.021:.004,0,historic?top*.53:.095,-.020,color,f);
-      const d=historic?.15:.25, count=Math.max(1,Math.round(edge.w/d));
-      for(let i=0;i<count;i++){
-        const sx=((i+.5)/count-.5)*edge.w,w=historic?.012:.0045,base=historic?.07:.06;
-        m.box(w,top-base,w,sx,(top+base)/2,-.019,color,f);
-      }
-    }
     if(historic){
+      const top=.35;
+      for(const edge of edges(p.p)){
+        if(edge.z<.02)continue;
+        const f=m.facade(edge);
+        m.box(edge.w+.008,.026,.034,0,top,-.019,color,f);
+        m.box(edge.w,.018,.021,0,top*.53,-.020,color,f);
+        const d=.15, count=Math.max(1,Math.round(edge.w/d));
+        for(let i=0;i<count;i++){
+          const sx=((i+.5)/count-.5)*edge.w,w=.012,base=.07;
+          m.box(w,top-base,w,sx,(top+base)/2,-.019,color,f);
+        }
+      }
       for(let z=.04;z<length;z+=.125)m.box(width-.015,.006,.011,x,.064,z,'#998561');
       for(const z of [6.18,14.12])for(const side of [-1,1]){
         const px=x+side*.36;
@@ -648,7 +649,7 @@ export function harborPublicPiers(piers:Pier[],font:Font){
           offset-=edge.w;
         }
       }
-      m.root.add(createPier14Plaza(),createPier14Chairs());
+      m.root.add(createPier14Plaza(),createPier14Chairs(),createPier14Rail(p.p));
       addPier14Corpus(m.root,-15.1954,pier14Ground(-15.1954,-.807),-.807,-.08);
     }
     const marker=m.facade({x:x+(historic?-.40:.30),z:historic?-.45:-.10,w:.37,nx:0,nz:-1});

@@ -1,3 +1,4 @@
+import {addPier31ShedEnd} from './pier31-shed-end.ts';
 import {addPier33Bulkhead,pier33SurveyPart} from './pier33-bulkhead.ts';
 import {addNorthQuayFront,northQuayFront} from './north-quay-bulkhead.ts';
 import {distantRoomsGLSL} from './distant-rooms.ts';
@@ -151,6 +152,11 @@ class Footprint {
       for(let i=first;i<end;i++){
         if(bulkhead&&i>=bulkhead.first&&i<=bulkhead.last)continue;
         const j=i+1===end?first:i+1,ax=points[i*2],az=points[i*2+1],bx=points[j*2],bz=points[j*2+1];
+        // Only the seaward edge of the surveyed Pier 31 shed receives the mural elevation.
+        if(x===72&&i===10&&Math.abs(ax-96.07)<.001&&Math.abs(az-10.06)<.001&&Math.abs(bx-94.13)<.001&&Math.abs(bz-10.79)<.001){
+          addPier31ShedEnd(surface,top);
+          continue;
+        }
         const width=Math.max(1,Math.round(Math.hypot(bx-ax,bz-az)/bays));
         const lowA=bottom?base+bottom:ground[i]-.05,lowB=bottom?base+bottom:ground[j]-.05;
         const a=surface.vertex(ax,lowA,az,wall,0,(lowA-base)/floor);

@@ -137,3 +137,17 @@ test('a clear day casts shadows and a solid cloud deck or a sun below the horizo
   assert.equal(directSunVisibility(-3,.1,0),0);
   assert.ok(directSunVisibility(1,.85,.3)>0&&directSunVisibility(1,.85,.3)<.1);
 });
+
+test('Pacific marine mist eases into noon and midnight while retaining the two painted levels',async()=>{
+  const {pacificLighting}=await import('../app/lighting.ts');
+  const start=Date.parse('2026-11-30T08:00:00Z');
+  const weights=Array.from({length:1441},(_,minute)=>pacificLighting(new Date(start+minute*60_000)).mistWeight);
+  assert.ok(weights.slice(0,661).every(weight=>weight===1));
+  assert.ok(weights.slice(720,1381).every(weight=>weight===.55));
+  for(let minute=1;minute<weights.length;minute++){
+    const step=weights[minute]-weights[minute-1];
+    assert.ok(Math.abs(step)<.012);
+    assert.ok(minute<=720?step<=0:step>=0);
+  }
+  assert.equal(weights[1440],weights[0]);
+});

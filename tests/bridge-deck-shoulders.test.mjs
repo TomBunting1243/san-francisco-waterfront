@@ -66,3 +66,17 @@ test('the two wearing surfaces, shoulder paint and treads follow the sampled SF 
     }
   }
 });
+
+test('each suspender station has a truss upright beneath each shoulder',async()=>{
+  const {addBridgeDeck}=await import('../app/bridge-deck.ts');
+  const deck=addBridgeDeck(new T.Group(),mesh,bridgeLayout.length,bridgeLayout.lowerDeck,bridgeLayout.upperDeck);
+  const posts=deck.children.filter(o=>o.name==='Vertical stiffener');
+  const anchors=[15.64,...bridgeLayout.towers.slice(0,2),bridgeLayout.anchor,...bridgeLayout.towers.slice(2),bridgeLayout.length];
+  for(const [k,count] of [38,75,38,38,75,44].entries()){
+    for(let j=1;j<=count;j++){
+      const z=anchors[k]+(anchors[k+1]-anchors[k])*j/(count+1);
+      for(const side of [-1,1])assert.ok(posts.some(o=>Math.sign(o.position.x)===side&&Math.abs(o.position.z-z)<1e-7),
+        'missing truss upright at '+z+' on side '+side);
+    }
+  }
+});

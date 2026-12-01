@@ -90,3 +90,26 @@ test('visitors can reach their seats, set both feet down and look out from the s
     assert.deepEqual([...phases].sort(),['settle','sit','stand','walk']);
   }
 });
+
+test('Pier 14 rail has open horizontal infill, a bent bearing plate and a clear walking lane',async()=>{
+  const {harborPublicPiers}=await import('../app/harbor-architecture.ts');
+  const {FontLoader}=await import('three/addons/loaders/FontLoader.js');
+  const {default:fontData}=await import('../app/harbor-font.json',{with:{type:'json'}});
+  const piers=harborPublicPiers(sf.piers,new FontLoader().parse(fontData));
+  piers.updateMatrixWorld(true);
+  const hit=(y,z)=>new T.Raycaster(new T.Vector3(-17.30,y,z),new T.Vector3(1,0,0),0,.18)
+    .intersectObject(piers,true)[0]?.point.x;
+  for(const height of [.010,.017,.024,.031,.038,.045,.052,.059,.068]){
+    assert.ok(hit(.06+height,5)>-17.20,`rail at ${height}`);
+  }
+  for(const opening of [.0135,.0205,.0345,.0485,.0555])assert.equal(hit(.06+opening,5),undefined);
+  const supportZ=.164+(11.493-.164)*47.5/94;
+  const knee=hit(.083,supportZ), head=hit(.126,supportZ), foot=hit(.061,supportZ);
+  assert.ok(knee>foot+.006 && knee>head+.008,'fold points toward the bay');
+  const mesh=piers.getObjectByName('Pier 14 folded steel guardrail');
+  assert.equal(down(mesh,-17.30,5).length,0);
+  for(const [x,z] of pier14Chairs){
+    for(let k=0;k<8;k++)assert.equal(down(mesh,x+.020*Math.cos(k*Math.PI/4),z+.020*Math.sin(k*Math.PI/4)).length,0);
+  }
+  assert.ok(mesh.geometry.index.count/3<6700);
+});

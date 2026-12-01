@@ -53,3 +53,19 @@ test('the First-facing vehicle portal is deeper than its adjacent storefront gla
   const shop=hit(point(.44,1,.14),dir,root.children[0]);
   assert.ok(garage.distance-shop.distance>.105);
 });
+test('the First Street photograph registers the shop, service doors, drive and recessed stair entrance',()=>{
+  const wing=model().root.children[0];
+  const towardsWall=direction(0,-1);
+  // Image x spans 120..890 across the mapped east wing. Sample clear of frames.
+  const at=(px,y)=>point(.01+(px-120)/770*2.565,1,y);
+  const depth=(px,y)=>hit(at(px,y),towardsWall,wing)?.distance;
+  const wall=depth(406,.13);
+  assert.ok(depth(300,.13)>wall+.014,'shop lights inset from stone');
+  assert.ok(depth(449,.13)>wall+.006,'service leaf has a reveal');
+  assert.ok(depth(520,.13)>wall+.16,'drive clears the sidewalk behind the opening');
+  assert.ok(depth(520,.29)<wall+.015,'lintel spans the drive');
+  assert.ok(depth(672,.13)>wall+.045,'stair entrance has a sheltered landing');
+  near(hit(at(672,.10).addScaledVector(towardsWall,.33),down,wing).point.y,.058);
+  assert.ok(depth(785,.13)>wall+.012,'small punched window on the ramp side');
+  near(depth(853,.13),wall);
+});

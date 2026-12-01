@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {bridgeLayout,westernSpanDeckShift} from './bridge-layout.ts';
+import {bridgeLayout,westernSpanDeckShift,westSuspensionSpans} from './bridge-layout.ts';
 import {addBayLightStrand} from './bay-lights.ts';
 import {westMainCableRadius,westTowerCableX} from './west-span-towers.ts';
 
@@ -9,19 +9,16 @@ const shaftSpacing=.015;
 const tread=bridgeLayout.upperDeck+.0755+.015;
 export const westMainSag=9.55-(tread+1.42*.06);
 const saddle=9.55,anchorage=4.85;
-const [w2,w3,w5,w6]=bridgeLayout.towers;
-const spans=[
-  [15.64,w2,anchorage,saddle,38],[w2,w3,saddle,saddle,75],[w3,bridgeLayout.anchor,saddle,anchorage,38],
-  [bridgeLayout.anchor,w5,anchorage,saddle,38],[w5,w6,saddle,saddle,75],[w6,bridgeLayout.length,saddle,anchorage,44]
-];
-
+const towerStations:ReadonlySet<number>=new Set(bridgeLayout.towers);
 // HAER CA-32, pp. 15–23 and Deras photographs 182–184. Two ropes loop over
 // each band. Their four vertical legs enter sockets in the deck-edge tread.
 export function addWestSpanSuspenders(bridge:THREE.Group,mesh:MeshFactory){
   const emitters:number[]=[];
   const rod=new THREE.CylinderGeometry(1,1,1,4,1,true);
   const collar=new THREE.CylinderGeometry(1,1,1,8,1,true).rotateX(Math.PI/2);
-  for(const side of [-1,1])for(const [from,to,ya,yb,count] of spans){
+  for(const side of [-1,1])for(const [from,to,count] of westSuspensionSpans){
+    const ya=towerStations.has(from)?saddle:anchorage;
+    const yb=towerStations.has(to)?saddle:anchorage;
     const x=side*westTowerCableX, main=ya===yb,sag=main?westMainSag:1.65;
     const level=(t:number)=>ya+(yb-ya)*t-4*sag*t*(1-t)+westernSpanDeckShift(from+(to-from)*t);
     const slope=(t:number)=>(level(t+.0001)-level(t-.0001))/(.0002*(to-from));

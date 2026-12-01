@@ -76,6 +76,14 @@ export function directSunVisibility(altitude:number,cloud:number,fog:number){
   return clamp(altitude/3)*clamp((.98-cloud)/.30)*(1-fog)**2;
 }
 
+/** Keep the two painted mist levels, easing into the next one during the
+ * last hour of each Pacific half-day so the bank cannot pop at the boundary. */
+export function marineMistWeight(hours:number,minutes:number){
+  const t=clamp((hours%12-11)+minutes/60);
+  const fade=t*t*(3-2*t);
+  return hours<12?1-.45*fade:.55+.45*fade;
+}
+
 export function waterfrontSun(date:Date){
   const {altitude,azimuth}=getPosition(date,37.7955,-122.3937);
   return {altitude,azimuth,night:clamp((5-altitude)/14)};
@@ -86,7 +94,7 @@ export function pacificLighting(date = new Date()) {
   const parts=pacificClock.formatToParts(date);
   const hours=Number(parts.find(p=>p.type==='hour')!.value),minutes=Number(parts.find(p=>p.type==='minute')!.value);
   return {
-    altitude,azimuth,night,hours,minutes,sunset:sunsetWeight(altitude,azimuth),direction:harborSunDirection(azimuth,altitude),
+    altitude,azimuth,night,hours,minutes,mistWeight:marineMistWeight(hours,minutes),sunset:sunsetWeight(altitude,azimuth),direction:harborSunDirection(azimuth,altitude),
     ...harborWash(altitude,azimuth),
     phase:altitude>=10?'day':altitude>=0?'golden-hour':altitude>=-6?'twilight':'night',
   };

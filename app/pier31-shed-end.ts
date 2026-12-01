@@ -1,0 +1,100 @@
+import {ShapeUtils} from 'three';
+import {FontLoader} from 'three/addons/loaders/FontLoader.js';
+import fontData from './harbor-font.json' with {type:'json'};
+import {harborDatum} from './water-surface.ts';
+
+// Pier 31 from the water, Steven Lek, 24 June 2019 (Commons file 86442520).
+// Fractions along the measured end wall and reveal depths are photographic fits.
+type Paint = readonly [number, number, number];
+type Surface = {
+  vertex(x:number, y:number, z:number, color:Paint):number;
+  triangle(a:number,b:number,c:number):void;
+  quad(a:number,b:number,c:number,d:number):void;
+};
+type Point = [station:number, height:number, outward:number];
+
+// Linear vertex colors in the district tile's existing byte palette.
+const stucco:Paint=[158,152,133], coping:Paint=[114,111,100], lavender:Paint=[89,98,128];
+const blue:Paint=[39,69,103], glass:Paint=[32,49,50], mullion:Paint=[66,76,72];
+const concrete:Paint=[108,103,88], timber:Paint=[45,44,37];
+
+export function addPier31ShedEnd(s:Surface,roof:number){
+  const left=[94.13,10.79], right=[96.07,10.06];
+  const dx=right[0]-left[0],dz=right[1]-left[1],span=Math.hypot(dx,dz);
+  function vertex([u,y,d]:Point,c:Paint){
+    return s.vertex(left[0]+u*dx-d*dz/span,y,left[1]+u*dz+d*dx/span,c);
+  }
+  function face(a:Point,b:Point,c:Point,d:Point,tone:Paint){
+    s.quad(vertex(a,tone),vertex(b,tone),vertex(c,tone),vertex(d,tone));
+  }
+  function panel(a:number,b:number,lo:number,hi:number,d:number,tone:Paint){
+    face([a,lo,d],[b,lo,d],[b,hi,d],[a,hi,d],tone);
+  }
+  // A continuous concrete lip rests on weathered piles behind its fascia.
+  const deck=harborDatum.pierDeck,lip=.155;
+  face([0,deck,lip],[1,deck,lip],[1,deck,0],[0,deck,0],concrete);
+  panel(0,1,deck-.046,deck,lip,timber);
+  for(const u of [0,1]){
+    const a:Point=[u,deck,0],b:Point=[u,deck,lip],c:Point=[u,deck-.046,lip],d:Point=[u,deck-.046,0];
+    if(u===0)face(a,b,c,d,timber);else face(d,c,b,a,timber);
+  }
+  for(let j=0;j<13;j++){
+    const a=(j+.2)/13,b=(j+.60)/13;
+    panel(a,b,-.48,deck-.046,lip-.012,timber);
+    face([b,-.48,lip-.012],[b,-.48,.066],[b,deck-.046,.066],[b,deck-.046,lip-.012],timber);
+    face([a,-.48,.066],[a,-.48,lip-.012],[a,deck-.046,lip-.012],[a,deck-.046,.066],timber);
+  }
+  // Three recessed glazed fields. Only the larger centre opening has a curved head.
+  for(const [a,b,l,r,central] of [[0,.343,.129,.244,false],[.343,.657,.399,.601,true],[.657,1,.756,.871,false]] as const){
+    const sill=deck+(central?.087:.15),spring=roof-(central?.171:.217),depth=-.019;
+    const wall=(a:number,b:number)=>{
+      panel(a,b,deck,deck+.136,0,blue);
+      panel(a,b,deck+.136,roof-.13,0,central?stucco:lavender);
+      panel(a,b,roof-.13,roof-.067,0,central?stucco:blue);
+      panel(a,b,roof-.067,roof,0,stucco);
+    };
+    wall(a,l);wall(r,b);panel(l,r,deck,sill,0,blue);
+    face([l,sill,0],[r,sill,0],[r,sill,depth],[l,sill,depth],coping);
+    for(const u of [l,r]){
+      const q:Point=[u,sill,0],v:Point=[u,spring,0],w:Point=[u,spring,depth],z:Point=[u,sill,depth];
+      if(u===l)face(q,z,w,v,coping);else face(v,w,z,q,coping);
+    }
+    const head=(t:number)=>spring+(central?.047*4*t*(1-t):0);
+    const count=central?8:4;
+    for(let j=0;j<count;j++){
+      const u=l+(r-l)*j/count,v=l+(r-l)*(j+1)/count,h=head(j/count),k=head((j+1)/count);
+      if(central)face([u,h,0],[v,k,0],[v,roof,0],[u,roof,0],stucco);
+      else{
+        panel(u,v,h,roof-.13,0,lavender);
+        panel(u,v,roof-.13,roof-.067,0,blue);
+        panel(u,v,roof-.067,roof,0,stucco);
+      }
+      face([u,h,depth],[v,k,depth],[v,k,0],[u,h,0],coping);
+      face([u,sill,depth],[v,sill,depth],[v,k,depth],[u,h,depth],glass);
+      if(j)panel(u-.001,u+.001,sill,h,depth+.002,mullion);
+    }
+    for(let i=1;i<=3;i++){
+      const y=sill+(spring-sill)*i/4;panel(l,r,y,y+.005,depth+.003,mullion);
+    }
+  }
+  const font=new FontLoader().parse(fontData);
+  function inscription(text:string,center:number,y:number,size:number,tone:Paint){
+    const outlines=font.generateShapes(text,size).map(shape=>shape.extractPoints(2));
+    const width=Math.max(...outlines.flatMap(({shape})=>shape.map(p=>p.x)));
+    for(const {shape,holes} of outlines){
+      const triangles=ShapeUtils.triangulateShape(shape,holes);
+      const ids=[shape,...holes].flat().map(p=>vertex([center+(p.x-width/2)/span,y+p.y,.002],tone));
+      for(const [a,b,c] of triangles)s.triangle(ids[a],ids[b],ids[c]);
+    }
+  }
+  inscription('WELCOME',.173,roof-.121,.046,stucco);
+  inscription('HOME',.829,roof-.121,.046,stucco);
+  inscription('31',.5,roof-.077,.040,glass);
+  // Raised, shallow central pediment with coping returning onto the flat shed roof.
+  for(const [a,b,h,k] of [[0,.343,0,0],[.343,.5,.016,.055],[.5,.657,.055,.016],[.657,1,0,0]]){
+    const y=roof+h+.01,z=roof+k+.01;
+    face([a,roof-.014,.009],[b,roof-.014,.009],[b,z,.009],[a,y,.009],coping);
+    face([a,y,.009],[b,z,.009],[b,z,-.061],[a,y,-.061],stucco);
+    face([b,roof,-.061],[a,roof,-.061],[a,y,-.061],[b,z,-.061],coping);
+  }
+}

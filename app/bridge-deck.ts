@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {westernSpanBreaks,westernSpanDeckShift} from './bridge-layout.ts';
+import {westernSpanBreaks,westernSpanDeckShift,westSuspensionSpans} from './bridge-layout.ts';
 
 type BridgeMesh = (shape: THREE.BufferGeometry, color: string, x: number, y: number, z: number, parent: THREE.Group) => THREE.Mesh;
 const laneWidth = .216;
@@ -157,27 +157,45 @@ export function addBridgeDeck(bridge: THREE.Group, mesh: BridgeMesh, length: num
     box(.039,.056,length,x,upper-.086,length/2,'#788a8e','Longitudinal upper floor stringer');
   }
 
-  const panels=Math.round(length/.86), panelLength=length/panels;
-  for(let i=0;i<panels;i++){
-    const a=i*panelLength,b=(i+1)*panelLength,mid=(a+b)/2;
-    box(1.36,.075,.065,0,lower-.069,a,gray,'Lower transverse floor beam');
-    box(1.36,.076,.062,0,upper-.082,mid,'#84969a','Upper transverse floor beam');
-    for(const side of [-1,1]){
-      const x=side*.63;
-      brace(x,bottomChord,a,topChord,mid,.047,.075,braces[i%3]);
-      brace(x,topChord,mid,bottomChord,b,.047,.075,braces[(i+1)%3]);
-      const lowY=bottomChord+westernSpanDeckShift(a,true),highY=topChord+westernSpanDeckShift(a);
-      const post=box(.054,highY-lowY,.044,x,0,a,low,'Vertical stiffener');post.position.y=(highY+lowY)/2;
-      box(.017,.13,.138,x+side*.027,bottomChord+.036,a,'#8b9b9b','Lower gusset plate');
-      box(.018,.12,.132,x+side*.028,topChord-.018,mid,'#94a4a2','Upper gusset plate');
-      box(.022,lowerRail-lower-.07,.026,side*.607,(lowerRail+lower+.085)/2,mid,'#829896');
-    }
-    // Horizontal cross bracing is visible under the lower floor.
-    for (const side of [-1,1]) {
-      const member=box(.032,.027,Math.hypot(1.17,panelLength),0,lower-.118+side*.006,mid,'#758b8d','Lower lateral bracing');
-      const dy=westernSpanDeckShift(b,true)-westernSpanDeckShift(a,true);
-      member.scale.z=Math.hypot(1.17,panelLength,dy);
-      member.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(side*1.17,dy,panelLength).normalize());
+  // HAER CA-32 plate 180, Frank Deras Jr., June 1998. In elevation the
+  // hanger sockets line up with verticals at both the peaks and the troughs.
+  // https://www.loc.gov/resource/hhh.ca1352.photos.383150p
+  const approachEnd=westSuspensionSpans[0][0];
+  const spans=[[0,approachEnd,2*Math.round(approachEnd/.86)-1],...westSuspensionSpans];
+  for(const [from,to,interior] of spans){
+    const pitch=(to-from)/(interior+1);
+    for(let j=0;j<=interior;j++){
+      const a=from+j*pitch,b=Math.min(length,from+(j+1)*pitch);
+      if(a>=b)break;
+      const rising=j%2===0;
+      const chord=rising?bottomChord:topChord;
+      const beamY=rising?lower-.069:upper-.082;
+      box(1.36,rising?.075:.076,rising?.065:.062,0,beamY,a,rising?gray:'#84969a',
+        rising?'Lower transverse floor beam':'Upper transverse floor beam');
+      for(const side of [-1,1]){
+        const x=side*.63;
+        brace(x,chord,a,rising?topChord:bottomChord,b,.047,.075,braces[j%3]);
+        if(rising||from>=approachEnd){
+          const lo=bottomChord+westernSpanDeckShift(a,true),hi=topChord+westernSpanDeckShift(a);
+          const post=box(.054,hi-lo,.044,x,0,a,low,'Vertical stiffener');
+          post.position.y=(hi+lo)/2;
+        }
+        if(rising){
+          box(.017,.13,.138,x+side*.027,bottomChord+.036,a,'#8b9b9b','Lower gusset plate');
+        }else{
+          box(.018,.12,.132,x+side*.028,topChord-.018,a,'#94a4a2','Upper gusset plate');
+          box(.022,lowerRail-lower-.07,.026,side*.607,(lowerRail+lower+.085)/2,a,'#829896');
+        }
+      }
+      if(rising){
+        const end=Math.min(length,to,from+(j+2)*pitch),mid=(a+end)/2;
+        const dy=westernSpanDeckShift(end,true)-westernSpanDeckShift(a,true);
+        for(const side of [-1,1]){
+          const axis=new THREE.Vector3(side*1.17,dy,end-a);
+          const member=box(.032,.027,axis.length(),0,lower-.118+side*.006,mid,'#758b8d','Lower lateral bracing');
+          member.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),axis.normalize());
+        }
+      }
     }
   }
 

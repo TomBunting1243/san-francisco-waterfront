@@ -63,3 +63,24 @@ test('the pier promenade has one concrete surface from the inside of the surveye
   }
   assert.equal(pier2931Walk(80.9),undefined);assert.equal(pier2931Walk(92),undefined);
 });
+
+test('Pier 31 bay-end recesses, gable and open piled apron survive neighborhood tile baking',()=>{
+  const camera=new T.PerspectiveCamera(42,760/460,.013,145);
+  camera.position.set(97.65,.48,13.45);camera.lookAt(95.10,.37,10.43);camera.updateMatrixWorld();
+  const city=createUrbanContext();city.prepareRideView(camera,Infinity);
+  const left=new T.Vector3(94.13,0,10.79),along=new T.Vector3(1.94,0,-.73);
+  const outward=new T.Vector3(.73,0,1.94).normalize();
+  function hit(u,y){
+    const origin=left.clone().addScaledVector(along,u).addScaledVector(outward,.25);origin.y=y;
+    return new T.Raycaster(origin,outward.clone().negate(),0,.28).intersectObjects(city.children)[0];
+  }
+  for(const u of [.18,.47,.82]){
+    const pane=hit(u,.311);
+    assert.ok(pane&&Math.abs(pane.distance-.269)<.001,'glass recessed at '+u);
+    assert.equal(pane.object.geometry.attributes.uv.getX(pane.face.a),-1);
+  }
+  assert.ok(Math.abs(hit(.3,.31).distance-.25)<.001);
+  assert.ok(hit(.50,.69));assert.equal(hit(.22,.69),undefined);
+  assert.ok(hit(.4/13,-.02));assert.equal(hit(.8/13,-.02),undefined);
+  assert.ok(Math.abs(hit(.5,.04).distance-.095)<.001);
+});

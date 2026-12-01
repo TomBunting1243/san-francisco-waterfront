@@ -221,3 +221,42 @@ test('regional occupied rooms use only generic vertical housing faces and follow
   const roads=relief.root.getObjectByName('Mapped hill streets and park paths');
   assert.equal(roads.children[0].geometry.hasAttribute('surveyRoomGrid'),false);
 });
+
+test('Coit Tower has eight open lantern arches above the recessed belvedere',()=>{
+  const tower=relief.root.getObjectByName('Coit Tower');
+  const height=survey.features.coitHeight*.06;
+  function cast(angle,belowTop){
+    const radial=new THREE.Vector3(Math.sin(angle),0,Math.cos(angle));
+    const eye=tower.position.clone().addScaledVector(radial,1);
+    eye.y+=height-belowTop;
+    return new THREE.Raycaster(eye,radial.negate()).intersectObject(tower,true)[0]?.distance;
+  }
+  for(let bay=0;bay<8;bay++){
+    const angle=Math.atan2(.04836012986,.03552029735)+bay*Math.PI/4+.001;
+    assert.equal(cast(angle,.23),undefined,'lantern opens through opposite arch');
+    assert.ok(cast(angle+Math.PI/8,.23)<.67,'solid pier between adjacent openings');
+    assert.ok(cast(angle,.76)>.68 && cast(angle,.76)<.73,'lower arch shows inset concrete core');
+    assert.ok(cast(angle,.045)<.67,'continuous coping');
+  }
+  assert.equal(tower.children.length,1);
+});
+
+test('Telegraph Hill masonry follows the regional day and night visibility field',()=>{
+  const tower=relief.root.getObjectByName('Coit Tower');
+  const {geometry,material}=tower.children[0];
+  const bytes=Object.values(geometry.attributes).reduce((sum,a)=>sum+a.array.byteLength,geometry.index.array.byteLength);
+  assert.ok(bytes<=59904,'tower stays within v77 attribute and index storage');
+  assert.equal(material.emissive.getHex(),0);
+  const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};
+  material.onBeforeCompile(shader,{});
+  for(const [night,mist,horizon] of [[0,.74,0xdbe9ea],[1,.54,0x1c2a40]]){
+    const tint=new THREE.Color(horizon);
+    relief.update(0,night,mist,tint,465);
+    assert.equal(shader.uniforms.reliefNight.value,night);
+    assert.equal(shader.uniforms.reliefMist.value,mist);
+    assert.ok(shader.uniforms.reliefHorizon.value.equals(tint));
+    assert.equal(shader.uniforms.reliefVisibilityFalloff.value,0);
+    relief.update(0,night,mist,tint,90);
+    assert.ok(shader.uniforms.reliefVisibilityFalloff.value>0);
+  }
+});

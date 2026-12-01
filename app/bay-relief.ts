@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {oaklandContainerCranes} from './oakland-cranes.ts';
 import {distantEastSpan} from './east-span.ts';
 import {distantGoldenGate} from './golden-gate.ts';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import {coitTowerGeometry} from './coit-tower.ts';
 import reliefData from '../public/data/bay-relief.json' with { type: 'json' };
 import { isTidalVertex, surveyedCoastalCells } from './survey-shore.ts';
 import { waterSurface } from './water-surface.ts';
@@ -527,53 +527,17 @@ function* streets(material: THREE.Material, shouldYield:()=>boolean) {
   return streets.group();
 }
 
-function coitTower(material: THREE.MeshStandardMaterial, recess: THREE.MeshStandardMaterial) {
+function coitTower(material: THREE.MeshStandardMaterial) {
   const footprint = ring(data.features.coit);
   const x = footprint.reduce((sum, p) => sum + p.x, 0) / footprint.length;
   const z = footprint.reduce((sum, p) => sum + p.y, 0) / footprint.length;
   const tower = new THREE.Group();
   tower.name = 'Coit Tower';
   tower.position.set(x, bayReliefGround(x, z) - .03, z);
-  function cylinder(top: number, bottom: number, height: number, at: number) {
-    const part = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, 16), material);
-    part.position.y = at + height / 2;
-    tower.add(part);
-  }
-  const height = data.features.coitHeight * scale;
-  const apron = new THREE.ExtrudeGeometry(new THREE.Shape(footprint.map(p => new THREE.Vector2(p.x - x, z - p.y))), {
-    depth:.24, bevelEnabled: false,
-  });
-  apron.rotateX(-Math.PI / 2);
-  const base = new THREE.Mesh(apron, material);
-  base.position.y = -.04;
-  tower.add(base);
-  cylinder(.43, .48, .34, .15);
-  cylinder(.27, .39, height - 1.03, .44);
-  cylinder(.291, .272, .08, height - .59);
-  cylinder(.29, .29, .44, height - .51);
-  cylinder(.253, .30, .075, height - .075);
-  const bays = new THREE.BoxGeometry(.075,.27,.012);
-  for (let i = 0; i < 16; i++) {
-    const angle = i * Math.PI / 8;
-    const window = new THREE.Mesh(bays, recess);
-    window.position.set(Math.sin(angle) * .288, height - .28, Math.cos(angle) * .288);
-    window.rotation.y = angle;
-    tower.add(window);
-  }
-  for (const mat of [material, recess]) {
-    const parts = tower.children.filter((child): child is THREE.Mesh => child instanceof THREE.Mesh && child.material === mat);
-    const originalGeometries = new Set(parts.map(part => part.geometry));
-    const copies = parts.map(part => {
-      part.updateMatrix();
-      const copy = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
-      return copy.applyMatrix4(part.matrix);
-    });
-    const combined = mergeGeometries(copies);
-    if (!combined) throw new Error('Unable to merge Coit Tower geometry');
-    tower.remove(...parts);
-    tower.add(new THREE.Mesh(combined, mat));
-    for (const geo of [...copies, ...originalGeometries]) geo.dispose();
-  }
+  const base=footprint.map(p=>new THREE.Vector2(p.x-x,z-p.y));
+  // NPS lantern-level photo key (p. 94) places a bay on the north axis.
+  const [northX,northZ]=bayReliefPosition(origin[0],origin[1]+.001);
+  tower.add(new THREE.Mesh(coitTowerGeometry(base,data.features.coitHeight*scale,Math.atan2(northX,northZ)),material));
   return tower;
 }
 
@@ -674,7 +638,6 @@ export function* bayReliefStages(shouldYield:()=>boolean) {
   const masonry = material({vertexColors:true}, 105);
   root.add(oaklandContainerCranes(bayReliefPosition,bayReliefGround,masonry));
   const concrete = material({color:'#e4dac2'}, 110);
-  const slit = material({color:'#657579'}, 110);
   for(const grid of grids)root.add(yield* terrain(grid,ground,shouldYield));
   root.add(islandShore(ground));
   const housing=material({vertexColors:true},105),roomShare={value:0},housingCompile=housing.onBeforeCompile;
@@ -704,7 +667,7 @@ export function* bayReliefStages(shouldYield:()=>boolean) {
   };
   roadPaint.customProgramCacheKey=()=>'bay-relief-road-grade-v1';
   root.add(yield* streets(roadPaint,shouldYield));
-  root.add(coitTower(concrete, slit));
+  root.add(coitTower(concrete));
   const aircraftPaint = material({ color:'#d1d9d8', emissive:'#b8c6cf', emissiveIntensity:.10,
     transparent:true, depthWrite:false }, 160);
   const plane = airplane(aircraftPaint);

@@ -145,28 +145,73 @@ function podiumWing(f:FacadePanels,ring:Point[],first:boolean){
         }
       }
       if(!joint)e.face(l,r,podium-.083,podium,isFirst?finish:cream,.008);
-      e.face(l,r,lo-.09,lo,isFirst?finish:bronze,.004);
+      if(!isFirst)e.face(l,r,lo-.09,lo,bronze,.004);
     }
   });
 }
-function baseWing(f:FacadePanels,ring:Point[],garage:boolean){
+// Bruce Damonte's frontal First Street elevation, archive image 1 (1000 px).
+// Register the two outside corners to the mapped wall. Depths are oblique-photo fits.
+function firstStreetBase(e:ReturnType<typeof elevation>){
+  const station=(px:number)=>e.len*(890-px)/770;
+  const stone='#c3c0b4',metal='#adb5b2',head=.327;
+  function panel(left:number,right:number,lo:number,hi:number,color:string,out=0){
+    e.face(station(right),station(left),lo,hi,color,out);
+  }
+  function opening(left:number,right:number,lo:number,hi:number,depth:number){
+    const l=station(right),r=station(left);
+    e.jamb(l,lo,hi,0,-depth,'#94978f');
+    e.jamb(r,lo,hi,-depth,0,'#a5a79b');
+    e.shelf(l,r,hi,0,-depth,'#8d9087');
+    e.shelf(l,r,lo,-depth,0,'#bdb9aa');
+  }
+  // The shop's tall glass runs to the broad stone service core.
+  opening(123,389,grade,head,.024);
+  panel(120,123,grade,head,stone);
+  panel(123,389,grade,head,'#688188',-.024);
+  for(const x of [147,181,215,249,282,316,352,385])
+    panel(x,x+2,grade,head,metal,-.019);
+  panel(123,389,.268,.273,metal,-.018);
+  panel(123,389,grade,grade+.014,'#a8afa7',-.018);
+
+  panel(389,630,.276,head,stone);
+  for(const [left,right] of [[389,423],[472,475],[569,572],[615,630]])
+    panel(left,right,grade,.276,stone);
+  for(const [left,right] of [[423,472],[572,615]]){
+    opening(left,right,grade,.276,.012);
+    panel(left,right,grade,.276,'#a6aaa5',-.012);
+    panel(left,right,.165,.169,'#828982',-.010);
+    panel(left+8,left+9,grade,.165,'#838a86',-.010);
+  }
+  opening(475,569,grade+.003,.276,.20);
+  panel(475,569,grade+.003,.276,'#444b50',-.20);
+  panel(475,569,grade,grade+.003,'#ada99d');
+
+  // Glazed stair slot continues down to the paired leaves and inset landing.
+  opening(630,718,grade+.003,.209,.066);
+  panel(630,718,grade+.003,.209,'#526e72',-.066);
+  panel(630,718,.209,.221,metal);
+  panel(630,718,.221,head,'#5c7984',-.013);
+  for(const x of [638,659,681,704])panel(x,x+2,grade+.003,.209,metal,-.062);
+  panel(630,718,grade,grade+.003,stone);
+  panel(718,890,grade,.106,stone);
+  panel(718,750,.106,head,stone);
+  panel(815,890,.106,head,stone);
+  opening(750,815,.106,head,.020);
+  panel(750,815,.106,head,'#607a80',-.020);
+  panel(750,815,.18,.234,'#b4bbb5',-.012);
+  for(const x of [765,787,807])panel(x,x+2,.106,head,metal,-.010);
+}
+function baseWing(f:FacadePanels,ring:Point[],firstStreet:boolean){
   ring.forEach((a,i)=>{
-    const e=elevation(f,a,ring[(i+1)%ring.length]),n=Math.max(1,Math.round(e.len/.195));
+    const e=elevation(f,a,ring[(i+1)%ring.length]);
+    if(firstStreet&&i===6){firstStreetBase(e);return;}
+    const n=Math.max(1,Math.round(e.len/.195));
     for(let j=0;j<n;j++){
       const x=j*e.len/n,end=(j+1)*e.len/n;
-      const door=garage&&i===6&&x>.86&&x<1.26;
-      if(door){
-        e.face(x,end,grade,.213,'#454949',-.14);
-        e.face(x,end,.213,.326,'#babbb2',-.018);
-        e.shelf(x,end,grade+.003,-.14,-.018,'#92958d');
-        if((j-1)*e.len/n<=.86)e.jamb(x,grade,.213,-.018,-.14,shadow);
-        if(end>=1.26)e.jamb(end,grade,.213,-.14,-.018,shadow);
-      }else{
-        e.face(x,end,grade,.156,'#67828a',-.019);
-        e.face(x,end,.156,.326,'#809694',-.019);
-        e.face(x,x+.011,grade,.326,'#c5c4b9');
-        e.face(x,end,.168,.176,'#bdc3b9',-.013);
-      }
+      e.face(x,end,grade,.156,'#67828a',-.019);
+      e.face(x,end,.156,.326,'#809694',-.019);
+      e.face(x,x+.011,grade,.326,'#c5c4b9');
+      e.face(x,end,.168,.176,'#bdc3b9',-.013);
     }
   });
 }
