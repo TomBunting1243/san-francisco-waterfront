@@ -41,7 +41,9 @@ export function addOneMarketTower(b:Building,root:THREE.Group,windows:Pane[]){
   const p=tall?[b.p[0],b.p[1],b.p[3],b.p[4]]:b.p.slice(0,4);
   const corners=THREE.ShapeUtils.isClockWise(p.map(([x,z])=>new THREE.Vector2(x,z)))?p:[...p].reverse();
   const walls=new Panels(),frames=new Panels(),crown=new Panels();
-  const roof=b.h-(tall?.132:.165),band=roof-.165;
+  // Steuart's 2023 USGS deck, coping and mechanical roof are 115.3,
+  // 116.3 and 119.9 m above the surrounding classified ground.
+  const roof=tall?b.h-.132:116.3*.06,band=roof-.165;
   const levels=(tall?42:27)-6,pitch=(band-podiumTop)/levels;
   for(let side=0;side<4;side++){
     const a=corners[side],d=corners[(side+1)%4],dx=d[0]-a[0],dz=d[1]-a[1],len=Math.hypot(dx,dz);
@@ -91,7 +93,7 @@ export function addOneMarketTower(b:Building,root:THREE.Group,windows:Pane[]){
   const ux=long[1][0]-long[0][0],uz=long[1][1]-long[0][1],vx=short[1][0]-short[0][0],vz=short[1][1]-short[0][1];
   const local=(u:number,v:number)=>[center[0]+ux*u+vx*v,center[1]+uz*u+vz*v];
   const rect=(u:number,v:number,w:number,d:number)=>[[u-w/2,v-d/2],[u+w/2,v-d/2],[u+w/2,v+d/2],[u-w/2,v+d/2]].map(([x,z])=>local(x,z));
-  const surface=roof-.045;
+  const surface=tall?roof-.045:115.3*.06;
   deck(group,b.p,surface-.012,surface,tall?'#a5a99b':'#818b87','Inset roof membrane');
   // Open parapet behind the facade fascia. An opaque roof at fascia level would erase the inset.
   for(const [u,v,w,d] of [[0,-.486,.975,.024],[0,.486,.975,.024],[-.486,0,.024,.95],[.486,0,.024,.95]]){
@@ -107,10 +109,11 @@ export function addOneMarketTower(b:Building,root:THREE.Group,windows:Pane[]){
     }
   }else{
     // Steuart's darker open roof surrounds a single long inset penthouse.
-    deck(group,rect(0,0,.65,.49),surface,b.h-.008,'#b4b9ac','Single rectangular penthouse');
-    deck(group,rect(0,0,.616,.447),b.h-.008,b.h,'#8a938a','Penthouse top');
-    for(const v of [-.248,.248])for(const u of [-.14,.13]){
-      deck(group,rect(u,v,.116,.009),surface+.024,b.h-.031,'#858f86','Penthouse air intake');
+    const top=119.9*.06;
+    deck(group,rect(-.033,.020,.64,.40),surface,top-.008,'#b4b9ac','Single rectangular penthouse');
+    deck(group,rect(-.033,.020,.616,.38),top-.008,top,'#8a938a','Penthouse top');
+    for(const v of [-.183,.223])for(const u of [-.173,.097]){
+      deck(group,rect(u,v,.116,.009),surface+.024,top-.031,'#858f86','Penthouse air intake');
     }
   }
   return true;

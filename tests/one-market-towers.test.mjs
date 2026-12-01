@@ -16,7 +16,14 @@ test('the two One Market shafts meet the built podium and terminate at their ind
   for(const [i,b] of matched.entries()){
     const g=root.children[i],bb=new THREE.Box3().setFromObject(g);
     assert.ok(Math.abs(bb.min.y-1.642)<1e-4);
-    assert.ok(Math.abs(bb.max.y-b.h)<1e-5);
+    const steuart=b.id===132238431;
+    assert.ok(Math.abs(bb.max.y-(steuart?119.9*.06:b.h))<1e-5);
+    if(steuart){
+      for(const [name,metres] of [['Inset roof membrane',115.3],['Perimeter parapet coping',116.3]]){
+        const bounds=new THREE.Box3().setFromObject(g.getObjectByName(name));
+        assert.ok(Math.abs(bounds.max.y-metres*.06)<1e-5,name);
+      }
+    }
     const [x,z]=b.p[0],center=bb.getCenter(new THREE.Vector3());
     const ray=new THREE.Raycaster(new THREE.Vector3(center.x*.15+x*.85,15,center.z*.15+z*.85),new THREE.Vector3(0,-1,0));
     assert.equal(ray.intersectObject(g)[0].object.name,'Inset roof membrane');
