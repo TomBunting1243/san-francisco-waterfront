@@ -1,3 +1,4 @@
+import {addAbcSidewalk} from './abc-sidewalk.ts';
 import {addFerryTreeWalks,trimFerryTreeWalk} from './ferry-tree-walks.ts';
 import {addEssexGround,essexBuildingLift,essexFacadeLift,essexPavingRemainder} from './essex-ground.ts';
 import {addSpearEntranceWalk} from './spear-entrance-walk.ts';
@@ -243,6 +244,7 @@ export function addSurveyBlocks(mesh:Surface){
       tile.quad([x,bed.grade,z],[u,bed.grade,v],[u,.030,v],[x,.030,z],'#898477');
     }
   }
+  addAbcSidewalk(tileAt(41,-7));
   addEssexGround(tileAt(-54,-43));
   addRinconCurbEdge(tileAt(-28,-2));
   const warnings=new Tile(),warningUV=addFremontApproachCurbs(tileAt(-30,-32),warnings);

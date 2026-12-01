@@ -1,3 +1,4 @@
+import {abcRoadRemainder} from './abc-sidewalk.ts';
 import {addPier31RoofSection,pier31SideParapet} from './pier31-roof-section.ts';
 import {addPier31NorthWall,addPier31ShedEnd} from './pier31-shed-end.ts';
 import {addPier33Bulkhead,pier33SurveyPart} from './pier33-bulkhead.ts';
@@ -236,7 +237,7 @@ function addRoad(surface:Surface,path:XZ[],kind:number){
       if(elevated)surface.quad(previous[0],l,r,previous[1]);
       else{
         function roadFace(indices:number[],points:PavementPoint[]){
-          const split=drapePavement(points[0],points[1],points[2],clearance);
+          const split=abcRoadRemainder(points)??drapePavement(points[0],points[1],points[2],clearance);
           if(!split){surface.triangle(indices[0],indices[1],indices[2]);return;}
           for(const polygon of split){
             const ids=polygon.map(([px,py,pz,across])=>surface.vertex(px,py,pz,color,roadCode,across));

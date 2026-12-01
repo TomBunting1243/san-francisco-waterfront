@@ -1,3 +1,4 @@
+import {abcGroundHeight,abcTerrainRemainders} from './abc-sidewalk.ts';
 import {tintYerbaBuenaBank,yerbaBuenaWoodland} from './yerba-buena-woodland.ts';
 import {reliefCover} from './relief-cover.ts';
 import {addWaterfrontPlaza,isWaterfrontPlazaFootprint} from './north-quay-inland.ts';
@@ -161,7 +162,7 @@ function reliefGround(x:number,z:number,clip:boolean){
 export function bayReliefBankHeight(x:number,z:number){return reliefGround(x,z,false);}
 
 /** Local support height for paths, footprints and the bridge abutment. */
-export function bayReliefGround(x:number,z:number){return reliefGround(x,z,true);}
+export function bayReliefGround(x:number,z:number){return abcGroundHeight(x,z)??reliefGround(x,z,true);}
 
 export type PavementPoint=[x:number,y:number,z:number,across:number];
 
@@ -306,7 +307,7 @@ function* terrain(grid: HeightGrid, material: THREE.Material, shouldYield:()=>bo
       const lng = grid.west + (col + .5) * grid.step, lat = grid.south + (row + .5) * grid.step;
       if (applicableGrid(lng, lat) !== grid) continue;
       const a = row * grid.cols + col, b = a + 1, c = a + grid.cols, d = c + 1;
-      const cut=cuts?.get(a);
+      const cut=(grid.name==='city'?abcTerrainRemainders.get(a):undefined)??cuts?.get(a);
       if(cut){
         for(const [half,[first,second,third]] of [[a,b,c],[b,d,c]].entries()){
           tintA.fromArray(colors,first*3);tintB.fromArray(colors,second*3);tintC.fromArray(colors,third*3);
