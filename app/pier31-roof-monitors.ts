@@ -15,12 +15,13 @@ type Surface={
 };
 const glass:Ink=[75,86,84],frame:Ink=[143,140,127],cap:Ink=[155,152,138];
 const span=Math.hypot(4.88,12.85),ux=-4.88/span,uz=-12.85/span;
-export function addPier31RoofMonitors(surface:Surface,shellRoof:number){
+export function addPier31RoofMonitors(surface:Surface){
   function vertex(s:number,t:number,y:number,tone:Ink){
     return surface.vertex(96.07+.06*(ux*s+uz*t),y,10.06+.06*(uz*s-ux*t),tone);
   }
   for(const [a,b,l,r,height] of caps){
-    const top=.04+.06*height,head=top-.013,sill=shellRoof+.011;
+    // Seat the curb below the pitched roof on all four sides.
+    const shellRoof=.571,top=.04+.06*height,head=top-.013,sill=.606;
     const corners=[[a,l],[b,l],[b,r],[a,r]];
     const ids=corners.map(([s,t])=>vertex(s,t,top,cap));
     surface.quad(ids[0],ids[1],ids[2],ids[3]);

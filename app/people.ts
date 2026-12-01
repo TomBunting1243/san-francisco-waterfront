@@ -170,6 +170,7 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
   const orientation=new THREE.Quaternion(), twist=new THREE.Quaternion(), forwardAxis=new THREE.Vector3(0,0,1);
   const up=new THREE.Vector3(0,1,0), right=new THREE.Vector3(), toward=new THREE.Vector3();
   const knee=new THREE.Vector3(),hip=new THREE.Vector3(), foot=new THREE.Vector3(), midpoint=new THREE.Vector3(), offset=new THREE.Vector3();
+  const legAcross=new THREE.Vector3(),chairAcross=new THREE.Vector3(),legNormal=new THREE.Vector3();
   const viewer=new THREE.Vector2(Infinity,Infinity);
   const shoulderPoint=new THREE.Vector3(),wrist=new THREE.Vector3(),armAxis=new THREE.Vector3();
   const sleeveAcross=new THREE.Vector3(),paperNormal=new THREE.Vector3(),sleeveFrame=new THREE.Matrix4();
@@ -185,7 +186,7 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
       if(hasSeat(i))legs.setMatrixAt(thighIndex(i,side),collapsed);
     }
   }
-  function update(i:number,x:number,z:number,t:number,direction:number,ground=0,wave=0,standing=false,bearing=direction>0?0:Math.PI,routeSample?:RouteSample,seat?:{amount:number;height:number;footReach:number;pace:number},crouch=0,touch?:{x:number;y:number;z:number;amount:number}){
+  function update(i:number,x:number,z:number,t:number,direction:number,ground=0,wave=0,standing=false,bearing=direction>0?0:Math.PI,routeSample?:RouteSample,seat?:{amount:number;height:number;footReach:number;pace:number;swivelChair?:boolean},crouch=0,touch?:{x:number;y:number;z:number;amount:number}){
     hidden[i]=0;
     const cadence=5.55+(i%4)*.23, phase=t*cadence+i*2.1, sway=Math.sin(phase);
     const style=i%cast.length, person=cast[style], adultHeight=1.65+(i%4)*.085;
@@ -235,10 +236,27 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
     if(hasBag)reach(straps,i,-.020,.405+bob,bagX+.012,bagY+.039,.024,.91);
     else pose(straps,i,0,.34+bob,.023,0,0);
 
-    function legSegment(index:number,top:THREE.Vector3,bottom:THREE.Vector3,side:number){
+    function legSegment(index:number,top:THREE.Vector3,bottom:THREE.Vector3,side:number,chairContact=0,upperLeg=false){
       offset.subVectors(top,bottom);
       const dx=offset.dot(right),dy=offset.y;
       midpoint.copy(top).lerp(bottom,.5);
+      if(chairContact>0){
+        // Keep the thigh and shin on the same physical knee as the visitor sits.
+        // Cant the thigh outwards so its painted face reads over the round cap.
+        const angle=Math.atan2(dx,dy),outward=side?1:-1;
+        legAcross.copy(right).multiplyScalar(Math.cos(angle));
+        legAcross.y=-Math.sin(angle);
+        if(upperLeg){
+          chairAcross.set(outward*pathZ*.4,Math.sqrt(.84),-outward*pathX*.4);
+          legAcross.lerp(chairAcross,chairContact).normalize();
+        }
+        offset.addScaledVector(toward,-offset.dot(toward)*(1-chairContact));
+        legNormal.crossVectors(legAcross,offset).normalize();
+        const width=(upperLeg?THREE.MathUtils.lerp(paperWidth,1,chairContact):paperWidth)*(side?.98:.88)*size;
+        transform.matrix.makeBasis(legAcross.multiplyScalar(width),offset,legNormal.multiplyScalar(size)).setPosition(midpoint);
+        legs.setMatrixAt(index,transform.matrix);
+        return;
+      }
       place(legs,index,midpoint.x,midpoint.y,midpoint.z,paperWidth*(side?.98:.88),Math.hypot(dx,dy)/size,-Math.atan2(dx,dy));
     }
     const pathX=Math.cos(bearing),pathZ=Math.sin(bearing);
@@ -264,8 +282,9 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
         // At full rest the thigh is almost level and the shin extends to the planted shoe.
         knee.x+=pathX*.072*size*rest;knee.z+=pathZ*.072*size*rest;
         knee.y=THREE.MathUtils.lerp(knee.y,base+seat.height+.012*size,rest);
-        legSegment(thighIndex(i,side),hip,knee,side);
-        legSegment(index,knee,foot,side);
+        const chairContact=seat.swivelChair?rest:0;
+        legSegment(thighIndex(i,side),hip,knee,side,chairContact,true);
+        legSegment(index,knee,foot,side,chairContact);
       }else legSegment(index,hip,foot,side);
       place(shoes,index,foot.x,foot.y,foot.z,paperWidth,1,swing&&!standing?-Math.sin(2*Math.PI*u)*.105:0);
       const shadowScale=1-lift*8;

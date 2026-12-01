@@ -1,3 +1,4 @@
+import {pier31Eave,pier31SideParapet} from './pier31-roof-section.ts';
 import {addPier31RoofMonitors} from './pier31-roof-monitors.ts';
 import {ShapeUtils} from 'three';
 import {FontLoader} from 'three/addons/loaders/FontLoader.js';
@@ -20,7 +21,7 @@ const blue:Paint=[39,69,103], glass:Paint=[32,49,50], mullion:Paint=[66,76,72];
 const concrete:Paint=[108,103,88], timber:Paint=[45,44,37];
 
 export function addPier31ShedEnd(s:Surface,roof:number){
-  addPier31RoofMonitors(s,roof);
+  addPier31RoofMonitors(s);
   const left=[94.13,10.79], right=[96.07,10.06];
   const dx=right[0]-left[0],dz=right[1]-left[1],span=Math.hypot(dx,dz);
   function vertex([u,y,d]:Point,c:Paint){
@@ -92,13 +93,26 @@ export function addPier31ShedEnd(s:Surface,roof:number){
   inscription('WELCOME',.173,roof-.121,.046,stucco);
   inscription('HOME',.829,roof-.121,.046,stucco);
   inscription('31',.5,roof-.077,.040,glass);
-  // Raised, shallow central pediment with coping returning onto the flat shed roof.
+  // The gable wall has a shore-facing back below its cap. Its masonry
+  // continues into the pitched skin and returns to both side parapets.
+  const back=-.061,nose=.009,soffit=roof-.014;
+  function endFace(u:number,lo:number,hi:number,front:number,toNorth:boolean){
+    const a:Point=[u,lo,front],b:Point=[u,lo,back],c:Point=[u,hi,back],d:Point=[u,hi,front];
+    if(toNorth)face(a,b,c,d,coping);else face(d,c,b,a,coping);
+  }
   for(const [a,b,h,k] of [[0,.343,0,0],[.343,.5,.016,.055],[.5,.657,.055,.016],[.657,1,0,0]]){
     const y=roof+h+.01,z=roof+k+.01;
     face([a,roof-.014,.009],[b,roof-.014,.009],[b,z,.009],[a,y,.009],coping);
     face([a,y,.009],[b,z,.009],[b,z,-.061],[a,y,-.061],stucco);
-    face([b,roof,-.061],[a,roof,-.061],[a,y,-.061],[b,z,-.061],coping);
+    face([b,pier31Eave,back],[a,pier31Eave,back],[a,y,back],[b,z,back],coping);
+    face([a,soffit,0],[b,soffit,0],[b,soffit,nose],[a,soffit,nose],coping);
   }
+  for(const u of [0,1]){
+    endFace(u,pier31SideParapet,soffit,0,u===1);
+    endFace(u,soffit,roof+.01,nose,u===1);
+  }
+  endFace(.343,roof+.01,roof+.026,nose,false);
+  endFace(.657,roof+.01,roof+.026,nose,true);
 }
 
 // North loading elevation. Bay photograph by xiquinhosilva, 6 May 2017:
@@ -115,7 +129,7 @@ const loadingSash=[
 const loadingWall:Paint=[137,136,123],loadingTrim:Paint=[116,115,105];
 const shutter:Paint=[61,65,62],shutterSlat:Paint=[74,78,74],sashGlass:Paint=[65,77,77];
 
-export function addPier31NorthWall(s:Surface,roof:number,bayBottom:number,shoreBottom:number){
+export function addPier31NorthWall(s:Surface,bayBottom:number,shoreBottom:number){
   const x=96.07,z=10.06,dx=91.19-x,dz=-2.79-z;
   const length=Math.hypot(dx,dz),metres=length/.06;
   function v(station:number,y:number,depth:number,color:Paint){
@@ -131,7 +145,7 @@ export function addPier31NorthWall(s:Surface,roof:number,bayBottom:number,shoreB
     s.quad(v(u,lo,front,loadingTrim),v(u,hi,front,loadingTrim),v(u,hi,back,loadingTrim),v(u,lo,back,loadingTrim));
   }
   // The surveyed quay slab under this long apron finishes at y=.04 (survey-shore.ts).
-  const deck=.04,wallHeight=roof-deck;
+  const deck=.04,wallHeight=pier31SideParapet-deck;
   s.quad(v(0,bayBottom,0,loadingWall),v(metres,shoreBottom,0,loadingWall),
     v(metres,deck,0,loadingWall),v(0,deck,0,loadingWall));
   // Partition each elevation strip so no underlying generic window or room
@@ -162,8 +176,8 @@ export function addPier31NorthWall(s:Surface,roof:number,bayBottom:number,shoreB
   row(loadingDoors,deck,doorHead,true);
   panel(0,metres,doorHead,sill,0,loadingWall);
   row(loadingSash,sill,head,false);
-  panel(0,metres,head,roof-.015,0,loadingWall);
-  shelf(0,metres,roof-.015,0,.008,loadingTrim);
-  panel(0,metres,roof-.015,roof,.008,loadingTrim);
-  shelf(0,metres,roof,.008,0,coping);
+  panel(0,metres,head,pier31SideParapet-.015,0,loadingWall);
+  shelf(0,metres,pier31SideParapet-.015,0,.008,loadingTrim);
+  panel(0,metres,pier31SideParapet-.015,pier31SideParapet,.008,loadingTrim);
+  shelf(0,metres,pier31SideParapet,.008,0,coping);
 }

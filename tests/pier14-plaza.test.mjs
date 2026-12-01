@@ -3,6 +3,9 @@ import test from 'node:test';
 import * as T from 'three';
 import {createPier14Plaza,createPier14Chairs,pier14Ground,pier14Seats,pier14Chairs} from '../app/pier14-plaza.ts';
 import sf from '../public/data/sf-waterfront.json' with {type:'json'};
+import {createPeople} from '../app/people.ts';
+import {pier14Visit,pier14Visitors,updatePier14Visitors} from '../app/pier14-visitors.ts';
+
 const down=(m,x,z,start=.25)=>new T.Raycaster(new T.Vector3(x,start,z),new T.Vector3(0,-1,0)).intersectObject(m).map(h=>h.point.y);
 test('Mission plaza supports eight seat blocks and Corpus, keeps its waterfront recess open and joins both thresholds',()=>{
  const plaza=createPier14Plaza();
@@ -112,4 +115,62 @@ test('Pier 14 rail has open horizontal infill, a bent bearing plate and a clear 
     for(let k=0;k<8;k++)assert.equal(down(mesh,x+.020*Math.cos(k*Math.PI/4),z+.020*Math.sin(k*Math.PI/4)).length,0);
   }
   assert.ok(mesh.geometry.index.count/3<6700);
+});
+
+// Look for an actual edge of a painted trouser triangle crossing the chair cap.
+function touchesCap(mesh,index,capHeight,chairs){
+  const transform=new T.Matrix4();
+  mesh.getMatrixAt(index,transform);
+  const {position}=mesh.geometry.attributes,indices=mesh.geometry.index;
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0),0,.0001);
+  for(let i=0;i<indices.count;i+=3){
+    const triangle=[0,1,2].map(j=>new T.Vector3()
+      .fromBufferAttribute(position,indices.getX(i+j)).applyMatrix4(transform));
+    for(let j=0;j<3;j++){
+      const a=triangle[j],b=triangle[(j+1)%3];
+      if((a.y<capHeight)===(b.y<capHeight))continue;
+      ray.ray.origin.lerpVectors(a,b,(capHeight-a.y)/(b.y-a.y));
+      ray.ray.origin.y+=.00005;
+      if(ray.intersectObject(chairs).some(hit=>Math.abs(hit.point.y-capHeight)<1e-6))return true;
+    }
+  }
+  return false;
+}
+
+// A ray through the lower trouser hem must also cross the matching shin.
+function joinsShin(trousers,thighIndex,shinIndex,eye){
+  const thigh=new T.Matrix4(),shin=new T.Mesh(trousers.geometry,trousers.material);
+  trousers.getMatrixAt(thighIndex,thigh);
+  trousers.getMatrixAt(shinIndex,shin.matrixWorld);
+  const ray=new T.Raycaster();
+  for(const x of [-.009,0,.009]){
+    const hem=new T.Vector3(x,-.478,0).applyMatrix4(thigh);
+    ray.set(eye,hem.sub(eye).normalize());
+    if(ray.intersectObject(shin).length)return true;
+  }
+  return false;
+}
+
+test('both painted thighs meet the Pier 14 chair as the viewer circles',()=>{
+  const chairs=createPier14Chairs();
+  const site=pier14Visitors.find(visit=>visit.pier);
+  const seated=pier14Visit(site,0);
+  assert.equal(seated.seated,1);
+  for(let slot=0;slot<4;slot++){
+    const people=createPeople(slot+1,1,slot);
+    const trousers=people.group.getObjectByName('Contour trousers');
+    for(const degrees of [355,90,180,270,0,45,135,225,315]){
+      const yaw=degrees*Math.PI/180;
+      const eye=new T.Vector3(seated.x+.16*Math.cos(yaw),.155,seated.z+.16*Math.sin(yaw));
+      people.setViewer(eye.x,eye.z);
+      updatePier14Visitors(people,slot,[site],0);
+      for(let side=0;side<2;side++){
+        const instance=2*people.bodies.count+side;
+        assert.ok(touchesCap(trousers,instance,seated.y+site.seatHeight,chairs),
+          `cast height ${slot}, camera ${degrees}°, thigh ${side}`);
+        assert.ok(joinsShin(trousers,instance,2*slot+side,eye),
+          `cast height ${slot}, camera ${degrees}°, knee ${side}`);
+      }
+    }
+  }
 });

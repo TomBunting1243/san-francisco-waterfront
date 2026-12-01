@@ -65,6 +65,6 @@ export function updatePier14Visitors(people:ReturnType<typeof createPeople>,star
     const at=(offset:number)=>pier14Visit(site,time+offset);
     const p=at(0);
     people.update(start+j,p.x,p.z,time,1,p.y,hovered===start+j?1:0,p.pace===0,p.heading,p.pace>0?at:undefined,
-      {pace:p.pace,amount:p.seated,height:site.seatHeight,footReach:seatTravel*p.seated});
+      {pace:p.pace,amount:p.seated,height:site.seatHeight,footReach:seatTravel*p.seated,swivelChair:site.pier});
   });
 }

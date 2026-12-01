@@ -20,9 +20,42 @@ test('Pier 31 has eight separate non-emissive monitor caps on the centre aisle',
     assert.ok(cap&&cap.point.y>.743&&cap.point.y<.759,'lidar cap height at '+centre);
     assert.equal(cap.object.geometry.attributes.uv.getX(cap.face.a),-1);
     for(const [s,t] of [[centre-7,18.75],[centre,11.75],[centre,25.75]]){
-      assert.ok(Math.abs(roof(s,t).point.y-.653647)<.001,'clear shed roof around each monitor');
+      const skin=roof(s,t).point.y;
+      assert.ok(skin>.568&&skin<.600,'measured pitched roof around each monitor');
+      if(s===centre-7)assert.ok((cap.point.y-skin)/.06>2.53&&(cap.point.y-skin)/.06<2.74);
     }
   }
+  for(const station of [7,37,92,147,202,226]){
+    const north=roof(station,2).point.y,ridge=roof(station,18.7).point.y,south=roof(station,32).point.y;
+    assert.ok(ridge-north>.029&&ridge-south>.022,'both roof slopes at '+station);
+  }
+  assert.ok(Math.abs(roof(92,.12).point.y-.5836)<.001,'coping returns to north wall');
+  assert.ok(roof(215,40).point.y>.65,'attached bulkhead retains its separate roof');
+  assert.ok(roof(225,8).point.y<.60,'shed surface continues beyond eighth cap');
+
+});
+
+test('low apron camera sees the solid back and north return beneath the Pier 31 mural coping',()=>{
+  const camera=new T.PerspectiveCamera(46,1280/720,.012,170);
+  camera.position.set(97.85,.38,7.85);camera.lookAt(95.55876106504937,.36,8.713807312681226);
+  camera.updateMatrixWorld();
+  const city=createUrbanContext();city.prepareOrbitView(camera,Infinity);
+  const ray=new T.Raycaster();
+  function firstHit(x,y){
+    ray.setFromCamera(new T.Vector2((x+.5)/640-1,1-(y+.5)/360),camera);
+    ray.far=4;
+    return ray.intersectObjects(city.children)[0];
+  }
+  const outward=new T.Vector3(.73,0,1.94).normalize(),corner=new T.Vector3(96.07,0,10.06);
+  // Interior sky pixels recorded in the graded 1280 x 720 near-day frame.
+  for(const [x,y] of [[166,261],[174,262],[180,263],[189,265],[200,267],[210,269],[220,271],[230,273],[240,275]]){
+    const hit=firstHit(x,y);
+    assert.ok(hit,'missing parapet at source pixel '+[x,y]);
+    assert.ok(hit.face.normal.dot(outward)<-.999,'back must face shoreward');
+    assert.ok(Math.abs(hit.point.clone().sub(corner).dot(outward)+.061)<.0001,'hit the physical back');
+  }
+  assert.ok(firstHit(153,264).face.normal.x>.93,'north end returns to the loading wall');
+  assert.equal(firstHit(132,254),undefined,'sky above the coping remains open');
 });
 
 test('Chestnut passenger sees two recessed pier entries, real window jambs and the former rail portals',()=>{
@@ -120,16 +153,25 @@ test('Pier 31 north apron has seven registered freight shutters below a separate
     assert.equal(hit.object.geometry.attributes.uv.getX(hit.face.a),-1,'passive surface at '+[station,y]);
     return hit.distance-.12;
   }
+  const deck=.04;
+  // Read the built coping so an unrelated flat roof cannot become the wall-height datum.
+  const atCoping=end.clone().addScaledVector(along,50*.06).addScaledVector(outward,-.006);
+  atCoping.y=2;
+  const coping=new T.Raycaster(atCoping,new T.Vector3(0,-1,0)).intersectObjects(city.children)[0];
+  assert.ok(coping&&Math.abs(coping.point.y-.5836)<.001);
+  const y=fraction=>deck+fraction*(coping.point.y-deck);
   for(const [left,right] of [[14.9,19.9],[30.9,35.6],[44.6,49.5],[60.4,64.9],[73.8,78.5],[89,93.5],[102.4,106.8]]){
     assert.ok(sample((left+right)/2,.042)>.010,'shutter must meet surveyed apron');
     for(const station of [left+.2,(left+right)/2,right-.2]){
-      assert.ok(sample(station,.25)>.010,'missing shutter reveal at '+station);
+      assert.ok(sample(station,y(.54))>.010,'missing shutter reveal at '+station);
     }
-    for(const station of [left-.2,right+.2])assert.ok(Math.abs(sample(station,.25))<.0001);
-    assert.ok(Math.abs(sample((left+right)/2,.441))<.0001,'clear spandrel above door');
+    for(const station of [left-.2,right+.2])assert.ok(Math.abs(sample(station,y(.54)))<.0001);
+    assert.ok(Math.abs(sample((left+right)/2,y(.60)))<.0001,'clear spandrel above door');
   }
   for(const station of [12,22,28,38,42,52,57,67,71,81,86,95,99]){
-    assert.ok(sample(station,.52)>.005,'missing upper sash at '+station);
+    assert.ok(Math.abs(sample(station,y(.63)))<.0001,'concrete beneath sash at '+station);
+    for(const fraction of [.68,.84])assert.ok(sample(station,y(fraction))>.005,'missing upper sash at '+station);
+    for(const fraction of [.89,.95])assert.ok(Math.abs(sample(station,y(fraction)))<.0001,'positive head band below coping at '+station);
   }
   for(const station of [8,110,170])assert.ok(Math.abs(sample(station,.30))<.0001);
 });
@@ -141,6 +183,6 @@ test('north loading elevation fits its streamed tile geometry allowance',async()
     vertex(){return vertices++;},
     triangle(){triangles++;},
     quad(){triangles+=2;},
-  },.653647,-.4727,-.09);
+  },-.4727,-.09);
   assert.ok(vertices<=800&&triangles<=400,'north wall exceeds its tile allowance');
 });
