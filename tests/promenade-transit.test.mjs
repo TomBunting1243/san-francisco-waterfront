@@ -70,6 +70,49 @@ test('the Steuart rider waits for the arriving coach, taps at the reader and cle
   set(26.81);assert.equal(rider.visible,false);
 });
 
+test('the rear exit rider clears the coach floor and alternates stationary shoes on the deck, curb and sidewalk',async()=>{
+  const {addSurveyBlocks}=await import('../app/survey-blocks.ts');
+  const scene=createPromenadeTransit(),coach=scene.poses.getObjectByName('2 Sutter coach 8');
+  const rider=scene.poses.getObjectByName('Alighting passenger');
+  const legs=rider.getObjectsByProperty('name','Walking leg');
+  const stopTime=(busPose(-1).t+1)/8-7;
+  const set=t=>{scene.update(stopTime+t);scene.poses.updateMatrixWorld(true);};
+  const ground=[],material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  addSurveyBlocks((geometry,color,x,y,z)=>{
+    const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.updateMatrixWorld();ground.push(mesh);return mesh;
+  });
+  const ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);
+  const vertices=legs[0].geometry.attributes.position,box=new THREE.Box3();
+  for(let i=0;i<vertices.count;i++)if(vertices.getY(i)<-.8){
+    box.expandByPoint(new THREE.Vector3().fromBufferAttribute(vertices,i));
+  }
+  for(let i=0;i<=112;i++){
+    const t=2.5+i/60;set(t);assert.ok(rider.visible);
+    for(const leg of legs){
+      for(const x of [box.min.x,box.max.x])for(const z of [box.min.z,0,.08,box.max.z]){
+        const shoe=leg.localToWorld(new THREE.Vector3(x,box.min.y,z));
+        ray.set(shoe.clone().setY(coach.localToWorld(new THREE.Vector3(0,.44,0)).y),down);
+        const hit=ray.intersectObject(coach.children[0])[0];
+        assert.ok(!hit||shoe.y>=hit.point.y-.00006,'rear shoe through coach floor at '+t);
+      }
+    }
+  }
+  for(const [index,start,end,surfaces] of [[0,2.84,3.18,[coach.children[0]]],[1,3.22,3.52,ground],[1,3.98,4.31,ground]]){
+    let planted;
+    for(const t of [start,(start+end)/2,end]){
+      set(t);
+      const sole=legs[index].localToWorld(new THREE.Vector3(0,box.min.y,.07));
+      ray.set(sole.clone().addScaledVector(down,-.014),down);
+      const hit=ray.intersectObjects(surfaces,false)[0];
+      assert.ok(hit&&Math.abs(sole.y-hit.point.y)<.00006,'unsupported plant at '+t);
+      assert.ok(!planted||sole.distanceTo(planted)<.00006,'sliding plant at '+t);
+      planted=sole;
+    }
+  }
+  set(7);const walking=legs.map(l=>l.matrixWorld.clone());
+  set(3.2875);set(7);legs.forEach((l,i)=>assert.ok(l.matrixWorld.equals(walking[i])));
+});
+
 test('the boarding rider plants on the curb lip and lifts both shoe soles over the real front sill',async()=>{
   const {addSurveyBlocks}=await import('../app/survey-blocks.ts');
   const scene=createPromenadeTransit(),coach=scene.poses.getObjectByName('2 Sutter coach 1');

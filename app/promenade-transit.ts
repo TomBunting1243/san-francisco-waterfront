@@ -70,19 +70,31 @@ export function busPose(time:number){
 // under the reader before the existing card reach and turn into the aisle.
 const sidewalkLevel=(.045-.031)/scale, curbLevel=(.040644-.031)/scale;
 const rampLevel=thresholdHeight+.012;
-const sutterFootfalls=[
+const boardingFootfalls=[
   [17.5,2.90,sidewalkLevel], [18.02,2.61,sidewalkLevel], [18.62,2.23,sidewalkLevel],
   [19.12,2.16,sidewalkLevel], [19.79,1.54,curbLevel], [20.30,1.54,curbLevel],
   [20.94,1.05,rampLevel], [21.50,.88,rampLevel], [22.01,.69,rampLevel],
   [22.36,.48,rampLevel], [22.65,.48,rampLevel],
 ] as const;
 
-function placeSutterBoardingFoot(leg:THREE.Object3D,first:number,t:number,across:number,rootY:number){
+// The rear door has a level floor and no ramp. The rider faces outward,
+// so the toes can overhang the curb while the heel clears the coach sill.
+const exitFootfalls=[
+  [2.50,.80,thresholdHeight], [2.82,1.02,thresholdHeight], [3.20,1.44,curbLevel],
+  [3.55,1.44,curbLevel], [3.95,2.13,sidewalkLevel], [4.34,2.27,sidewalkLevel],
+  [4.62,2.57,sidewalkLevel], [4.83,2.79,sidewalkLevel], [5,2.89,sidewalkLevel],
+] as const;
+
+function placeSutterFoot(leg:THREE.Object3D,first:number,t:number,across:number,rootY:number,boarding:boolean){
   leg.matrixAutoUpdate=true;
-  if(t<=17.35||t>=22.86)return;
-  let station:number=sutterFootfalls[0][1],level=sidewalkLevel;
-  for(let i=first;i<sutterFootfalls.length;i+=2){
-    const start=sutterFootfalls[i-1][0],[land,nextStation,nextLevel]=sutterFootfalls[i];
+  const weight=boarding
+    ? THREE.MathUtils.smoothstep(t,17.35,17.5)*(1-THREE.MathUtils.smoothstep(t,22.65,22.86))
+    : 1-THREE.MathUtils.smoothstep(t,4.83,5);
+  if(weight===0)return;
+  const steps=boarding?boardingFootfalls:exitFootfalls;
+  let station:number=steps[0][1],level:number=steps[0][2];
+  for(let i=first;i<steps.length;i+=2){
+    const start=steps[i-1][0],[land,nextStation,nextLevel]=steps[i];
     if(t<=start)break;
     const u=clamp((t-start)/(land-start));
     const peak=Math.max(level,nextLevel)+.055;
@@ -91,13 +103,11 @@ function placeSutterBoardingFoot(leg:THREE.Object3D,first:number,t:number,across
       +(nextLevel-peak)*THREE.MathUtils.smoothstep(u,.80,1);
     if(t<land)break;
   }
-  // The rider faces straight into the bus during these steps. As on the
-  // Washington treads, keep the hip fixed and the shoe parallel to its support.
-  const weight=THREE.MathUtils.smoothstep(t,17.35,17.5)*(1-THREE.MathUtils.smoothstep(t,22.65,22.86));
+  // Hold the hip at the walk cycle's position and the sole parallel to its support.
   leg.updateMatrix();
   const e=leg.matrix.elements,soleBelowHip=.8145,footY=level-(rootY-.031)/scale;
   e[5]=THREE.MathUtils.lerp(e[5],(leg.position.y-footY)/soleBelowHip,weight);
-  e[6]=THREE.MathUtils.lerp(e[6],(station-across)/soleBelowHip,weight);
+  e[6]=THREE.MathUtils.lerp(e[6],(boarding?station-across:across-station)/soleBelowHip,weight);
   e[9]*=1-weight;e[10]=THREE.MathUtils.lerp(e[10],1,weight);
   leg.matrixAutoUpdate=false;leg.matrixWorldNeedsUpdate=true;
 }
@@ -420,7 +430,6 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
   const alight=streetPassenger('#90778a','#bb9277'),board=streetPassenger('#58867d','#c69c80','card');
   poses.add(alight.root,board.root);alight.root.name='Alighting passenger';board.root.name='Boarding passenger';
   board.root.scale.setScalar(scale);alight.root.scale.setScalar(scale);
-  const [,boardingLeftLeg,boardingRightLeg]=board.root.children;
   const terminal=busPose(0),forward=new THREE.Vector2(Math.cos(terminal.yaw),-Math.sin(terminal.yaw)),right=new THREE.Vector2(-forward.y,forward.x);
   function passenger(actor:typeof board,along:number,across:number,t:number,walking:boolean,heading:number,grip=0){
     const x=terminal.x+scale*(along*forward.x+across*right.x),z=terminal.z+scale*(along*forward.y+across*right.y);
@@ -431,10 +440,9 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
     const sill=.031+scale*(thresholdHeight+(onRamp?.012:0));
     actor.root.position.set(x,THREE.MathUtils.lerp(walk,sill,clamp((1.50-across)/.25)),z);
     actor.root.rotation.y=terminal.yaw+heading;actor.stride(t,walking,grip);
-    if(actor===board){
-      placeSutterBoardingFoot(boardingLeftLeg,1,t,across,actor.root.position.y);
-      placeSutterBoardingFoot(boardingRightLeg,2,t,across,actor.root.position.y);
-    }
+    const [,leftLeg,rightLeg]=actor.root.children;
+    placeSutterFoot(leftLeg,1,t,across,actor.root.position.y,actor===board);
+    placeSutterFoot(rightLeg,2,t,across,actor.root.position.y,actor===board);
   }
   const paint=material??model.body.material.clone();
   const {batch,sync}=batchTraffic(poses,paint,'Batched Muni vehicles, passengers and street furniture');
