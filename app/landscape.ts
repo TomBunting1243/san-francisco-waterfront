@@ -474,8 +474,10 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   }
   const roadLightMaterial=new THREE.PointsMaterial({color:'#ffdf9e',size:2,sizeAttenuation:false,transparent:true,opacity:0,depthWrite:false,toneMapped:false});
   bridge.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(roadLightPositions,3)),roadLightMaterial));
-  // Bents carry the city approach between the anchorage and the shore.
-  for(const z of [0,7]){
+  // HAER CA-32 sheet 4 identifies steel bents A and B. USGS 2023 returns
+  // place their shafts 117 and 147 metres bayward of the modeled abutment.
+  for(const metres of [117,147]){
+    const z=metres*.06;
     const shift=westernSpanDeckShift(z,true);
     for(const x of [-.85,.85])box(.22,3.75+shift,.3,x,1.7+shift/2,z,'#a8b7b3',bridge);
     box(2.1,.19,.4,0,3.55+shift,z,'#9aa9a5',bridge);

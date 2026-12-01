@@ -30,6 +30,35 @@ function bar(parts:Parts,a:Point,b:Point,r:number,ink:string,top=r){
 function oval(parts:Parts,at:Point,size:Point,ink:string){
   add(parts,new THREE.SphereGeometry(1,8,6).scale(...size).translate(...at),ink);
 }
+// Profiles use the same eight sectors and six latitude intervals as the two
+// former ovals. The helmet projects over the brow, dips at the nape, and
+// leaves the cheek and jaw exposed (waterfront ride photograph 34857819).
+function riderHead(parts:Parts,skin:string,helmet:string){
+  for(const shell of [false,true]){
+    const geometry=new THREE.SphereGeometry(1,8,6);
+    const positions=geometry.getAttribute('position');
+    for(let i=0;i<positions.count;i++){
+      const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+      if(shell){
+        const rim=1-Math.abs(y),rear=Math.max(0,-x);
+        positions.setXYZ(i,.094+x*(.117+.017*Math.max(x,0)*rim),
+          1.317+(y<0?.040:.056)*y-.028*rear*rim+.010*Math.max(x,0)*rim,.103*z);
+      }else{
+        const jaw=THREE.MathUtils.smoothstep(-y,0,1);
+        const nose=Math.max(0,x)**6*Math.max(0,1-Math.abs(y)*3);
+        positions.setXYZ(i,.097+.092*x-.008*jaw+.016*nose,1.23+.119*y,
+          .090*z*(1-.27*jaw));
+      }
+    }
+    geometry.computeVertexNormals();
+    add(parts,geometry,shell?helmet:skin);
+    if(shell){
+      const colors=geometry.getAttribute('color'),rimInk=new THREE.Color(helmet).multiplyScalar(.58);
+      // The underside and the lower rim receive the darker helmet pigment.
+      for(let i=3*9;i<colors.count;i++)colors.setXYZ(i,rimInk.r,rimInk.g,rimInk.b);
+    }
+  }
+}
 function join(parts:Parts){
   const g=mergeGeometries(parts);
   if(!g)throw Error('Bicycle geometry could not be joined');
@@ -111,8 +140,7 @@ export function createWaterfrontBicycle(index:number,material:THREE.MeshStandard
   oval(parts,[-.245,.733,0],[.018,.019,.026],'#bf5845');
   bar(parts,[-.15,.83,0],[.021,1.12,0],.104,jersey,.119);
   bar(parts,[.011,1.09,0],[.084,1.19,0],.055,skin);
-  oval(parts,[.097,1.23,0],[.092,.119,.09],skin);
-  oval(parts,[.094,1.30,0],[.111,.070,.100],helmet);
+  riderHead(parts,skin,helmet);
   for(const side of [-1,1]){
     const shoulder:Point=[.012,1.09,side*.102],elbow:Point=[.11,.942,side*.13],hand:Point=[.25,.866,side*.126];
     bar(parts,shoulder,elbow,.05,jersey,.036);bar(parts,elbow,hand,.033,skin,.027);

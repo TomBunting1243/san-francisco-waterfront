@@ -260,3 +260,27 @@ test('Telegraph Hill masonry follows the regional day and night visibility field
     assert.ok(shader.uniforms.reliefVisibilityFalloff.value>0);
   }
 });
+
+test('the west slope woodland rises above the bank and leaves island ground support intact',()=>{
+  const woods=relief.root.getObjectByName('Yerba Buena west slope canopy');
+  assert.ok(woods?.isMesh);
+  assert.equal(woods.material,relief.root.getObjectByName('OpenStreetMap island shoreline').material);
+  const geometry=woods.geometry,pos=geometry.attributes.position,n=pos.count/2;
+  let tallest=0;
+  for(let i=0;i<n;i++){
+    const x=pos.getX(i),z=pos.getZ(i),bank=bayReliefGround(x,z);
+    assert.ok(pos.getY(i)>bank+.2);
+    assert.ok(pos.getY(i+n)>pos.getY(i));
+    assert.equal(x,pos.getX(i+n));
+    assert.equal(z,pos.getZ(i+n));
+    tallest=Math.max(tallest,(pos.getY(i+n)-bank)/.06);
+  }
+  assert.ok(tallest>=32 && tallest<=36);
+  const rayAt=(lon,lat)=>{
+    const [x,z]=bayReliefPosition(lon,lat);
+    return new THREE.Raycaster(new THREE.Vector3(x,100,z),new THREE.Vector3(0,-1,0)).intersectObject(woods);
+  };
+  assert.ok(rayAt(-122.37142,37.81141).length>0,'crown faces visible from above');
+  assert.equal(rayAt(-122.3722,37.8114).length,0,'western bank outside sample');
+  assert.equal(rayAt(-122.3708,37.8114).length,0,'eastern edge outside stand');
+});

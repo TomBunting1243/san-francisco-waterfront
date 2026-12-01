@@ -80,3 +80,18 @@ test('each suspender station has a truss upright beneath each shoulder',async()=
     }
   }
 });
+
+test('both surveyed steel approach bents carry the roadway east of the SF anchorage',async()=>{
+  const {createLandscape}=await import('../app/landscape.ts');
+  const {bridgePoint,westernSpanDeckShift}=await import('../app/bridge-layout.ts');
+  const city=createLandscape();
+  city.root.updateMatrixWorld(true);
+  for(const metres of [117,147])for(const side of [-1,1]){
+    const station=metres*.06;
+    const outside=bridgePoint(side*1.01,station),inside=bridgePoint(side*.85,station);
+    const origin=new T.Vector3(outside.x,2+westernSpanDeckShift(station,true),outside.z);
+    const direction=new T.Vector3(inside.x-outside.x,0,inside.z-outside.z).normalize();
+    const hits=new T.Raycaster(origin,direction,0,.17).intersectObjects(city.architectureChunks);
+    assert.ok(hits.some(h=>Math.abs(h.distance-.05)<.006),'outer steel face at '+metres+' m, side '+side);
+  }
+});

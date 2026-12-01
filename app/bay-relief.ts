@@ -1,3 +1,4 @@
+import {yerbaBuenaWoodland} from './yerba-buena-woodland.ts';
 import {reliefCover} from './relief-cover.ts';
 import {addWaterfrontPlaza,isWaterfrontPlazaFootprint} from './north-quay-inland.ts';
 import {distantRoomsGLSL} from './distant-rooms.ts';
@@ -640,6 +641,7 @@ export function* bayReliefStages(shouldYield:()=>boolean) {
   const concrete = material({color:'#e4dac2'}, 110);
   for(const grid of grids)root.add(yield* terrain(grid,ground,shouldYield));
   root.add(islandShore(ground));
+  root.add(yerbaBuenaWoodland(bayReliefPosition,bayReliefGround,ground));
   const housing=material({vertexColors:true},105),roomShare={value:0},housingCompile=housing.onBeforeCompile;
   housing.onBeforeCompile=function(shader,renderer){
     housingCompile.call(this,shader,renderer);shader.uniforms.surveyRoomShare=roomShare;

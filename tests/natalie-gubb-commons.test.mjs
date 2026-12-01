@@ -35,6 +35,21 @@ test('the ramp faces the glazed projecting bay, translucent slot and recessed or
   assert.ok(Math.abs(dist(18.0,3.66)-3.21)<.025);
   assert.ok(Math.abs(dist(22.44,20)-3.58)<.10);
 });
+test('Fremont lobby separates the service grille, orange return and glazed door at the landing',()=>{
+  const m=model(),tone=h=>new T.Color().fromBufferAttribute(m.geometry.attributes.color,h.face.a).getHexString();
+  const at=(along,h)=>frontRay(m,along,h);
+  assert.equal(tone(at(16.30,2.50)),'b9af99');
+  assert.equal(tone(at(16.30,1.34)),'6e7166');
+  assert.equal(tone(at(18.35,1.50)),'a45d36');
+  const pane=at(20.63,1.46),rail=at(20.63,.97);
+  assert.equal(tone(pane),'928a68');
+  assert.equal(tone(rail),'a79f88');
+  assert.ok(rail.distance<pane.distance-.0003);
+  assert.ok(Math.abs(pane.distance/.06-4.89)<.025,'leaf remains on the rear plane of the recess');
+  const tread=new T.Raycaster(point(20.63,.64,.3),new T.Vector3(0,-1,0),0,.03).intersectObject(m)[0];
+  assert.ok(Math.abs(tread.point.y-point(20.63,.64,.013).y)<.0001);
+});
+
 test('the production landscape exposes the completed facade to the bridge driver',async()=>{
   const {createLandscape}=await import('../app/landscape.ts');
   const {driverPose}=await import('../app/driver-rides.ts');

@@ -128,12 +128,23 @@ export function addNatalieGubbCommons(b:{id:number;h:number},root:THREE.Group){
   // Cut the entrance into the foreground plane; the ordinary podium wall
   // ends around this opening so the recessed door remains visible.
   const entrance:Wall=(s,h,out=0)=>front(s,h,out-entryDepth);
-  panel(entrance,entryLeft,entryRight,0,entryHead,'#a45d36');
+  // Built photograph 8417: pale service equipment occupies the left side of
+  // the recess. The orange wall ends at the metal-framed door on the right.
+  const serviceEnd=17.35;
+  panel(entrance,entryLeft,serviceEnd,0,entryHead,'#b9af99');
+  panel(entrance,serviceEnd,entryRight,0,entryHead,'#a45d36');
+  panel(entrance,15.62,16.92,1.17,1.74,'#6e7166',.012);
+  for(const y of [1.22,1.39,1.56])
+    panel(entrance,15.68,16.86,y,y+.052,'#aaa893',.025);
   f.quad(entrance(entryLeft,0),front(entryLeft,0),front(entryLeft,entryHead),entrance(entryLeft,entryHead),'#afaa98');
   f.quad(front(entryRight,0),entrance(entryRight,0),entrance(entryRight,entryHead),front(entryRight,entryHead),'#a46239');
   f.quad(front(entryLeft,entryHead),front(entryRight,entryHead),entrance(entryRight,entryHead),entrance(entryLeft,entryHead),'#b2a48a');
   cap(rectangle(entryLeft,0,entryRight,entryDepth),.013,'#b9b7aa');
-  window(entrance,19.72,21.18,.05,3.12,.01,'#928a68',2,[.15,.095,.040]);
+  const doorLeft=20.03,doorRight=21.18;
+  panel(entrance,doorLeft,doorRight,.013,3.12,'#b5ac95',.019);
+  panel(entrance,doorLeft+.072,doorRight-.072,.105,3.04,'#928a68',.033,[.15,.095,.040]);
+  panel(entrance,doorLeft+.052,doorRight-.052,2.35,2.41,'#bab29e',.044);
+  panel(entrance,doorLeft+.072,doorRight-.072,.91,1.04,'#a79f88',.049);
   band(front,14.93,24.44,3.49,3.84,.79,'#bcb8aa');
   ribbed(front,21.38,25.16,.20,3.37,0);window(front,25.3,width-.10,.18,3.36,0,glass,2);
   window(flank,.20,4.70,.22,3.40,0,blue,3);
