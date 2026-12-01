@@ -99,6 +99,7 @@ function packedUrban(d){
   return {buildings,roads};
 }
 const units={
+ 'ferry-tree-walks':'sites:Public Works tree sites panels:fitted sidewalk panels',
  'bay-shore-cut':'points:mesh points', 'bierman-ground':'cm:elevation samples',
  'california-sidewalk':'ramps:curb ramps', 'california-terminal':'nodes:track nodes stops:stop records',
  'curb-survey':'lines:curb lines ramps:curb ramps', 'downtown-roofs':'roofs:roof measurements profiles:height profiles setbacks:setback records',
@@ -128,6 +129,17 @@ const units={
  'approach-soma':'buildings:building features roads:road features ramps:ramp features',
 };
 function measures(key,d){
+  if(key==='abc-sidewalk'){
+    const groups=Object.values(d.faces);
+    const triangles=groups.reduce((count,indices)=>{
+      assert.equal(indices.length%3,0,'three indices per ABC sidewalk triangle');
+      return count+indices.length/3;
+    },0);
+    return num(d.points.length)+' mesh vertices, '+num(triangles)+' triangles across '+num(groups.length)+' surface classes, '+num(d.cells.length)+' terrain cell remainder records, '+num(d.roadRemainders.length)+' road triangle remainder records';
+  }
+  if(key==='yerba-buena-woodland'){
+    return num(d.samples.length)+' northern woodland lidar samples, '+num(d.faces.length)+' northern canopy triangles, '+num(d.central.samples.length)+' central woodland lidar samples, '+num(d.central.faces.length)+' central canopy triangles';
+  }
   if(key==='spear-entrance-trees')return num(d.length)+' registered street trees with measured trunk diameters and lidar-derived canopy heights';
   if(key==='authored-street-lamps'){
     assert.equal(Buffer.from(d.coordinates,'base64').length,4*d.count,'two signed 16-bit coordinates per pole');
@@ -140,7 +152,7 @@ function measures(key,d){
   }
   if(key==='approach-karp')return d.width+' × '+d.height+' portrait tone samples';
   if(key==='approach-coke')return num(d.points.length)+' wordmark points';
-  assert.ok(units[key],'describe dataset '+key);
+  assert.ok(Object.hasOwn(units,key),'describe dataset '+key);
   return [...units[key].matchAll(/(\w+|\$):(.+?)(?= \w+:|$)/g)].map(([,prop,unit])=>{
     const field=prop==='$'?d:d[prop];assert.ok(field,'missing '+key+'.'+prop);
     return num(Object.keys(field).length)+' '+unit;

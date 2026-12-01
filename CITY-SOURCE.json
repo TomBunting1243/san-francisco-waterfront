@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "sourceCommit": "841bcac6deae7dcadd59d0857ec60a61809c0e9a",
-  "treeHash": "fb50b2dbe4ec1ea1aba5f15c8919fa653c29e5eb71d2e9b43516129d94dc7577",
+  "sourceCommit": "7cc415885f69a3cbf7d0896f231a8f23b0a2d3cd",
+  "treeHash": "91ef955d3eeec59950bc5c98fff8764d7aa2f49ac6d9b15bf0b3581b5ac473e6",
   "files": {
     ".github/workflows/check.yml": "6c70a8c7d87048a4fce02ad15c5a4fac974eaa4e21e01345b73f36edbe2af2f4",
     ".gitignore": "ecd5010a3402cecec47b1b1a958bdf052e2aefabcc3be0a2a36a2292d7a4d8f7",
@@ -453,11 +453,11 @@
     "references/essex-ground/curb-returns.json": "c27a8d657f92b8a58d63aba9d1e5f4f4e124357b70825dc37dcc96318d80fe8e",
     "references/essex-ground/ground-grid.json": "b160c57bd81da606e8d583485a8f798b1b93918a9eaf7ce5b3fac66abe1248e0",
     "references/essex-ground/warning-panels.json": "a4d3811606b828b007ed241f3e4e502b2fa4cdd249cad739f0290fc811a5cc36",
-    "references/README.md": "63b58dea43d2402c5dbae0710c2505e7ca6a2876417d42242414d8840ce773ca",
+    "references/README.md": "af66260ded4ed35daf5fe154dc441d77d585caa0f499ad12218c9407e4d87e45",
     "references/RESEARCH-SOURCES.md": "732bba8be7e082f846dbf979c24f48bc82b81b0ec9670a1e1ceec479640faf54",
     "references/SURVEY-ASSETS.csv": "e08453d0391065d89d1da7b04d7ce7a0ad8a410966053c24fcd9304bd35fe382",
     "references/WATERFRONT-REFERENCE-AUDIT.md": "92d5d2ce8c930f9c41145da8b57015db25ceabbdb63a12119212168e53404717",
-    "scripts/catalog-city-references.mjs": "db8df4bdefc9ad3ece157e3b522417271b97d036c5089a208756cc8f22ff4bdd",
+    "scripts/catalog-city-references.mjs": "fda7084ab870adb905f405ce93e1d1c8a6760435b4bfe5fce9aca6641fb60d6c",
     "scripts/chestnut_markings.py": "65d3ed65c6ca6e06decd29b0338a8fde3162a79a0b4a1afcf0cff137801e9b56",
     "scripts/clip-bay-shore.py": "2b535ddc2b01debc728467b31bf7f77cd5a1c3bbc57466c1dfc6c9b000ebb0e5",
     "scripts/fremont_island_landing.py": "0a523aa5ffa9c35b26fbb4575cfe9f34d6e9c9e27e06e782bd69c26844556612",
