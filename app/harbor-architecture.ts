@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {pierSevenRailTop,pierSevenInfill} from './pier-seven-rail.ts';
+import {harborDatum} from './water-surface.ts';
 import {staticBoxes} from './static-boxes.ts';
 import type { Font } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
@@ -596,24 +598,44 @@ export function harborPublicPiers(piers:Pier[],font:Font){
     const color=historic?'#537277':'#80999e';
     // The historic timber promenade has cast iron balusters. The breakwater uses an open modern rail.
     if(historic){
-      const top=.35;
-      for(const edge of edges(p.p)){
-        if(edge.z<.02)continue;
-        const f=m.facade(edge);
-        m.box(edge.w+.008,.026,.034,0,top,-.019,color,f);
-        m.box(edge.w,.018,.021,0,top*.53,-.020,color,f);
-        const d=.15, count=Math.max(1,Math.round(edge.w/d));
-        for(let i=0;i<count;i++){
-          const sx=((i+.5)/count-.5)*edge.w,w=.012,base=.07;
-          m.box(w,top-base,w,sx,(top+base)/2,-.019,color,f);
+      const deck=harborDatum.pierDeck, top=pierSevenRailTop;
+      const finial=new THREE.OctahedronGeometry(.0037);
+      // Port Waterfront Design & Access p.133 and the 2013 McGill oblique.
+      // Keep the existing 0.019 inset, meeting the next rail at its offset corner.
+      const outline=openRing(p.p), rim=edges(outline);
+      const inset=outline.map(([px,pz],i)=>{
+        const before=rim[(i+rim.length-1)%rim.length],after=rim[i];
+        const shift=.019/(1+before.nx*after.nx+before.nz*after.nz);
+        return [px-shift*(before.nx+after.nx),pz-shift*(before.nz+after.nz)];
+      });
+      const sections=edges(inset);
+      for(const [i,edge] of sections.entries()){
+        if(rim[i].z<.02)continue;
+        const frame=m.facade(edge);
+        m.box(edge.w,.0028,.0054,0,top-.0014,0,color,frame);
+        m.box(edge.w,.0017,.0026,0,top-.010,0,color,frame);
+        m.box(edge.w,.0017,.0026,0,deck+.005,0,color,frame);
+        const panels=Math.max(1,Math.round(edge.w/.15)),span=edge.w/panels;
+        const endsAtEntrance=rim[(i+1)%rim.length].z<.02;
+        for(let post=0;post<panels+(endsAtEntrance?1:0);post++){
+          const sx=span*post-edge.w/2;
+          m.box(.0048,top-deck+.003,.0048,sx,(deck+top+.003)/2,0,color,frame);
+          m.mesh(finial,color,sx,top+.0055,0,frame);
         }
+        m.mesh(pierSevenInfill(edge.w,panels),color,0,0,0,frame);
       }
       for(let z=.04;z<length;z+=.125)m.box(width-.015,.006,.011,x,.064,z,'#998561');
+      // Four timber seats in the widened bays. Dimensions are photo fits.
       for(const z of [6.18,14.12])for(const side of [-1,1]){
-        const px=x+side*.36;
-        m.box(.09,.026,.35,px,.19,z,timber);
-        m.box(.018,.09,.36,px+side*.052,.242,z,timber);
-        for(const dz of [-.135,.135])m.box(.024,.13,.024,px,.13,z+dz,color);
+        const px=x+side*.36,seat=deck+.46*.06;
+        for(const offset of [-.0096,0,.0096])m.box(.0089,.0025,.117,px+offset,seat-.00125,z,timber);
+        for(const rise of [.011,.019,.027])m.box(.0028,.0064,.117,px+side*(.014+rise*.17),seat+rise,z,timber);
+        for(const dz of [-.044,.044]){
+          for(const across of [-.010,.010])m.box(.003,seat-deck,.003,px+across,(deck+seat)/2,z+dz,color);
+          m.box(.028,.003,.003,px,seat-.0035,z+dz,color);
+          const stay=m.box(.0028,.032,.003,px+side*.015,seat+.013,z+dz,color);
+          stay.rotation.z=-side*.17;
+        }
       }
     }else{
       for(let z=.2;z<length;z+=.39){

@@ -428,3 +428,83 @@ test('four visitors pass each other on the graded promenade and pause facing the
   }
   for(const visit of visits)assert.ok(visit.south&&visit.sign&&visit.north);
 });
+
+test('a Pier 7 visitor can rest a hand on the south handrail with both feet on the deck',async()=>{
+  const {harborPublicPiers}=await import('../app/harbor-architecture.ts');
+  const {harborDatum}=await import('../app/water-surface.ts');
+  const {sfMap,footprintGeometry}=await import('../app/sf-map.ts');
+  const {createPeople}=await import('../app/people.ts');
+  const {FontLoader}=await import('three/addons/loaders/FontLoader.js');
+  const {default:fontData}=await import('../app/harbor-font.json',{with:{type:'json'}});
+  const piers=harborPublicPiers(sfMap.piers,new FontLoader().parse(fontData));
+  piers.updateMatrixWorld(true);
+  const timber=sfMap.piers.find(p=>p.name==='Pier 7');
+  const deck=new THREE.Mesh(footprintGeometry(timber.p,harborDatum.pierSlabThickness));
+  deck.position.y=harborDatum.pierDeck-harborDatum.pierSlabThickness;
+  deck.updateMatrixWorld();
+  const down=new THREE.Vector3(0,-1,0);
+  const vertical=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,.39,z),down,0,.35)
+    .intersectObject(piers,true).map(hit=>hit.point.y);
+  for(const z of [.59736,2.5,6.15,10.1,12.7,14.11]){
+    let sides=0;
+    for(let i=1;i<timber.p.length;i++){
+      const [x0,z0]=timber.p[i-1],[x1,z1]=timber.p[i];
+      if(z<Math.min(z0,z1)||z>=Math.max(z0,z1))continue;
+      const slope=(x1-x0)/(z1-z0),x=x0+(z-z0)*slope;
+      const heights=vertical(x+Math.sign(27.28-x)*.019*Math.hypot(1,slope),z);
+      for(const level of [.1248,.11565,.06585])assert.ok(heights.some(y=>Math.abs(y-level)<.00001),'registered horizontal rail');
+      assert.ok(Math.max(...heights)<.135,'finials below 1.25 metres above deck');
+      sides++;
+    }
+    assert.equal(sides,2);
+  }
+  for(const z of [6.18,14.12])for(const side of [-1,1]){
+    const x=27.28+side*.36;
+    assert.ok(Math.abs(Math.max(...vertical(x,z))-.0876)<1e-6,'timber seat is 46 cm high');
+    assert.ok(Math.abs(Math.max(...vertical(x+side*(.014+.027*.17),z))-.1178)<1e-6,'slatted back rises above seat');
+  }
+  const slot=Array.from({length:waterfrontWalkerCount()},(_,i)=>i).find(i=>waterfrontWalker(110,i).touch);
+  assert.ok(Number.isInteger(slot),'one of the existing pier walkers uses the rail');
+  const person=createPeople(slot+1),hand=person.group.getObjectByName('Wave accents'),shoes=person.group.getObjectByName('Shoes');
+  const p=waterfrontWalker(110,slot),m=new THREE.Matrix4();
+  const ray=new THREE.Raycaster(new THREE.Vector3(p.touch.x,.18,p.touch.z),down,0,.10);
+  const cap=ray.intersectObject(piers,true)[0];
+  assert.ok(Math.abs(cap.point.y-.1248)<1e-6);
+  const top=cap.object;
+  const local=top.matrixWorld.clone().invert();
+  for(const deg of [0,45,90,135,180,225,270,315]){
+    person.setViewer(p.x+Math.cos(deg*Math.PI/180),p.z+Math.sin(deg*Math.PI/180));
+    person.update(slot,p.x,p.z,110,1,p.y,0,p.standing,p.heading,dt=>waterfrontWalker(110+dt,slot),undefined,0,p.touch);
+    hand.getMatrixAt(slot,m);
+    const palm=Array.from({length:hand.geometry.attributes.position.count},(_,i)=>new THREE.Vector3()
+      .fromBufferAttribute(hand.geometry.attributes.position,i).applyMatrix4(m).applyMatrix4(local));
+    const tip=palm.reduce((a,b)=>a.y<b.y?a:b);
+    const gap=(tip.y-.5)*top.scale.y;
+    assert.ok(Math.abs(tip.x)<.5&&Math.abs(tip.z)<.5,'lowest fingertip lands within the finite cap');
+    assert.ok(gap<=0&&gap>-.00012,'contact stays within two millimetres of the top');
+    for(let side=0;side<2;side++){
+      shoes.getMatrixAt(2*slot+side,m);
+      const verts=shoes.geometry.attributes.position;
+      let gap=Infinity;
+      for(let j=0;j<verts.count;j++){
+        const v=new THREE.Vector3().fromBufferAttribute(verts,j).applyMatrix4(m);
+        ray.set(new THREE.Vector3(v.x,.10,v.z),new THREE.Vector3(0,-1,0));ray.far=.05;
+        const level=ray.intersectObjects([deck,piers],true)[0]?.point.y;
+        assert.ok(Math.abs(level-harborDatum.pierDeck)<1e-6,'shoe stays between the timber strips');
+        gap=Math.min(gap,v.y-level);
+      }
+      assert.ok(gap>=0&&gap<.0008,'planted sole');
+    }
+  }
+  assert.equal(waterfrontWalker(106,slot).touch.amount,0);
+  assert.equal(waterfrontWalker(108,slot).touch.amount>0,true);
+  assert.equal(p.touch.amount,1);
+  assert.equal(waterfrontWalker(121,slot).touch.amount,0);
+  assert.deepEqual(waterfrontWalker(162,slot),p);
+  for(let tick=0;tick<=1440;tick++){
+    for(let i=22;i<32;i++)if(i!==slot){
+      const walker=waterfrontWalker(tick*.25,i);
+      assert.ok(Math.hypot(walker.x-p.x,walker.z-p.z)>.08,'adjacent walking lanes stay clear');
+    }
+  }
+});

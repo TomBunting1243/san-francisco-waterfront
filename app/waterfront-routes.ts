@@ -12,6 +12,7 @@ import {pier2931Walk} from './north-quay-promenade.ts';
 import {pierOneHalfPassageHeight} from './central-pier-access.ts';
 import {roadStopLines,signalPeriod} from './waterfront-signals.ts';
 import {streetVehicleNose,streetVehicleTreadHeight} from './street-vehicles.ts';
+import {pierSevenRailTop} from './pier-seven-rail.ts';
 import {harborDatum} from './water-surface.ts';
 import {rinconPoint} from './rincon-park.ts';
 
@@ -198,11 +199,25 @@ function walkerStart(target:Walk,region?:Region){
 export const frontMarketShopperStart=(region?:Region)=>walkerStart(shoppers,region);
 export const howardBealeWalkerStart=(region?:Region)=>walkerStart(howardBeale,region);
 
-export function waterfrontWalker(time:number,index:number,region?:Region){
+type WalkerPose=ReturnType<typeof along>&{touch?:{x:number;y:number;z:number;amount:number}};
+
+// Hand on the south top rail near the sixth shoreward panel.
+// Both feet fit between the raised cross strips and outside the walking lane.
+function pierSevenRailVisitor(time:number):WalkerPose{
+  const phase=((time%52)+52)%52;
+  const reach=THREE.MathUtils.smoothstep(phase,3,4.5)*(1-THREE.MathUtils.smoothstep(phase,15,16.5));
+  // The hand arcs over the cap before settling, in either direction.
+  const wristY=pierSevenRailTop+.00232+.040*(1-reach);
+  return {x:27.113,y:harborDatum.pierDeck,z:.609,heading:-2.82,standing:true,
+    touch:{x:27.0773,y:wristY,z:.59736,amount:reach}};
+}
+
+export function waterfrontWalker(time:number,index:number,region?:Region):WalkerPose{
   for(const route of walks(region)){
     const {count}=route;
     if(index<count){
       if('pose' in route)return route.pose(time,index);
+      if(route.line===pierSeven&&index===3)return pierSevenRailVisitor(time);
       const phase=(index+.18+.17*Math.sin(index*3.51))/count+.093;
       return along(route.line,time,pedestrianPace,phase);
     }

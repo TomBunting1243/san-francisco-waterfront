@@ -869,7 +869,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
             }
             const poseAt=(offset:number)=>waterfrontWalker(roadSeconds+offset,i,figureRegion);
             const p=poseAt(0);
-            world.people.update(i,p.x,p.z,i===howardStart?roadSeconds:elapsed,1,p.y,hoveredPerson===i?1:0,p.standing,p.heading,poseAt);
+            world.people.update(i,p.x,p.z,i===howardStart?roadSeconds:elapsed,1,p.y,hoveredPerson===i?1:0,p.standing,p.heading,poseAt,undefined,0,p.touch);
           }
           world.residentPositions.forEach((p,i)=>{
             const person=world.walkerCount+i;

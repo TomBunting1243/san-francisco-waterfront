@@ -711,7 +711,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   for(let i=0;i<walkerCount;i++){
     const poseAt=(offset:number)=>waterfrontWalker(offset,i);
     const p=poseAt(0);
-    people.update(i,p.x,p.z,0,1,p.y,0,p.standing,p.heading,poseAt);
+    people.update(i,p.x,p.z,0,1,p.y,0,p.standing,p.heading,poseAt,undefined,0,p.touch);
   }
   residentPositions.forEach((p,i)=>people.update(walkerCount+i,p.x,p.z,0,i%2?1:-1,p.y,0,true));
   updateFerryPassengers(people,passengerStart,0,ferryPose(0,0,ferryClock),-1);
@@ -1124,7 +1124,7 @@ export function createCityVignette(variant:'street'|'plaza'):ReturnType<typeof c
   for(let i=0;i<walkerCount;i++){
     const poseAt=(offset:number)=>waterfrontWalker(offset,i,variant);
     const p=poseAt(0);
-    people.update(i,p.x,p.z,0,1,p.y,0,p.standing,p.heading,poseAt);
+    people.update(i,p.x,p.z,0,1,p.y,0,p.standing,p.heading,poseAt,undefined,0,p.touch);
   }
   residents.forEach((p,i)=>people.update(walkerCount+i,p.x,p.z,0,i%2?1:-1,p.y,0,true));
   updatePier14Visitors(people,seatStart,visitors,0);people.flush();
