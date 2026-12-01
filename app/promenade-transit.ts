@@ -264,6 +264,53 @@ function plazaPhotograph(){
   return {pair,update};
 }
 
+// SFMTA, Muni Hybrid Buses (coach 8659) and 19 March 2019 transit update, slide 19.
+// Fleet photos show a rounded tire shoulder, a dished rear rim and a
+// more prominent steering hub. Keep the modeled lip and tread envelopes.
+function addCoachWheel(a:StreetAssembly,x:number,side:number,rimRadius:number,steering=false){
+  const rubber='#444c4a',metal='#a0a59c';
+  // Spend sectors on the exposed circumference. Adjacent rings have equal
+  // counts or differ by two to one, with a common vertex on each quadrant
+  // of the tire. Both end plates close the underside as well as the face.
+  type Ring=[radius:number,depth:number,count:number,normalAngle:number];
+  const shell=(rings:Ring[],color:string)=>{
+    const positions:number[]=[],normals:number[]=[],indices:number[]=[];
+    let prevStart=0;
+    for(const [k,[radius,depth,count,tilt]] of rings.entries()){
+      const start=positions.length/3;
+      for(let i=0;i<count;i++){
+        const angle=i*2*Math.PI/count,c=Math.cos(angle),s=Math.sin(angle);
+        positions.push(c*radius,s*radius,depth);
+        normals.push(c*Math.cos(tilt),s*Math.cos(tilt),Math.sin(tilt));
+      }
+      if(k){
+        const previous=rings[k-1][2],steps=Math.max(previous,count);
+        for(let i=0;i<steps;i++){
+          const a=Math.floor(i*previous/steps),b=Math.floor(i*count/steps);
+          const nextA=Math.floor((i+1)*previous/steps),nextB=Math.floor((i+1)*count/steps);
+          if(a!==nextA)indices.push(prevStart+a,prevStart+nextA%previous,start+b);
+          if(b!==nextB)indices.push(prevStart+nextA%previous,start+nextB%count,start+b);
+        }
+      }
+      prevStart=start;
+    }
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));geometry.setIndex(indices);
+    a.add(geometry,color,x,.495,0).rotation.y=side<0?Math.PI:0;
+  };
+  const disk=(radius:number,depth:number,count:number,color:string,normal:number)=>{
+    a.add(new THREE.CircleGeometry(radius,count),color,x,.495,side*depth).rotation.y=normal<0?Math.PI:0;
+  };
+  disk(.495,1.145,12,rubber,-side);
+  shell([[.495,1.145,12,0],[.495,1.305,24,.55],[rimRadius,1.335,12,Math.PI/2]],rubber);
+  const hubDepth=steering?1.3625:1.330;
+  // Inner rim normals face toward the axle on the dish and outward on the boss.
+  shell([[rimRadius,1.335,12,2.02],[rimRadius*.54,1.305,6,1.66],
+    [rimRadius*.40,hubDepth,6,.84]],metal);
+  disk(rimRadius*.40,hubDepth,6,metal,side);
+}
+
 function coach(){
   const a=new StreetAssembly(),ink='#45565a',redBand='#bc4843',silver='#babcba';
   a.box(0,thresholdHeight-.09,0,11.98,.18,2.52,'#687373');a.box(0,2.85,0,12.12,.29,2.55,silver);
@@ -280,10 +327,8 @@ function coach(){
       const n=Math.max(1,Math.round(w/1.23));
       for(let k=0;k<n;k++)a.box(lo+(k+.5)*w/n,2.04,z+side*.05,w/n-.078,1.27,.027,glass);
     }
-    for(const x of [-3.59,3.69]){
-      const wheel=a.add(new THREE.CylinderGeometry(.495,.495,.19,16),'#444c4a',x,.495,side*1.24);wheel.rotation.x=Math.PI/2;
-      const hub=a.add(new THREE.CylinderGeometry(.275,.275,.035,12),'#a0a59c',x,.495,side*1.345);hub.rotation.x=Math.PI/2;
-    }
+    addCoachWheel(a,-3.59,side,.275);
+    addCoachWheel(a,3.69,side,.275,true);
   }
   const sutter=new StreetAssembly();
   for(const x of [-6.01,6.01]){
@@ -342,10 +387,7 @@ function articulatedCoach(model:ReturnType<typeof coach>,trolley:boolean){
       const count=Math.max(1,Math.round(w/1.2));
       for(let i=0;i<count;i++)tail.box(from+(i+.5)*w/count,2.01,side*1.298,w/count-.08,1.24,.024,glass);
     }
-    const wheel=tail.add(new THREE.CylinderGeometry(.495,.495,.19,16),'#444c4a',-2.24,.495,1.24*side);
-    wheel.rotation.x=Math.PI/2;
-    const hub=tail.add(new THREE.CylinderGeometry(.25,.25,.04,10),'#a0a59c',-2.24,.495,1.345*side);
-    hub.rotation.x=Math.PI/2;
+    addCoachWheel(tail,-2.24,side,.25);
     if(trolley)tail.box(-3.23,3.06,side*.43,5.1,.058,.058,'#737a76');
   }
   tail.box(-5.99,1.58,0,.12,2.2,2.50,'#a2aaa6');

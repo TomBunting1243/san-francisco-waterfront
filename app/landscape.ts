@@ -28,6 +28,7 @@ import {createFerryFlag} from './ferry-flag.ts';
 export {updateFerryFlag,ferryFlagFlutterRate} from './ferry-flag.ts';
 export {setFerryClockTime} from './ferry-clock-tower.ts';
 import {downtownBuilding,applyDowntownGlazing,bindFacadeClock,createFacadeClock} from './downtown-buildings.ts';
+import {northPierApronGeometry} from './north-pier-apron.ts';
 import {addSurveyShore,seawallAt} from './survey-shore.ts';
 import {bayReliefBankHeight,bayReliefStages} from './bay-relief.ts';
 import {createSalesforceTower,createTransamericaPyramid} from './skyline-towers.ts';
@@ -84,6 +85,8 @@ import {createEmbarcaderoCenter} from './embarcadero-center.ts';
 import {cupidsSpan,knollHeight,rinconGrass,rinconKnoll,rinconPoint,rinconUplights} from './rincon-park.ts';
 import {createBridgeTraffic} from './traffic-batches.ts';
 import {streetVehicleMaterial} from './street-vehicles.ts';
+import {pier17ShellPlan} from './pier17-portal.ts';
+import {pierFifteenShellPlan} from './pier-fifteen-entry.ts';
 import {pierNineShellPlan} from './pier-nine-front.ts';
 import {architectureProfile,referenceColor,refineReferenceMassing,referenceArchitecture} from './reference-architecture.ts';
 import {isMooredVessel,mooredVessel,pierThreeFloat} from './moored-vessels.ts';
@@ -203,6 +206,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   const water = new THREE.Mesh(baySurfaceGeometry(), waterMaterial);
   water.rotation.x = -Math.PI / 2; water.position.y = waterSurface.level; water.receiveShadow = true; root.add(water);
   addSurveyShore(mesh,bayReliefBankHeight);
+  mesh(northPierApronGeometry(),'#aaa59a',0,0,0).name='Pier 17 to Greenwich approach paving';
   if(shouldYield())yield 1;
   function linePath(points:number[][],width:number,y:number,color:string,road=false){
     for(let i=1;i<points.length;i++){
@@ -376,6 +380,8 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     }
     if((ribbed||hotel)&&!reference)
       downtownBuilding(mesh,b,h,buildingParents.has(b.id),color);
+    else if(b.id===25489458)mesh(footprintGeometry(pier17ShellPlan(b.p),h-minH),color,0,minH,0);
+    else if(b.id===25478444)mesh(footprintGeometry(pierFifteenShellPlan(b.p),h-minH),color,0,minH,0);
     else if(reference!=='waterfront'&&reference!=='broadcast')mesh(footprintGeometry(b.id===25478417?pierNineShellPlan(b.p):b.p,h-minH),color,0,minH,0);
     if(detailedWaterfrontNames.has(b.name)){const detail=waterfrontLandmark(b,font);root.add(detail.root);windowPositions.push(...detail.windows);}
     if(characterBuildings.has(b.name)){const detail=buildingCharacter(b,detailedBuildings,font);root.add(detail.root);windowPositions.push(...detail.windows);}

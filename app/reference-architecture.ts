@@ -1,3 +1,4 @@
+import {addJoinedPierFront} from './pier-nineteen-front.ts';
 import {addBroadcastShell,broadcastRoof,isBroadcastReturn} from './abc-broadcast-center.ts';
 import * as THREE from 'three';
 import {addPierNineFront,addPierNineRoof,pierNineDepth} from './pier-nine-front.ts';
@@ -6,6 +7,8 @@ import {ferryWalkLens} from './ferry-walk-lights.ts';
 import {addWaterfrontRestaurantFront,addWaterfrontRestaurantSouthEnd,addWaterfrontRestaurantShell,restaurantCoping,restaurantFasciaHeight,restaurantStreetRoof} from './waterfront-restaurant.ts';
 import {staticBoxes} from './static-boxes.ts';
 import {facadeExposure} from './facade-exposure.ts';
+import {addPier17Portal} from './pier17-portal.ts';
+import {addPierFifteenEntry,pierFifteenPavilion,pierFifteenWingCap} from './pier-fifteen-entry.ts';
 import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
 import {center} from './sf-map.ts';
@@ -103,25 +106,34 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
     let nx=(q[1]-a[1])/len,nz=-(q[0]-a[0])/len;const mx=(a[0]+q[0])/2,mz=(a[1]+q[1])/2;if(insideBuilding(mx+nx*.01,mz+nz*.01,b.p)){nx=-nx;nz=-nz;}
     const face=new THREE.Group();face.position.set(mx,0,mz);face.rotation.y=Math.atan2(nx,nz);root.add(face);face.updateWorldMatrix(true,false);
     const exposed=facadeExposure(face,b.p,peers,[.03,.08],(n,y)=>n.h>y+.005&&y>(n.minH||0)-.005);
-    const pane=(x:number,y:number,w:number,h:number)=>{
+    const pane=(x:number,y:number,w:number,h:number,substitute?:Pane|null)=>{
       if(![-w/2,0,w/2].every(dx=>exposed(x+dx,y)))return;
       const p=face.localToWorld(new THREE.Vector3(x,y,.044));
+      if(substitute!==undefined){windows.push(substitute??{x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w:0,h:0});return;}
       // Reuse the original frontage slots so every other pane retains its
       // pigment index. Only the six rooms on the new glass have area.
       if(broadcastReturn){windows.push(broadcastRooms[roomIndex++]??{x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w:0,h:0});return;}
+      if(entrySpan(x,w/2)){windows.push({x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w:0,h:0});return;}
       box(w+.014,h+.014,.023,x,y,.026,dark,face);
       windows.push({x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w,h});
     };
+    const entrySpan=(x:number,halfSpan=0)=>b.id===25478444&&nz<-.9&&mz< -1.28&&pierFifteenPavilion(mx+nz*x,halfSpan);
     const band=(y:number,h:number,d:number,c:string,startX=-len/2)=>{
       const width=len/2-startX;if(width<=0||broadcastReturn)return;
       const n=Math.ceil(width/.17);let start=-1;
       for(let i=0;i<=n;i++){
-        const open=i<n&&exposed(startX+(i+.5)*width/n,y);
+        const station=startX+(i+.5)*width/n;
+        const open=i<n&&exposed(station,y)&&!entrySpan(station,width/n/2);
         if(open&&start<0)start=i;
-        if(!open&&start>=0){box((i-start)*width/n,h,d,startX+(start+i)*width/n/2,y,.039,c,face);start=-1;}
+        if(!open&&start>=0){
+          const lo=startX+start*width/n,hi=startX+i*width/n;
+          if(!(b.id===25478444&&nz<-.9&&mz< -1.28&&pierFifteenWingCap(face,lo,hi,y,h,d,c,mesh)))
+            box((i-start)*width/n,h,d,startX+(start+i)*width/n/2,y,.039,c,face);
+          start=-1;
+        }
       }
     };
-    faces.push({face,len,nx,nz,pane,band,exposed});
+    faces.push({face,len,nx,nz,pane,band,exposed,entrySpan});
     if(profile==='pier'||profile==='bulkhead')continue;
     if(profile==='steuart-brick'){
       // 121 Steuart: five visible upper window rows above a tall storefront,
@@ -356,7 +368,14 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
     const pier=pierIds.get(b.id),bulkhead=profile==='bulkhead';
     // Every pier's street front faces inland; the long shed sides retain cargo bays.
     const front=faces.filter(f=>f.nz<-.45&&f.len>.8).sort((a,b)=>a.face.position.z-b.face.position.z)[0];
+    const joined=pier===19&&front?addJoinedPierFront(front.face,front.len,mesh,text):undefined;
     for(const f of faces){const {len,face,pane,band}=f;if(len<.35)continue;
+      if((joined||pier===17)&&f===front){
+        // Retain the old instance order so later buildings keep their pigments.
+        const n=Math.max(1,Math.round(len/.68)),spacing=len/n;
+        for(let i=0;i<n;i++)pane(-len/2+(i+.5)*spacing,b.h*.43,Math.min(spacing*.64,.42),b.h*.63,joined?.[i]??null);
+        continue;
+      }
       if(pier===9&&f===front)continue;
       // On the south wall, local +X runs bayward. Resume the common shed
       // beyond the last surveyed high light, keeping bay centers on their grid.
@@ -368,7 +387,7 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
       for(let i=0;i<bays;i++){
         const x=-len/2+(i+.5)*step,w=Math.min(step*.64,.42);
         if(x-w/2>=start)pane(x,b.h*.43,w,b.h*.63);
-        if(x-step*.46>=start)box(.030,b.h-.04,.057,x-step*.46,b.h/2,.032,'#c7c7b3',face);
+        if(x-step*.46>=start&&!f.entrySpan(x-step*.46,.015))box(.030,b.h-.04,.057,x-step*.46,b.h/2,.032,'#c7c7b3',face);
       }
       if(!bulkhead&&f!==front&&len>3){
         for(let y=.15;y<b.h-.04;y+=.11)band(y,.008,.014,'#b9beae',start);
@@ -384,10 +403,18 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
       addPierNineFront(front.face,front.len,mesh,text);
       addPierNineRoof(front.face,front.len,b.p,b.h,mesh);
       addPierNineSouth(root,mesh);
-    }else if(front){const {face,len}=front;
+    }else if(front&&!joined){const {face,len}=front;
       const mission=pier===26||pier===28,h=mission?Math.min(1.14,b.h):pier===24?.58:.90;
       if(bulkhead){
         for(const x of [-len*.3,len*.3]){box(1.05,.80,.24,x,.40,-.07,'#d1c9b2',face);arch(x,.46,.56,face);text(x<0?'PIER 3':'PIER 1 1/2',.082,x,.71,.12,face);}
+      }else if(pier===15){
+        addPierFifteenEntry(root,mesh,text);
+        // Preserve the original south wing accent outside the surveyed pavilion.
+        const x=len*.33;
+        for(const y of [.26,.64]){
+          box(.25,.22,.03,x,y,.065,dark,face);
+          for(const dx of [-.07,0,.07])box(.01,.22,.02,x+dx,y,.091,cream,face);
+        }
       }else if(pier!==17&&pier!==24){
         const w=Math.min(len*.34,1.07);box(w+.28,h+.14,.22,0,(h+.14)/2,-.07,'#d0cbbb',face);
         arch(0,w*.76,h*.81,face);
@@ -397,13 +424,16 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
         if(mission)for(const x of [-len*.29,len*.29])arch(x,len*.18,h*.65,face);
         else for(const x of [-len*.33,len*.33])for(const y of [.26,.64]){box(.25,.22,.03,x,y,.065,dark,face);for(const dx of [-.07,0,.07])box(.01,.22,.02,x+dx,y,.091,cream,face);}
         box(.012,.70,.012,0,h+.65,0,cream,face);
-      }else text(`PIER ${pier}`,.11,0,b.h-.13,.10,face);
+      }else if(pier===17)addPier17Portal(face,mesh,text);
+      else text(`PIER ${pier}`,.11,0,b.h-.13,.10,face);
     }
     if(!bulkhead&&pier!==24){
       // Roof monitor and solar rows follow the long shed, including angled southern piers.
       const longest=faces.reduce((a,b)=>a.len>b.len?a:b),axis=new THREE.Vector2(longest.nz,-longest.nx),projection=b.p.map(p=>p[0]*axis.x+p[1]*axis.y),lo=Math.min(...projection),hi=Math.max(...projection);
       const perp=new THREE.Vector2(-axis.y,axis.x),lateral=b.p.map(p=>p[0]*perp.x+p[1]*perp.y),mid=(Math.min(...lateral)+Math.max(...lateral))/2;
       for(let t=lo+.6;t<hi-.35;t+=.62){const x=axis.x*t+perp.x*mid,z=axis.y*t+perp.y*mid;if(!insideBuilding(x,z,b.p))continue;
+        // The flat 1961 link lies between the two parallel transit sheds.
+        if(pier===19&&x>58.4&&x<61.45)continue;
         if(pier===9&&pierNineDepth(x,z)<60)continue;
         const monitor=box(.29,.14,.58,x,b.h+.055,z,'#b9c3b9');monitor.rotation.y=Math.atan2(axis.x,axis.y);const cap=box(.39,.025,.60,x,b.h+.138,z,'#899b97');cap.rotation.y=monitor.rotation.y;
         if(pier===15)for(const side of [-1,1]){const px=x+perp.x*.64*side,pz=z+perp.y*.64*side;if(!insideBuilding(px,pz,b.p))continue;const solar=box(.76,.025,.56,px,b.h+.04,pz,'#5a7680');solar.rotation.y=monitor.rotation.y;}
