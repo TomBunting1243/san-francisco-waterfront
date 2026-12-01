@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {cutServiceWalls,serviceHead,serviceHalfWidth,addServiceScreen,serviceWalkY,addSteuartApron} from './one-market-service-bays.ts';
 import {staticBoxes} from './static-boxes.ts';
 import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
@@ -210,7 +211,9 @@ function oneMarket(b:Building,font:Font){
     // Six-story postwar podium, separate from the historic frontage and from both towers.
     // https://sfplanning.org/sites/default/files/za/1%20Market%20Street.pdf
     // https://www.som.com/projects/one-market-plaza/
-    mesh(footprintGeometry(b.p,deck),'#bbbaac',0,0,0,root,'One Market Plaza podium');
+    const shell=footprintGeometry(b.p,deck),stations=cutServiceWalls(shell,b.p);
+    addSteuartApron(root,b.p);
+    mesh(shell,'#bbbaac',0,0,0,root,'One Market Plaza podium');
     const [cx,cz]=center(b.p);
     for(let i=1;i<b.p.length;i++){
       const [a,z]=b.p[i-1],[c,v]=b.p[i],dx=c-a,dz=v-z,len=Math.hypot(dx,dz);
@@ -222,8 +225,31 @@ function oneMarket(b:Building,font:Font){
       for(let floor=0;floor<6;floor++){
         const y=floor===0?.21:.46+(floor-1)*.257;
         const h=floor===0?.32:.161;
-        box(len,h,.021,0,y,.012,'#68797c',face);
         const count=Math.max(1,Math.round(len/.34));
+        const mid=floor===0?stations.get(i):undefined;
+        if(mid!==undefined){
+          addServiceScreen(face,mid,len,deck);
+          // Leave pale piers beside the opening. Crop surviving glass and its
+          // night-light rectangles to the same extents on both sides.
+          const lo=Math.max(-len/2,mid-.236),hi=Math.min(len/2,mid+.236);
+          box(hi-lo,.37-serviceHead,.023,(hi+lo)/2,(serviceHead+.37)/2,.0115,'#c8c6b9',face);
+          for(const [l,r] of [[lo,mid-serviceHalfWidth],[mid+serviceHalfWidth,hi]]){
+            box(r-l,serviceHead-serviceWalkY,.023,(l+r)/2,(serviceHead+serviceWalkY)/2,.0115,'#c8c6b9',face);
+          }
+          for(const [l,r] of [[-len/2,lo],[hi,len/2]]){
+            if(r-l<.001)continue;
+            box(r-l,h,.021,(l+r)/2,y,.012,'#68797c',face);
+            for(let j=0;j<count;j++){
+              const start=(j/count-.5)*len,left=Math.max(start,l),right=Math.min(start+len/count,r);
+              if(right-left<.016)continue;
+              box(.016,h,.024,left+.008,y,.026,'#a6aca8',face);
+              const p=face.localToWorld(new THREE.Vector3((left+right)/2,y,.029));
+              windows.push({x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w:(right-left)*.86,h:h*.83});
+            }
+          }
+          continue;
+        }
+        box(len,h,.021,0,y,.012,'#68797c',face);
         for(let j=0;j<count;j++){
           box(.016,h,.024,(j/count-.5)*len,y,.026,'#a6aca8',face);
           const p=face.localToWorld(new THREE.Vector3(((j+.5)/count-.5)*len,y,.029));
