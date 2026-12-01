@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "sourceCommit": "bb13c95e3f785904e1a6786690c26954cc6aba47",
-  "treeHash": "f153f4dae7faca14cb6ea0e9a70e5458bb17e449328ce61740ae2b19ef69015a",
+  "sourceCommit": "841bcac6deae7dcadd59d0857ec60a61809c0e9a",
+  "treeHash": "fb50b2dbe4ec1ea1aba5f15c8919fa653c29e5eb71d2e9b43516129d94dc7577",
   "files": {
     ".github/workflows/check.yml": "6c70a8c7d87048a4fce02ad15c5a4fac974eaa4e21e01345b73f36edbe2af2f4",
     ".gitignore": "ecd5010a3402cecec47b1b1a958bdf052e2aefabcc3be0a2a36a2292d7a4d8f7",
@@ -328,7 +328,7 @@
     "app/vallejo-light.ts": "eed5f5f459abc6fba5b560108b768c97ca6731202bcdd8c9470507985f829358",
     "app/vessel-lighting.ts": "11beea5aa07ceba25487a9c62062c9779ed708df0e1f4fbc41672601a474f3bc",
     "app/washington-call.ts": "83d563c5875a287d0b5545d7a62dfaf8af5697f7defec6b806dae73f0e2a262e",
-    "app/washington-platform.ts": "6e10e79e69e7531b8a2c8e2233ed2c87e87fb34bb7c0c9725ce8e468a1fd6a6c",
+    "app/washington-platform.ts": "be91bb3eaef651a0f99c3c8f0f340348bc3a1a498046e25a1324345b725c96e4",
     "app/water-surface.ts": "ffbbecc1530a261655746a89e08dbf8dfa01cafacff9973d8d950c15dbe245cb",
     "app/waterfront-bicycle.ts": "564e7d5cd97f78ec3b8ffa3e82587c11fea78359b2962701ea4f4dc0662eeab5",
     "app/waterfront-gardens.ts": "d8d7d5d9916c1dca0d2e88ab6500ceecad99798cc4b74ca2b8d9e60209a0e299",
@@ -740,7 +740,7 @@
     "tests/urban-context.test.mjs": "d6a5034d2b6f85a89d03eaf6646d63c5622ef7172d61c833e5195f3446f568f2",
     "tests/vaillancourt-scale.test.mjs": "3d0a8e235ce9239255b178c25b17ba38aa9aa05f9db3cf0d15162abc41f1a32a",
     "tests/vessel-lighting.test.mjs": "6a9d91a399fe73068076564b0631c235f54db564e4fb963b6b86c4640a372d23",
-    "tests/washington-platform.test.mjs": "23b2183d71ee4b3ef4ebf7b0ec1ad58c240f9a1d62879c37db0501d62a6e7e5b",
+    "tests/washington-platform.test.mjs": "28b59fb791aeced37538a754c5c13c1c245f03ce145ca7c331a1bd13135587dc",
     "tests/waterfront-activity.test.mjs": "340c2e46aa83c43281ea7d41532a67e7f4bb948b9b2eab35936db405933a13cc",
     "tests/waterfront-contact.test.mjs": "8010baa8a138f06e4dce04312e883315bd53c18b6387ab5aad69fd96b0302a3f",
     "tests/waterfront-exploration.test.mjs": "3282b11c571c40059000ea600fc06911fd2987fc6457f10db5a91eaa6d1fdec4",

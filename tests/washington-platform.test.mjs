@@ -232,3 +232,42 @@ test('both boarding legs clear each nosing across their complete mesh and transf
   station.update(3,pose);station.root.updateMatrixWorld(true);
   assert.ok(legs.every((l,i)=>l.matrixWorld.equals(expected[i])));
 });
+
+test('the approaching passenger clears both trackside shelter columns on the low platform',()=>{
+  const platform=platforms[0],positions=platform.geometry.attributes.position;
+  const point=new T.Vector3(),triangle=new T.Triangle();
+  for(const station of [14.677,14.973]){
+    const centerZ=trackAt(station,trackCenterlines[0]).z+.159;
+    // Recover the actual square column footprint from its four base vertices.
+    const column=new T.Box3();
+    for(let i=0;i<positions.count;i++){
+      point.fromBufferAttribute(positions,i).applyMatrix4(platform.matrixWorld);
+      if(Math.abs(point.y-.067)<.0001&&Math.abs(point.x-station)<.004&&Math.abs(point.z-centerZ)<.004)
+        column.expandByPoint(point);
+    }
+    assert.ok(column.max.x-column.min.x>.0056&&column.max.z-column.min.z>.0056);
+    column.max.y=.22;
+    for(let frame=-30*120;frame<=-1.5*120;frame++){
+      const t=frame/120,p=washingtonRiderPose(t);
+      if(Math.abs(p.x-station)>.04)continue;
+      scene.update(t);scene.root.updateMatrixWorld(true);
+      for(const part of scene.rider.children){
+        const g=part.geometry,vertices=g.attributes.position,index=g.index;
+        for(let i=0;i<index.count;i+=3){
+          for(const [j,corner] of [triangle.a,triangle.b,triangle.c].entries())
+            corner.fromBufferAttribute(vertices,index.getX(i+j)).applyMatrix4(part.matrixWorld);
+          assert.ok(!column.intersectsTriangle(triangle),part.name+' intersects shelter column at '+t);
+        }
+      }
+      for(const leg of scene.rider.children.slice(1,3)){
+        const vertices=leg.geometry.attributes.position;
+        for(let i=0;i<vertices.count;i++){
+          point.fromBufferAttribute(vertices,i);
+          if(point.y>-.80)continue;
+          point.applyMatrix4(leg.matrixWorld);
+          assert.ok(Math.abs(below([platform],point.x,.075,point.z)-.067)<.0001,'shoe stays over the low platform');
+        }
+      }
+    }
+  }
+});

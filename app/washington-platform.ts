@@ -120,8 +120,9 @@ const nodes=[
     // One walker enters from the marked intersection, reads the end map and
     // moves to the waiting line. Seconds are relative to the actual dwell.
     [-30,13.74-door.x,.156,lowerGrade(sides[0],13.74)],
-    [-26,14.02-door.x,.156,curb],[-13,14.93-door.x,.156,curb],
-    [-5,14.93-door.x,.156,curb],[-1.5,0,outside,curb],[1.55,0,outside,curb],
+    // Walk on the track side of both canopy columns to reach the end map.
+    [-26,14.02-door.x,.125,curb],[-13,14.93-door.x,.125,curb],
+    [-5,14.93-door.x,.125,curb],[-1.5,0,outside,curb],[1.55,0,outside,curb],
     [2.5,0,threshold+.014,curb],[2.98,0,threshold-.003,.0798],
     [3.52,0,threshold-.017,.0936],[4.10,0,threshold-.031,.105],
     [4.68,0,threshold-.046,saloon],[5.48,-.011,aisleAcross,saloon],
