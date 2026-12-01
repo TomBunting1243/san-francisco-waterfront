@@ -48,3 +48,36 @@ test('the production landscape exposes the completed facade to the bridge driver
   const light=hit.object.geometry.getAttribute('signLight');
   assert.ok(light?.getX(hit.face.a)>.55);
 });
+test('entry paving meets the public walk once and the corner groundcover sits on supported ground',async()=>{
+  const {addSurveyBlocks}=await import('../app/survey-blocks.ts');
+  const modelMesh=model(),meshes=[modelMesh];
+  addSurveyBlocks((geometry,_color,x=0,y=0,z=0)=>{
+    const mesh=new T.Mesh(geometry);mesh.position.set(x,y,z);mesh.updateMatrixWorld();
+    if(new T.Box3().setFromObject(mesh).distanceToPoint(point(18,0,0))<1.6)meshes.push(mesh);
+    return mesh;
+  });
+  const heights=(a,b)=>new T.Raycaster(point(a,b,.60),new T.Vector3(0,-1,0),0,.14)
+    .intersectObjects(meshes).map(hit=>hit.point.y);
+  for(const a of [9.5,14.8,18.2,20.7,23.8,25.6]){
+    for(let b=-.69;b<0;b+=.019){
+      const walk=heights(a,b);assert.equal(walk.length,1,`one tread at ${a},${b}`);
+      assert.ok(Math.abs(walk[0]-.045)<.0003);
+    }
+  }
+  const sill=heights(20.7,.68)[0];
+  assert.ok(sill>=.045&&sill<.046,'door sill meets the paving');
+  const bed=heights(26.63,.14);
+  assert.ok(bed.some(y=>y>.046&&y<.075),'low leaves or soil at the planted corner');
+  assert.ok(bed.some(y=>Math.abs(y-.045)<.0002),'public paving supports the corner');
+});
+
+test('the groundcover has a low continuous canopy along the corner window',()=>{
+  const m=model();
+  for(let i=0;i<25;i++){
+    const along=26.46+i*.054;
+    const ray=new T.Raycaster(point(along,.146,.5),new T.Vector3(0,-1,0),0,.035);
+    const hit=ray.intersectObject(m,false)[0];
+    const h=(hit.point.y-origin.y)/.06;
+    assert.ok(h>.06&&h<.18,`canopy at ${along} is ${h} m above paving`);
+  }
+});

@@ -138,6 +138,43 @@ export function addNatalieGubbCommons(b:{id:number;h:number},root:THREE.Group){
   ribbed(front,21.38,25.16,.20,3.37,0);window(front,25.3,width-.10,.18,3.36,0,glass,2);
   window(flank,.20,4.70,.22,3.40,0,blue,3);
 
+  // The back edge of city sidewalk 226 crosses the Fremont wall, then
+  // turns back across it near Clementina. Fill only their triangular gap.
+  // Local metre stations are the intersections with this building's face.
+  cap([[8.92943,0],[25.680521,-.617817],[25.69328,0]],0,'#c4bfae');
+
+  // Photograph 8417 shows low planting at the foot of the corner window.
+  // Start the planting on the supported lip of the public walk. The private
+  // Clementina passage beyond this lip has a separate ground surface gap.
+  const soil:Plan[]=[[26.36,.025],[27.86,.048],[27.84,.238],[26.36,.258]];
+  solid(soil,0,.036,'#958d75','#857e64');
+  // Photo 8417 shows a low, spreading bank beneath the window. Offset the
+  // two shoulders of each section so their highlights follow different contours.
+  const foliage=[
+    [26.39,.060,.205,.079,.063], [26.48,.032,.217,.125,.089],
+    [26.61,.034,.248,.135,.145], [26.82,.061,.235,.114,.139],
+    [26.96,.050,.205,.087,.097], [27.07,.051,.228,.107,.082],
+    [27.24,.042,.230,.154,.118], [27.42,.053,.208,.136,.124],
+    [27.51,.079,.209,.091,.105], [27.69,.061,.226,.100,.112],
+    [27.80,.077,.205,.075,.068],
+  ].map(([s,near,far,frontHigh,backHigh])=>[
+    point(s,near,.036),point(s+.018,near+.032,frontHigh),
+    point(s-.011,far-.034,backHigh),point(s,far,.036),
+  ]);
+  const leafTops=['#788364','#818966','#727e5e','#798365'];
+  for(let i=1;i<foliage.length;i++){
+    const a=foliage[i-1],b=foliage[i];
+    f.quad(a[0],b[0],b[1],a[1],'#627253');
+    f.quad(a[1],b[1],b[2],a[2],leafTops[(i-1)%leafTops.length]);
+    f.quad(a[2],b[2],b[3],a[3],'#6b7958');
+  }
+  const start=point(26.36,.133,.036),end=point(27.84,.144,.036);
+  const first=foliage[0],last=foliage[foliage.length-1];
+  for(let j=0;j<3;j++){
+    f.triangle(start,first[j],first[j+1],'#707c5d');
+    f.triangle(last[j],end,last[j+1],'#738061');
+  }
+
   // The OSM outline joins both midrises across the open courtyard. Retain
   // the Beale mass behind the four-story garden homes without filling the sky
   // between the Fremont and Beale roofs (2023 lidar; architect's ground plan).

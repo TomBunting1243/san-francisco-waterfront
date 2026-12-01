@@ -142,7 +142,7 @@ test('the median bough before the Ferry Building clears the rigid PCC through th
   }
 });
 
-test('the warning strip is set into each platform and bench posts meet the backrest',()=>{
+test('the warning strip is set into each high boarding platform',()=>{
   for(const [i,dir,high,end] of [[0,1,2.887,3.039],[1,-1,-3.327,-3.479]]){
     const mesh=platforms.children[i];
     for(const f of [.12,.45,.86]){
@@ -158,9 +158,45 @@ test('the warning strip is set into each platform and bench posts meet the backr
       }
     }
   }
-  const mesh=platforms.children[0];
-  for(const [x,z,side] of [[1.256307,-3.316298,-1],[1.468807,-3.312102,1]]){
-    const r=new T.Raycaster(new T.Vector3(x,.111304,z+side*.001),new T.Vector3(0,0,-side),0,.0018);
-    assert.equal(r.intersectObject(mesh).length,1,'single backrest finish');
+});
+
+test('Ferry shelter benches leave the walking aisle open and meet their supports',()=>{
+  for(const [index,dir,start,span,back] of [[0,1,.72,2.36,.327],[1,-1,-1.23,-2.33,.325]]){
+    const mesh=platforms.children[index];
+    for(let bay=1;bay<=4;bay++){
+      const x=start+span*(bay+.5)/8+dir*.093;
+      const z=trackAt(x,trackCenterlines[index]).z;
+      const at=(offset,height)=>new T.Vector3(x,height,z+dir*(back+offset));
+      const seat=new T.Raycaster(at(-.035,.106),down,0,.03).intersectObject(mesh);
+      assert.ok(seat.length && Math.abs(seat[0].point.y-.094)<.0001,'sitting surface');
+      for(const dx of [-.041,.041]){
+        const support=new T.Raycaster(at(-.031,.092).add(new T.Vector3(dx,0,0)),down,0,.026);
+        assert.ok(support.intersectObject(mesh).some(hit=>hit.point.y>.087),'support reaches the seat');
+        const toe=at(-.055,.0675).add(new T.Vector3(dx,0,0));
+        const foot=new T.Raycaster(toe,new T.Vector3(0,0,dir),0,.028).intersectObject(mesh);
+        assert.ok(foot.length && Math.abs(foot[0].distance-.018)<.0001,'steel foot at paving level');
+        assert.ok(Math.abs(below([mesh],toe.x,toe.z,.070)-.067)<.00001,'paving under bracket');
+      }
+      const aisle=new T.Raycaster(at(-.085,.17),down,0,.11).intersectObject(mesh);
+      assert.ok(Math.abs(aisle[0].point.y-.067)<.00001,'clear path in front');
+      const backRay=new T.Raycaster(at(-.021,.115),new T.Vector3(0,0,dir),0,.020);
+      assert.equal(backRay.intersectObject(mesh).length,1,'one folded backrest');
+    }
   }
+});
+
+test('the passenger can see the Ferry bench from the first PCC window on approach',async()=>{
+  const {driverPose}=await import('../app/driver-rides.ts');
+  const {createRideInteriors,placePassenger}=await import('../app/ride-interior.ts');
+  const driver=driverPose('streetcar',36),camera=new T.PerspectiveCamera(),cab=createRideInteriors();
+  try{
+    camera.position.copy(driver.eye);camera.lookAt(driver.look.x,driver.look.y,driver.look.z);
+    cab.show('tram');cab.root.position.copy(camera.position);cab.root.quaternion.copy(camera.quaternion);
+    cab.root.updateMatrixWorld(true);placePassenger(camera,'tram');
+    const x=1.2555,seat=new T.Vector3(x,.094,trackAt(x,trackCenterlines[0]).z+.292);
+    const direction=seat.clone().sub(camera.position).normalize();
+    const ray=new T.Raycaster(camera.position,direction,.013,camera.position.distanceTo(seat)+.001);
+    const first=ray.intersectObjects([cab.root,platforms])[0];
+    assert.ok(first && first.object===platforms.children[0] && first.point.distanceTo(seat)<.0001);
+  }finally{cab.dispose();}
 });

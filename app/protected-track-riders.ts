@@ -1,3 +1,4 @@
+import {bicycleCrankAngle} from './waterfront-bicycle.ts';
 import {howardMissionCyclePoint} from './howard-mission-bikeway.ts';
 
 // Turn in the open receiving area at Howard and inside the Mission bike box.
@@ -21,8 +22,7 @@ function station(t:number){
   if(t<legSeconds-rampSeconds)return rampDistance+(t-rampSeconds)*cruise;
   return straight-distanceFromRest(legSeconds-t);
 }
-export function protectedTrackRider(time:number,index:number){
-  const seconds=((time+(index===0?.13:.64)*trackRidePeriod)%trackRidePeriod+trackRidePeriod)%trackRidePeriod;
+function trackPose(seconds:number){
   const direction=seconds<halfLap?1:-1;
   const t=seconds%halfLap,begin=direction===1?howard:mission,end=direction===1?mission:howard;
   const arc=Math.max(0,(t-legSeconds)/turnSeconds)*Math.PI;
@@ -36,7 +36,24 @@ export function protectedTrackRider(time:number,index:number){
   // opposite centreline along the same tangent, including at the period seam.
   p.z-=direction*turnRadius/scale*(1-Math.cos(arc));
   const heading=Math.atan2(direction*(slope*Math.cos(arc)-Math.sin(arc)),direction*Math.cos(arc));
-  const travelled=(direction===1?0:straight+turnLength)+distance+arc*turnRadius/scale;
-  const crank=travelled/(2*(straight+turnLength))*Math.PI*2*48;
-  return {...p,heading,crank,standing:false};
+  return {...p,heading,standing:false};
+}
+
+// Sample the actual surveyed lane, including the two skewed return arcs.
+// Accumulate whole laps so the wheels keep turning through the time seam.
+const samples=512,odometer=new Float64Array(samples+1);
+let previous=trackPose(0);
+for(let i=1;i<=samples;i++){
+  const next=trackPose((i%samples)*trackRidePeriod/samples);
+  odometer[i]=odometer[i-1]+Math.hypot(next.x-previous.x,next.z-previous.z);
+  previous=next;
+}
+export function protectedTrackRider(time:number,index:number){
+  const clock=time+(index===0?.13:.64)*trackRidePeriod;
+  const lap=Math.floor(clock/trackRidePeriod);
+  const seconds=clock-lap*trackRidePeriod;
+  const sample=seconds/trackRidePeriod*samples;
+  const i=Math.min(Math.floor(sample),samples-1);
+  const distance=lap*odometer[samples]+odometer[i]+(sample-i)*(odometer[i+1]-odometer[i]);
+  return {...trackPose(seconds),crank:bicycleCrankAngle(distance)};
 }

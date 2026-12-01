@@ -137,17 +137,33 @@ function shelter(s:Site){
     const at=shell(u,.35,.010);
     a.box(at[0],at[1],at[2],.016,.003,.006,'#e0d9bb').userData.signLight=[.50,.42,.29];
   }
-  for(const x of supports.slice(1,5)){
-    // The seating is in the column line, keeping the platform edge open.
-    const p=pose(x+.054*dir,s.lip+depth*.52,curb);
-    if((p[0]-s.ramp)*dir>0)continue;
-    for(let j=0;j<3;j++)a.box(p[0],curb+.027,p[2]+dir*(j-1)*.008,.117,.003,.006,'#6f7b77');
-    for(const dx of [-.041,.041]){
-      a.box(p[0]+dx,curb+.013,p[2],.004,.026,.018,rail);
-      const bottom=.0175,backrestBottom=.045-.011/2;
-      a.box(p[0]+dx,curb+(bottom+backrestBottom)/2,p[2]+dir*.013,.004,backrestBottom-bottom,.003,rail);
+  // Joseph's February 2018 car 496 photograph shows a rolled metal seat
+  // behind the posts, with a slotted back and two dark bearing brackets.
+  // https://commons.wikimedia.org/wiki/File:Streetcar_496_2018-02-04_02-47-20_(28306414369).jpg
+  for(const postX of supports.slice(1,5)){
+    const x=postX+dir*.093,half=.0585;
+    if((x+dir*half-s.ramp)*dir>0)continue;
+    const [,floor,z]=pose(x,back,curb);
+    function fold(d0:number,h0:number,d1:number,h1:number,color:string,from=-half,to=half){
+      const lo=x+dir*from,hi=x+dir*to,z0=z+dir*d0,z1=z+dir*d1;
+      panels.quad([lo,floor+h0,z0],[lo,floor+h1,z1],[hi,floor+h1,z1],[hi,floor+h0,z0],color);
     }
-    a.box(p[0],curb+.045,p[2]+dir*.013,.117,.011,.003,'#78847d');
+    fold(-.045,.020,-.050,.023,'#687774');
+    fold(-.050,.023,-.049,.027,'#adb4a8');
+    fold(-.049,.027,-.022,.027,'#9ca8a0');
+    fold(-.022,.0255,-.049,.0255,'#65716b');
+    fold(-.022,.027,-.017,.030,'#788783');
+    fold(-.017,.030,-.012,.044,'#89968f');
+    // Open slots in the folded back keep daylight visible through the seat.
+    for(const [from,to] of [[-half,-.053],[-.020,-.016],[.016,.020],[.053,half]]){
+      fold(-.012,.044,-.011,.047,'#87938c',from,to);
+    }
+    fold(-.011,.047,-.008,.054,'#a5ada1');
+    fold(-.008,.054,-.006,.053,'#b7b9ac');
+    for(const dx of [-.041,.041]){
+      a.box(x+dx,floor+.0115,z-dir*.031,.005,.023,.012,rail);
+      a.box(x+dx,floor+.0245,z-dir*.035,.005,.004,.025,'#66726c');
+    }
   }
   // Railings enclose the ramp sides. Leave the track-facing boarding end of
   // the high platform clear for the portable bridge plate.

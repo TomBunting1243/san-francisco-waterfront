@@ -99,6 +99,13 @@ test('the same batched passenger clears the stairs and holds the actual stanchio
   const transit=createPromenadeTransit(),actor=transit.poses.getObjectByName('Washington front-door passenger');
   const arm=actor.children.at(-1),cab=createRideInteriors(),camera=new T.PerspectiveCamera();
   cab.show('tram');
+  const boarding=driverPose('streetcar',washingtonRideArrival+3);
+  transit.update(3,720,false,undefined,3,boarding.body);
+  const parts=[];transit.poses.traverse(part=>{if(part.isMesh)parts.push(part);});
+  for(const leg of actor.children.slice(1,3)){
+    const matrix=new T.Matrix4();transit.batch.getMatrixAt(parts.indexOf(leg),matrix);
+    assert.ok(matrix.elements.every((v,i)=>Math.abs(v-leg.matrixWorld.elements[i])<1e-6));
+  }
   const down=new T.Vector3(0,-1,0),target=new T.Vector3(),head=new T.Vector3();
   let previous,travel=0;
   for(const t of [5.48,6.55,7.70,8.65,9,12,22,30,rideDuration('streetcar')-washingtonRideArrival]){
@@ -154,4 +161,74 @@ test('ambient streetcar carries the rider behind its window and both loop resets
     transit.update(loop+.1,720,false,undefined,-29,streetcarPose(-12));
     assert.ok(actor.visible&&actor.position.x<13.83,'next approach enters at the far crosswalk');
   }
+});
+
+test('both boarding legs clear each nosing across their complete mesh and transfer support on the physical steps',()=>{
+  const station=createWashingtonPlatforms(),{group:car}=createStreetcar();
+  const pose=driverPose('streetcar',washingtonRideArrival+3).body;
+  car.position.set(pose.x,pose.y,pose.z);car.rotation.set(0,pose.heading,pose.pitch,'YXZ');
+  setPccFrontDoor(car,1);car.updateMatrixWorld(true);
+  const legs=station.rider.children.slice(1,3),scale=.06,tolerance=.005;
+  const profile=[.067,pose.y+.38*scale,pose.y+.61*scale,pose.y+.80*scale,pose.y+.96*scale];
+  const edges=[0,.21,.42,.63];
+  // Measure height above the real car at the middle of each horizontal strip.
+  for(const [i,edge] of edges.entries()){
+    const center=car.localToWorld(new T.Vector3(1.521,0,.42-(edge+.105)*scale/car.scale.z));
+    assert.ok(Math.abs(below([car],center.x,.13,center.z)-profile[i+1])<1e-6);
+  }
+  const origin=car.localToWorld(new T.Vector3(1.521,0,.42));
+  const inward=new T.Vector3(-Math.sin(pose.heading),0,-Math.cos(pose.heading));
+  const depth=p=>p.clone().sub(origin).dot(inward)/scale;
+  const heightAt=z=>profile[edges.filter(edge=>z>=edge).length];
+  const times=new Set(Array.from({length:999},(_,i)=>1.45+i/240));
+  for(const t of [1.55,1.85,2.12,2.43,2.5,2.70,2.97,2.98,3.44,3.52,3.97,4.10,4.47,4.68,4.80,5.08,5.48,10*Math.PI/5.6]){
+    for(const dt of [-1e-6,0,1e-6])times.add(t+dt);
+  }
+  let lastFeet,previousTime,maximumTravel=0;
+  const contacts=new Set();
+  for(const t of [...times].sort((a,b)=>a-b)){
+    station.update(t,pose);station.root.updateMatrixWorld(true);
+    const feet=[];let planted=false;
+    for(const leg of legs){
+      const g=leg.geometry,pos=g.attributes.position;
+      const vertices=Array.from({length:pos.count},(_,i)=>{
+        const world=leg.localToWorld(new T.Vector3().fromBufferAttribute(pos,i));
+        const z=depth(world);
+        assert.ok(world.y>=heightAt(z)-tolerance*scale,'leg vertex buried at '+t);
+        return {z,y:world.y};
+      });
+      // Clipping a triangle against a horizontal strip creates extrema only
+      // at original vertices or intersections of triangle edges with its noses.
+      // Check the HIGH side at every cut, including the heel and the shin.
+      for(let j=0;j<g.index.count;j+=3)for(let k=0;k<3;k++){
+        const a=vertices[g.index.getX(j+k)],b=vertices[g.index.getX(j+(k+1)%3)];
+        for(const [n,z] of edges.entries())if(z>Math.min(a.z,b.z)&&z<Math.max(a.z,b.z)){
+          const y=T.MathUtils.lerp(a.y,b.y,(z-a.z)/(b.z-a.z));
+          assert.ok(y>=profile[n+1]-tolerance*scale,'leg face cuts riser '+n+' at '+t);
+        }
+      }
+      const sole=leg.localToWorld(new T.Vector3(0,-.8145,0));
+      feet.push(sole);
+      if(t>=1.55&&t<=5.08){
+        const y=below([car,station.root.children[0]],sole.x,sole.y+.0004,sole.z);
+        if(Math.abs(sole.y-y)<.001*scale){
+          planted=true;contacts.add(profile.findIndex(h=>Math.abs(h-y)<1e-6));
+        }
+      }
+    }
+    if(t>=1.55&&t<=5.08)assert.ok(planted,'missing support at '+t);
+    if(lastFeet){
+      const motion=feet.map((p,i)=>p.distanceTo(lastFeet[i])/scale);
+      maximumTravel=Math.max(maximumTravel,...motion.map(v=>v/(t-previousTime)));
+      if(previousTime>=1.55&&t<=5.08)assert.ok(Math.min(...motion)<.001,'both support feet slid at '+t);
+    }
+    lastFeet=feet;previousTime=t;
+  }
+  assert.deepEqual([...contacts].sort(),[0,1,2,3,4]);assert.ok(maximumTravel<7,'discontinuous step or seek '+maximumTravel);
+  // Seek straight from the stair to the later handhold, then back to boarding.
+  station.update(3,pose);station.root.updateMatrixWorld(true);
+  const expected=legs.map(l=>l.matrixWorld.clone());
+  station.update(9,pose);station.root.updateMatrixWorld(true);assert.ok(legs.every(l=>l.matrixAutoUpdate));
+  station.update(3,pose);station.root.updateMatrixWorld(true);
+  assert.ok(legs.every((l,i)=>l.matrixWorld.equals(expected[i])));
 });

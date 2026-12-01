@@ -719,8 +719,8 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   root.add(streetCars);
   const cyclePaint=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.86});
   const cyclists=Array.from({length:waterfrontCyclistCount},(_,i)=>{
-    const bike=createWaterfrontBicycle(i,cyclePaint);
     const p=waterfrontCyclist(0,i);
+    const bike=createWaterfrontBicycle(i,cyclePaint,p.crank);
     bike.scale.setScalar(bicycleScale);bike.position.set(p.x,p.y-bicycleScale*bicycleWheelBottom,p.z);
     bike.rotation.y=-p.heading;root.add(bike);return bike;
   });

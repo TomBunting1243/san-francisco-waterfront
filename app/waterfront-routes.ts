@@ -6,6 +6,7 @@ import {spearWalkerCount,spearWalkerPose} from './spear-walkers.ts';
 import {chestnutWalkerCount,chestnutWalkerPose} from './chestnut-crossing.ts';
 import {plazaCrossingCount,plazaCrossingPose} from './plaza-walkers.ts';
 import {northRefugeOffset,northWaterfrontGrade,streetPoses} from './streets.ts';
+import {bicycleCrankAngle} from './waterfront-bicycle.ts';
 import {protectedTrackRider} from './protected-track-riders.ts';
 import {pier2931Walk} from './north-quay-promenade.ts';
 import {pierOneHalfPassageHeight} from './central-pier-access.ts';
@@ -16,8 +17,7 @@ import {rinconPoint} from './rincon-park.ts';
 
 type Point=[number,number];
 export const pedestrianPace=.082;
-export const bicycleScale=.079;
-export const bicycleWheelBottom=.025;
+export {bicycleScale,bicycleWheelBottom} from './waterfront-bicycle.ts';
 export const rinconGround=.146;
 export const plazaGround=.108;
 
@@ -93,7 +93,8 @@ export const waterfrontCyclistCount=5;
 
 function along(line:THREE.CatmullRomCurve3,time:number,speed:number,progress:number){
   const u=((progress+time*speed/line.getLength())%1+1)%1;
-  const p=line.getPointAt(u),d=line.getTangentAt(u);
+  const t=line.getUtoTmapping(u,0);
+  const p=line.getPoint(t),d=line.getTangent(t);
   return {x:p.x,y:p.y,z:p.z,heading:Math.atan2(d.z,d.x),standing:false};
 }
 
@@ -291,5 +292,5 @@ export function waterfrontCar(time:number,index:number,region?:Region){
 
 export function waterfrontCyclist(time:number,index:number){
   if(index>=3)return protectedTrackRider(time,index-3);
-  return {...along(rinconCyclists,time,cyclingPace,.205+index*.323),crank:time*4.4+index*2};
+  return {...along(rinconCyclists,time,cyclingPace,.205+index*.323),crank:bicycleCrankAngle(time*cyclingPace)+index*2};
 }

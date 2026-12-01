@@ -4,6 +4,13 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 type Point=[number,number,number];
 type Parts=THREE.BufferGeometry[];
 const up=new THREE.Vector3(0,1,0),tire='#333631',steel='#90978c';
+export const bicycleScale=.079;
+const tireRadius=.275,gearRatio=3;
+export const bicycleWheelBottom=.3-tireRadius;
+export function bicycleCrankAngle(distance:number){
+  // +X is forward. A rolling wheel and a forward-driven crank both rotate about -Z.
+  return -distance/(bicycleScale*tireRadius*gearRatio);
+}
 const palettes=[
   ['#be734c','#986e50','#faf0d4'],['#477b80','#77523e','#b4c4ba'],
   ['#ae5949','#c0926a','#d1b886'],['#527160','#a27454','#e8c175'],['#586883','#805c48','#e0d4c2'],
@@ -33,25 +40,63 @@ function driveTrain(angle:number){
   for(const side of [-1,1]){
     const a=angle+(side<0?Math.PI:0);
     const hip:Point=[-.14,.83,side*.075];
-    const ankle:Point=[.01+.112*Math.cos(a),.40+.112*Math.sin(a),side*.10];
+    const pedal:Point=[.01+.112*Math.cos(a),.365+.112*Math.sin(a),side*.105];
+    const ankle:Point=[pedal[0]-.025,pedal[1]+.058,pedal[2]];
     const dx=ankle[0]-hip[0],dy=ankle[1]-hip[1],span=Math.hypot(dx,dy);
     const bend=Math.sqrt(Math.max(0,.302**2-span**2/4));
     const knee:Point=[(hip[0]+ankle[0])/2-dy/span*bend,(hip[1]+ankle[1])/2+dx/span*bend,hip[2]];
     bar(parts,hip,knee,.074,'#394651',.051);bar(parts,knee,ankle,.047,'#44515b',.032);
     oval(parts,[ankle[0]+.025,ankle[1]-.012,ankle[2]],[.084,.037,.041],'#413e35');
-    bar(parts,[.01,.365,side*.038],[ankle[0]+.025,ankle[1]-.051,side*.084],.012,steel);
+    bar(parts,[.01,.365,side*.064],[pedal[0],pedal[1],side*.064],.012,steel);
+    add(parts,new THREE.BoxGeometry(.091,.018,.096).translate(...pedal),'#565951');
   }
   return join(parts);
 }
-export function createWaterfrontBicycle(index:number,material:THREE.MeshStandardMaterial){
+// The eight crank poses use the base plus seven relative shapes. Two further
+// shapes rotate the spokes rigidly at an independent angle around each axle.
+const crankPoses=8;
+const drivetrains=new WeakMap<THREE.Material,THREE.BufferGeometry>();
+function rollingDrivetrain(material:THREE.Material){
+  const cached=drivetrains.get(material);
+  if(cached)return cached;
+  const legs=driveTrain(0),legCount=legs.getAttribute('position').count;
+  const parts=[legs];
+  for(const x of [-.4,.4])for(let j=0;j<3;j++){
+    const h=j*Math.PI/3,dx=.22*Math.cos(h),dy=.22*Math.sin(h);
+    bar(parts,[x-dx,.3-dy,0],[x+dx,.3+dy,0],.0055,'#77847e');
+  }
+  const moving=join(parts);
+  moving.morphTargetsRelative=true;
+  const attributes=['position','normal'] as const;
+  for(let i=1;i<crankPoses;i++){
+    const pose=driveTrain(i*Math.PI/4);
+    for(const name of attributes){
+      const base=moving.getAttribute(name),posed=pose.getAttribute(name);
+      const delta=new Float32Array(base.count*3);
+      for(let j=0;j<legCount*3;j++)delta[j]=posed.array[j]-base.array[j];
+      (moving.morphAttributes[name]??=[]).push(new THREE.BufferAttribute(delta,3));
+    }
+    pose.dispose();
+  }
+  for(const name of attributes){
+    const base=moving.getAttribute(name),radial=new Float32Array(base.count*3),tangent=new Float32Array(base.count*3);
+    for(let i=legCount;i<base.count;i++){
+      // Positions rotate about their own bearings; normals rotate about zero.
+      const x=base.getX(i)-(name==='position'?Math.sign(base.getX(i))*.4:0);
+      const y=base.getY(i)-(name==='position'?.3:0);
+      radial[3*i]=x;radial[3*i+1]=y;
+      tangent[3*i]=-y;tangent[3*i+1]=x;
+    }
+    moving.morphAttributes[name]!.push(new THREE.BufferAttribute(radial,3),new THREE.BufferAttribute(tangent,3));
+  }
+  drivetrains.set(material,moving);
+  return moving;
+}
+export function createWaterfrontBicycle(index:number,material:THREE.MeshStandardMaterial,initialCrank=index*2){
   const parts:Parts=[],[jersey,skin,helmet]=palettes[index%palettes.length];
   for(const x of [-.4,.4]){
     add(parts,new THREE.TorusGeometry(.25,.025,6,24).translate(x,.3,0),tire);
     add(parts,new THREE.TorusGeometry(.229,.009,4,18).translate(x,.3,0),steel);
-    for(let j=0;j<3;j++){
-      const h=j*Math.PI/3,dx=.22*Math.cos(h),dy=.22*Math.sin(h);
-      bar(parts,[x-dx,.3-dy,0],[x+dx,.3+dy,0],.0055,'#77847e');
-    }
   }
   const chain:Point=[.01,.365,0],seat:Point=[-.14,.67,0],head:Point=[.30,.68,0];
   bar(parts,seat,chain,.026,jersey);bar(parts,chain,head,.027,jersey);
@@ -73,22 +118,21 @@ export function createWaterfrontBicycle(index:number,material:THREE.MeshStandard
     bar(parts,shoulder,elbow,.05,jersey,.036);bar(parts,elbow,hand,.033,skin,.027);
   }
   const frame=new THREE.Mesh(join(parts),material);
-  const legs=driveTrain(0),positions=[],normals=[];
-  for(let i=0;i<8;i++){
-    const pose=driveTrain(i*Math.PI/4);
-    positions.push(pose.getAttribute('position'));normals.push(pose.getAttribute('normal'));pose.dispose();
-  }
-  legs.morphAttributes.position=positions;legs.morphAttributes.normal=normals;
-  const pedaling=new THREE.Mesh(legs,material);
+  const pedaling=new THREE.Mesh(rollingDrivetrain(material),material);
   const rider=new THREE.Group();rider.name='Waterfront cyclist';rider.add(frame,pedaling);
   for(const part of [frame,pedaling]){part.castShadow=true;part.receiveShadow=true;}
-  pedalBicycle(rider,index*2);return rider;
+  pedalBicycle(rider,initialCrank);return rider;
 }
 export function pedalBicycle(rider:THREE.Group,radians:number){
   const weights=(rider.children[1] as THREE.Mesh).morphTargetInfluences!;
-  const phase=(radians/(Math.PI*2)%1+1)%1*weights.length;
-  const first=Math.floor(phase),blend=phase-first;
-  weights.fill(0);weights[first]=1-blend;weights[(first+1)%weights.length]=blend;
+  const phase=THREE.MathUtils.euclideanModulo(radians/(Math.PI*2),1)*crankPoses;
+  const first=Math.floor(phase),second=(first+1)%crankPoses,blend=phase-first;
+  weights.fill(0);
+  if(first>0)weights[first-1]=1-blend;
+  if(second>0)weights[second-1]=blend;
+  const wheelAngle=radians*gearRatio;
+  weights[crankPoses-1]=Math.cos(wheelAngle)-1;
+  weights[crankPoses]=Math.sin(wheelAngle);
 }
 
 export function bicycleContacts(riders:THREE.Group[]){

@@ -1,4 +1,5 @@
 import {transitPassenger} from './transit-passenger.ts';
+import {pccTreads} from './pcc-entrance.ts';
 import {pccCabDoorZ} from './pcc-layout.ts';
 import * as THREE from 'three';
 import {FacadePanels,type FacadePoint} from './facade-panels.ts';
@@ -140,9 +141,53 @@ export function washingtonRiderPose(t:number,tram:WashingtonTramPose=parked){
   const x=body.x+projectedX*c+across*s,z=body.z-projectedX*s+across*c,y=body.y+localX*sp+localY*cp;
   const walking=(a[1]!==b[1]||a[2]!==b[2])&&t>a[0]&&t<b[0];
   let turn=walking?Math.atan2(b[1]-a[1],b[2]-a[2]):Math.PI;
+  // Face the stairs until both feet reach the saloon, then turn down the aisle.
+  if(t>=1.55&&t<5.48)turn=Math.PI+Math.PI/2*THREE.MathUtils.smoothstep(t,5.08,5.48);
   if(t>=5.48)turn=-Math.PI/2-Math.PI*THREE.MathUtils.smoothstep(t,7.70,8.65);
   const grip=THREE.MathUtils.smoothstep(t,8.10,9.00);
-  return {x,z,y,walking,visible:t>=-30,yaw:body.heading+turn,bodyHeading:body.heading,turn,pitch,grip};
+  return {x,z,y,walking,visible:t>=-30,along,across,rise,yaw:body.heading+turn,bodyHeading:body.heading,turn,pitch,grip};
+}
+
+// Heel/ankle stations in metres inward from the first riser. Each planted
+// toe fits behind the following nosing; the heel can overhang the lower step.
+const curbLevel=(curb-parked.y)/.06;
+const boardingSteps=[
+  [1.55,(threshold-outside)/.06,curbLevel], [1.85,-.82,curbLevel], [2.12,-.59,curbLevel],
+  [2.43,-.36,curbLevel], [2.70,-.21,curbLevel],
+  [2.97,.005,pccTreads[0]], [3.44,.215,pccTreads[1]], [3.97,.425,pccTreads[2]],
+  [4.47,.635,pccTreads[3]], [4.80,.89,pccTreads[3]], [5.08,1.00,pccTreads[3]],
+] as const;
+// Resume the existing 5.6-radian/s stride as both legs pass through vertical.
+const gaitReturn=10*Math.PI/5.6,soleBelowHip=.8145;
+
+function placeBoardingLeg(leg:THREE.Object3D,t:number,p:ReturnType<typeof washingtonRiderPose>,left:boolean){
+  leg.matrixAutoUpdate=true;
+  if(t<=1.45||t>=gaitReturn)return;
+  let depth:number=boardingSteps[0][1],level:number=curbLevel;
+  for(let i=left?1:2;i<boardingSteps.length;i+=2){
+    const [land,nextDepth,nextLevel]=boardingSteps[i],start=boardingSteps[i-1][0];
+    if(t<start)break;
+    const phase=clamp((t-start)/(land-start));
+    // Clear the higher nosing before swinging forward, then settle vertically.
+    depth=THREE.MathUtils.lerp(depth,nextDepth,THREE.MathUtils.smoothstep(phase,.25,.82));
+    level+=(nextLevel-level+.055)*THREE.MathUtils.smoothstep(phase,0,.25)
+      -.055*THREE.MathUtils.smoothstep(phase,.82,1);
+    if(t<land)break;
+  }
+  // Keep the hip at its authored socket. Shear the existing rigid leg toward
+  // its footprint while keeping the sole parallel to the horizontal tread.
+  const dx=-leg.position.x-p.along/.06,dz=(threshold-p.across)/.06-depth;
+  const c=Math.cos(p.turn),s=Math.sin(p.turn);
+  const footX=c*dx-s*dz,footZ=s*dx+c*dz,footY=level-(p.rise-parked.y)/.06;
+  const weight=THREE.MathUtils.smoothstep(t,1.45,1.55)*(1-THREE.MathUtils.smoothstep(t,5.08,gaitReturn));
+  if(t>=5.08)leg.rotation.x=0;
+  leg.updateMatrix();
+  const e=leg.matrix.elements,blend=THREE.MathUtils.lerp;
+  e[4]=blend(e[4],(leg.position.x-footX)/soleBelowHip,weight);
+  e[5]=blend(e[5],(leg.position.y-footY)/soleBelowHip,weight);
+  e[6]=blend(e[6],-footZ/soleBelowHip,weight);
+  e[9]=blend(e[9],0,weight);e[10]=blend(e[10],1,weight);
+  leg.matrixAutoUpdate=false;leg.matrixWorldNeedsUpdate=true;
 }
 
 export function createWashingtonPlatforms(){
@@ -156,6 +201,8 @@ export function createWashingtonPlatforms(){
     rider.root.position.set(p.x,p.y,p.z);
     rider.root.quaternion.setFromEuler(basis.set(0,p.bodyHeading,p.pitch,'YXZ')).multiply(yaw.setFromAxisAngle(up,p.turn));
     rider.stride(t,p.walking,p.grip);
+    placeBoardingLeg(rider.root.children[1],t,p,true);
+    placeBoardingLeg(rider.root.children[2],t,p,false);
     // The right bank of saloon lights sits at cab x=1.03 m, z=1.14+1.60n.
     // The curb receives spill as the car arrives. Inside, transition between
     // the two nearby fixtures as the rider walks rearward to the stanchion.
