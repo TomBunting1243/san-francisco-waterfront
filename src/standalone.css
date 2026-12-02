@@ -210,7 +210,9 @@
 .standalone-custom-reset::before { content: "↶ "; font-size: 15px; }
 .standalone-custom-reset:disabled { color: var(--plate-muted); opacity: .6; }
 .standalone-ride-toolbar button { min-height: 40px; padding: 0 11px; background: transparent; font-size: 12px; }
-.standalone-ride-toolbar button + button { border-inline-start: 1px solid var(--plate-rule); }
+.standalone-ride-speed { display: flex; align-items: center; gap: 4px; padding-inline: 7px; font-size: 12px; }
+.standalone-ride-speed select { align-self: stretch; min-width: 44px; color: inherit; background: transparent; border: 0; font: inherit; cursor: pointer; }
+.standalone-ride-toolbar > * + * { border-inline-start: 1px solid var(--plate-rule); }
 .world .world-controls { padding: 4px; gap: 3px; }
 .world .world-controls button { width: 34px; height: 32px; background: #ededdf; }
 .world .world-controls svg { width: 15px; height: 15px; stroke-width: 1.65; }

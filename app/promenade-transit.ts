@@ -559,7 +559,7 @@ export function createPromenadeTransit(material?:THREE.MeshStandardMaterial){
     const fallback=tram&&washingtonSeconds!==undefined?undefined:ambientStreetcarCall(elapsed);
     const car=tram??streetcarPose(fallback!.station);
     washington.update(washingtonSeconds??fallback!.t,car);
-    ferryPassenger.update(ferrySeconds??fallback?.passengerTime??-Infinity,elapsed,car);
+    ferryPassenger.update(ferrySeconds??fallback?.passengerTime??-Infinity,trafficSeconds,car);
     museum.update(elapsed,localMinutes,date);
     diners.update(elapsed,localMinutes,sheltered);
     picnic.update(elapsed,sheltered);

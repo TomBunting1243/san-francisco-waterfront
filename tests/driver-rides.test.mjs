@@ -362,3 +362,33 @@ test('the entire Howard sedan clears the two rail hatches, bicycle buffer and tu
   }
   assert.ok(passengerAtDivider&&ambientAtDivider);
 });
+
+test('ride speed changes settle the old rate, freeze on pause and resume without a seek',async()=>{
+  const {createRideClock}=await import('../app/ride-playback.ts');
+  const clock=createRideClock(20);
+  near(clock.sample(1000,1),0);
+  near(clock.sample(1050,2),.05);
+  near(clock.sample(1075,4),.1);
+  near(clock.sample(1100,8),.2);
+  near(clock.sample(1150,0),.6);
+  near(clock.sample(1110,0),.6); // Older animation-frame timestamp.
+  near(clock.sample(5000,4),.6);
+  near(clock.sample(5050,4),.8);
+  near(clock.sample(9050,4),1.28); // Same 120 ms stall budget as the renderer.
+});
+
+test('each passenger clock reaches its exact route endpoint once at every speed and cadence',async()=>{
+  const {createRideClock,rideRates}=await import('../app/ride-playback.ts');
+  for(const mode of ['bridge','streetcar'])for(const rate of rideRates)for(const hz of [30,60]){
+    const duration=rideDuration(mode),clock=createRideClock(duration);
+    let previous=clock.sample(0,rate),arrivals=0;
+    for(let frame=1;frame<=Math.ceil(duration*hz/rate)+2;frame++){
+      const seconds=clock.sample(frame*1000/hz,rate);
+      near(seconds,Math.min(duration,frame*rate/hz),1e-8);
+      if(previous<duration&&seconds===duration)arrivals++;
+      previous=seconds;
+    }
+    assert.equal(arrivals,1);
+    assert.deepEqual(driverPose(mode,previous),driverPose(mode,duration));
+  }
+});

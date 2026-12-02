@@ -1,20 +1,22 @@
 import {useEffect,useId,useRef,useState,type RefObject} from 'react';
 import {sanFranciscoTime,timeMinutes,timeText,weatherLabels,type Conditions,type Weather} from './conditions.ts';
 
+import {rideRates,type Ride,type RideRate} from '../app/ride-playback';
+
 const rideNames={bridge:'Bay Bridge drive',streetcar:'F-line streetcar'} as const;
 const viewKeys=[
   {id:'waterfront',label:'Waterfront'},
   {id:'streetcar',label:'Streetcar'},
   {id:'bridge',label:'Bridge'},
 ] as const;
-export type Ride={mode:keyof typeof rideNames;paused:boolean};
+
 type Props={
   value:Conditions;change:(value:Conditions)=>void;
-  ride:Ride|null;startRide:(mode:Ride['mode'])=>void;toggleRide:()=>void;endRide:()=>void;
+  ride:Ride|null;startRide:(mode:Ride['mode'])=>void;toggleRide:()=>void;changeRate:(rate:RideRate)=>void;endRide:()=>void;
   customButton:RefObject<HTMLButtonElement|null>;
 };
 
-export default function CustomConditions({value,change,ride,startRide,toggleRide,endRide,customButton}:Props){
+export default function CustomConditions({value,change,ride,startRide,toggleRide,changeRate,endRide,customButton}:Props){
   const [open,setOpen]=useState(false),[liveTime,setLiveTime]=useState(sanFranciscoTime);
   const anchor=useRef<HTMLDivElement>(null),pause=useRef<HTMLButtonElement>(null),liveSwitch=useRef<HTMLInputElement>(null),panel=useId();
   const mode=ride?.mode;
@@ -54,6 +56,14 @@ export default function CustomConditions({value,change,ride,startRide,toggleRide
       <button ref={pause} type="button" onClick={toggleRide} aria-label={ride.paused?'Resume ride':'Pause ride'}>
         {ride.paused?'Resume':'Pause'}
       </button>
+      <label className="standalone-ride-speed">Speed
+        <select value={ride.rate} onChange={e=>{
+          const rate=rideRates.find(rate=>rate===Number(e.currentTarget.value));
+          if(rate)changeRate(rate);
+        }}>
+          {rideRates.map(rate=><option key={rate} value={rate}>{rate}×</option>)}
+        </select>
+      </label>
       <button type="button" onClick={endRide} aria-label="Return to waterfront">Return</button>
     </div>}
     <button type="button" ref={customButton} className="standalone-custom-trigger" aria-expanded={open} aria-controls={panel}

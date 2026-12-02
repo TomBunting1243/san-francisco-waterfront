@@ -1,5 +1,6 @@
 import {useCallback,useRef,useState} from 'react';
-import CustomConditions, {type Ride} from './CustomConditions';
+import type {Ride} from '../app/ride-playback';
+import CustomConditions from './CustomConditions';
 import {loadConditions,saveConditions,type Conditions} from './conditions.ts';
 import {createRoot} from 'react-dom/client';
 import CityWorld from '../app/CityWorld';
@@ -33,7 +34,8 @@ function StandaloneCity(){
   return <main>
     <CityWorld cinematic={currentOpening} conditions={conditions} passerbyLines={lines} ride={ride} onRideEnd={endRide}
       overlay={<CustomConditions value={conditions} change={apply} ride={ride} customButton={customButton}
-        startRide={mode=>setRide({mode,paused:false})} toggleRide={()=>setRide(current=>current&&{...current,paused:!current.paused})} endRide={endRide}/>}
+        changeRate={rate=>setRide(current=>current&&{...current,rate})}
+        startRide={mode=>setRide({mode,paused:false,rate:1})} toggleRide={()=>setRide(current=>current&&{...current,paused:!current.paused})} endRide={endRide}/>}
       fallback={<p className="standalone-fallback" role="status">The interactive city needs a browser with WebGL. You can still enjoy this view of the waterfront.</p>}/>
     <footer className="standalone-credit">
       Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>

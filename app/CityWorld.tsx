@@ -16,7 +16,7 @@ import {ambientStreetcarCall,washingtonDoorOpening} from './washington-call';
 import {setVesselLightingPhase} from './vessel-lighting';
 import {setVehiclePaintLight} from './street-vehicles';
 import type { RideMode } from './driver-rides';
-type Ride = {mode:RideMode; paused:boolean};
+import {createRideClock,type Ride} from './ride-playback';
 import {updateTreeBatches} from './tree-batches';
 import {cinematicOrbit} from './cinematic-camera';
 import type {CinematicOpening} from './cinematic-player';
@@ -77,7 +77,9 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
   const wake = useRef<()=>void>(()=>{});
   const reducedMotion = useRef(false);
   const rideRef=useRef(ride),endRideRef=useRef(onRideEnd);
+  const applyRide=useRef<(ride:Ride|null)=>void>(()=>{});
   useEffect(()=>{
+    applyRide.current(ride);
     rideRef.current=ride;
     endRideRef.current=onRideEnd;
     wake.current();
@@ -141,7 +143,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       let lookDrag:{id:number;x:number;y:number;yaw:number;pitch:number}|null=null;
       const clampHeadPitch=(r:number)=>THREE.MathUtils.clamp(r,-1.10,1.04);
       let previousPlatformTime=NaN;
-      let rideMode:RideMode|null=null,rideSeconds=0,rideEnded=false,rideMoving=false;
+      let rideClock:ReturnType<typeof createRideClock>|undefined;
+      let rideMode:RideMode|null=null,rideSeconds=0,rideEnded=false,actorSeconds=0;
       scene.add(camera);
       const ambient = new THREE.HemisphereLight('#d5e5f2','#99a6b5',2.1); scene.add(ambient);
       const sun = new THREE.DirectionalLight('#fff0d2',3.2); sun.position.set(-30,55,28); sun.castShadow=true;
@@ -543,8 +546,12 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       };
       host.addEventListener('pointerdown',onDown);host.addEventListener('pointermove',onMove);host.addEventListener('pointerup',onUp);host.addEventListener('pointercancel',onCancel);host.addEventListener('pointerleave',onLeave);
       const onLost=(e:Event)=>{e.preventDefault();rendering=false;if(rideRef.current)endRideRef.current?.();setStatus('fallback');}; renderer.domElement.addEventListener('webglcontextlost',onLost);
+      applyRide.current=next=>{
+        if(rideClock)rideClock.sample(performance.now(),visible&&next&&next.mode===presentedRide&&!next.paused?next.rate:0);
+      };
       const onVisibility=()=>{
         visible=intersecting&&!document.hidden;
+        rideClock?.sample(performance.now(),0);
         if(visible){lastDraw=0;nextDraw=0;lastLightingCheck=0;requestFrame();}
         else {clearKeys();cancelAnimationFrame(frame);frame=0;clearTimeout(timer);timer=undefined;}
       };
@@ -558,7 +565,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const ride=presented&&enableRides?rideRef.current:null,mode=ride?.mode??null;
         // Let the browser paint the route change before issuing the first cab draw.
         if(preparedRide!==mode){
-          preparedRide=mode;presentedRide=null;setRenderedRide(null);rideMoving=false;
+          preparedRide=mode;presentedRide=null;setRenderedRide(null);
+          rideClock=undefined;rideSeconds=0;rideEnded=false;
           if(rideFence){gl.deleteSync(rideFence);rideFence=null;}
           if(mode){requestFrame();return;}
           neighborhoods?.endRideView();
@@ -591,7 +599,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         }
         const modeChanged=mode!==rideMode;
         if(modeChanged){
-          rideMode=mode;rideSeconds=0;rideEnded=false;
+          rideMode=mode;
+          if(mode&&customEpoch===undefined)expressEpochSeconds=Date.now()/1000+expressWallOffset-actorSeconds;
           if(mode&&rides&&!interiors){
             interiors=rides[1].createRideInteriors();scene.add(interiors.root);
           }
@@ -628,13 +637,14 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           if(nextQuality!==quality){quality=nextQuality;resize();lastVisual='';}
         }
         const config=settings.current, still=ride?.paused??config.paused;
-        const advancing=!!mode&&!still&&presentedRide===mode;
-        if(mode&&rides&&advancing&&rideMoving){
+        if(ride&&mode&&rides&&presentedRide===mode){
           const duration=rides[0].rideDuration(mode);
-          rideSeconds=Math.min(rideSeconds+dt,duration);
+          rideClock??=createRideClock(duration);
+          const previous=rideSeconds;
+          rideSeconds=rideClock.sample(now,ride.paused?0:ride.rate);
+          actorSeconds+=rideSeconds-previous;
           if(rideSeconds===duration&&!rideEnded){rideEnded=true;endRideRef.current?.();}
-        }
-        rideMoving=advancing;
+        }else if(!still)actorSeconds+=dt;
         const driver=mode&&rides?rides[0].driverPose(mode,rideSeconds):null;
         if(!still)elapsed+=dt;
         if(usingKeys){
@@ -720,7 +730,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
             // harbor.clock.date is the selected San Francisco civil date,
             // even when a custom evening hour falls on the next UTC date.
             paystationSunday=new Date(harbor.clock.date+'T00:00:00Z').getUTCDay()===0;
-            expressEpochSeconds=civilSeconds-elapsed;
+            expressEpochSeconds=civilSeconds-actorSeconds;
             // Timetable playback advances one service minute per six seconds of scene time.
             ferryClock.minutes-=elapsed/6;serviceSelection=selection.minutes;serviceInitialized=true;
             lastMotion=-1;
@@ -782,7 +792,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         world.edgeFogColor.value.copy(scene.background as InstanceType<typeof THREE.Color>);
         if(sky)world.edgeFogColor.value.copy(coastalHorizon);
         world.edgeFogColor.value.convertLinearToSRGB();
-        const roadSeconds=mode==='bridge'?rideSeconds:elapsed;
+        const roadSeconds=mode==='bridge'?rideSeconds:actorSeconds;
         world.nightInk.value=duskAmount;world.lampGlow.opacity=duskAmount*.96;
         world.coffeeMaterial.emissiveIntensity=duskAmount*2.6;
         if(!streetView)world.bayLights.update(duskAmount,reducedMotion.current?0:elapsed);
@@ -852,8 +862,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const patioSheltered=snowfall||rain>.35;
         const shelterChanged=patioSheltered!==lastPatioSheltered;
         if(motionChanged||callChanged||lastTransitMinute!==localMinutes||shelterChanged){
-          const expressSeconds=customEpoch===undefined?Date.now()/1000+expressWallOffset:expressEpochSeconds+elapsed;
-          world.transit?.update(elapsed,localMinutes,patioSheltered,ferryClock.date,platformTime,tramPose,passengerTime,expressSeconds,roadSeconds,mode==='bridge',camera);
+          const expressSeconds=!mode&&customEpoch===undefined?Date.now()/1000+expressWallOffset:expressEpochSeconds+actorSeconds;
+          world.transit?.update(actorSeconds,localMinutes,patioSheltered,ferryClock.date,platformTime,tramPose,passengerTime,expressSeconds,roadSeconds,mode==='bridge',camera);
           lastTransitMinute=localMinutes;lastPatioSheltered=patioSheltered;
         }
         const coachAge=world.transit?.fremontCoachAge;
@@ -869,7 +879,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
             }
             const poseAt=(offset:number)=>waterfrontWalker(roadSeconds+offset,i,figureRegion);
             const p=poseAt(0);
-            world.people.update(i,p.x,p.z,i===howardStart?roadSeconds:elapsed,1,p.y,hoveredPerson===i?1:0,p.standing,p.heading,poseAt,undefined,0,p.touch);
+            world.people.update(i,p.x,p.z,i===howardStart?roadSeconds:actorSeconds,1,p.y,hoveredPerson===i?1:0,p.standing,p.heading,poseAt,undefined,0,p.touch);
           }
           world.residentPositions.forEach((p,i)=>{
             const person=world.walkerCount+i;
@@ -923,7 +933,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           boat.position.set(pose.x,pose.y,pose.z);
           boat.rotation.set(0,pose.heading,Math.sin(elapsed*1.2+i)*.007*(1-pose.brow));
         });
-        world.updateBridgeTraffic(mode==='bridge'?rideSeconds:elapsed);
+        world.updateBridgeTraffic(roadSeconds);
         world.skaters?.update(roadSeconds);
 
         const sealT=elapsed*.14;
@@ -1015,6 +1025,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       }
       requestFrame();
       teardown=()=>{
+        applyRide.current=()=>{};
         clearTimeout(surveyTask);
         window.removeEventListener('waterfront-print-loaded',refreshPrint);window.removeEventListener('keyup',releaseKey);window.removeEventListener('blur',clearKeys);clearKeys();resetTravel.current=()=>{};
         window.removeEventListener('portfolio-palette-change',refreshPalette);clearTimeout(timer);applyConditions.current=()=>{};wake.current=()=>{};cancelAnimationFrame(frame);resizeObserver.disconnect();observer.disconnect();
