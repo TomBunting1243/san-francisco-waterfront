@@ -9,6 +9,7 @@ import math
 import sys
 from pathlib import Path
 
+from green_crossing_markings import green_crossing_bars, green_crossing_ways
 from chestnut_markings import mark_chestnut
 from shapely import set_precision
 from shapely.affinity import affine_transform
@@ -146,13 +147,17 @@ for e in osm:
 
 # Mapways locate crossing extents. Their dash rhythm is generalized for distance.
 bars=[]
-for _,path in crossings:
+for way_id,path in crossings:
+    if way_id in green_crossing_ways:
+        continue
     line=LineString(path)
     count=max(2,round(line.length/.095))
     for j in range(count):
         station=(j+.5)*line.length/count
         u=line.interpolate(station-.015);v=line.interpolate(station+.015)
         bars.extend(polygons(LineString([u,v]).buffer(.087,cap_style='flat').intersection(street)))
+
+bars.extend(green_crossing_bars())
 
 trees=[]
 for record in read('market-tree-survey.json'):
@@ -168,7 +173,7 @@ for i,road in enumerate(fallback):
     line=LineString(road['p'])
     if line.intersection(area).length>.0001:
         remaining[str(i)]=[coordinates(l) for l in parts(line.difference(area),'LineString') if l.length>.01]
-out=dict(sources=['SFMTA right-of-way streetblocks 6 and curbs 1','SF Public Works tkzw-k3nq','OpenStreetMap contributors, ODbL','San Francisco 2024 8 cm orthophoto, Chestnut lane markings'],street=polygons(street),sidewalk=polygons(sidewalk),
+out=dict(sources=['SFMTA right-of-way streetblocks 6 and curbs 1','SF Public Works tkzw-k3nq','OpenStreetMap contributors, ODbL','San Francisco 2024 8 cm orthophoto, Chestnut and Green Street markings'],street=polygons(street),sidewalk=polygons(sidewalk),
     curb=polygons(kerb.buffer(.012,quad_segs=1).intersection(paved)),bars=bars,rails=rails,trees=trees,remaining=remaining,gradeAxis=axis,outerTracks=outer_tracks,pierWalkEdge=pier_edge,pierRoadEdge=pier_road_edge,pierWalk=polygons(pier_walk))
 out['street'],out['chestnutPaint']=mark_chestnut(out['street'])
 output.write_text(json.dumps(out,separators=(',',':'))+'\n')
