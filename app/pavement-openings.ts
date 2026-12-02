@@ -1,7 +1,7 @@
 type Opening={outline:number[][];xmin:number;xmax:number;zmin:number;zmax:number};
 
 /** Cut convex openings from a triangle, interpolating the elevation at each crossing. */
-export function pavementCutter(sites:Opening[]){
+export function pavementCutter(sites:Opening[],{preserveDisjointTriangles=false}={}){
   const bounds={
     xmin:Math.min(...sites.map(s=>s.xmin)),xmax:Math.max(...sites.map(s=>s.xmax)),
     zmin:Math.min(...sites.map(s=>s.zmin)),zmax:Math.max(...sites.map(s=>s.zmax)),
@@ -16,6 +16,7 @@ export function pavementCutter(sites:Opening[]){
       if(x1<s.xmin||x0>s.xmax||z1<s.zmin||z0>s.zmax)continue;
       const outside:T[][]=[];
       for(const input of fragments??[[a,b,c]]){
+        const firstOutside=outside.length;
         let inside=input;
         for(let k=0;k<4&&inside.length;k++){
           const p=s.outline[k],q=s.outline[(k+1)%4];
@@ -34,6 +35,11 @@ export function pavementCutter(sites:Opening[]){
           }
           if(rest.length>=3)outside.push(rest);
           inside=next;
+        }
+        // A triangle can touch the bounding box without entering the opening.
+        if(preserveDisjointTriangles&&inside.length<3){
+          outside.length=firstOutside;
+          outside.push(input);
         }
       }
       fragments=outside;

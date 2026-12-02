@@ -1,3 +1,4 @@
+import {addGreenwichJoin,cutGreenwich,greenwichBar} from './greenwich-join.ts';
 import {addAbcSidewalk} from './abc-sidewalk.ts';
 import {addFerryTreeWalks,trimFerryTreeWalk} from './ferry-tree-walks.ts';
 import {addEssexGround,essexBuildingLift,essexFacadeLift,essexPavingRemainder} from './essex-ground.ts';
@@ -57,7 +58,11 @@ class Tile {
     const i=this.vertices([a,b,c,d],paint);
     this.indices.push(i,i+1,i+2,i,i+2,i+3);
   }
-  top(plan:Plan,height:number,color:string,grade?:(x:number)=>number){
+  triangle(a:Vertex,b:Vertex,c:Vertex,paint:string){
+    const i=this.vertices([a,b,c],paint);
+    this.indices.push(i,i+1,i+2);
+  }
+  top(plan:Plan,height:number,color:string,grade?:(x:number)=>number,cutJoin=false){
     // The graded quay includes centimetre-scale paint clipped to the curb.
     // Triangulate its final Float32 corners so thin faces retain their winding.
     const [outer,...holes]=plan.map(r=>r.map(([x,z])=>grade?
@@ -66,7 +71,10 @@ class Tile {
     const points=[outer,...holes].flat().map(({x,y}):Vertex=>[x,height+(grade?grade(x):0),-y]);
     const i=this.vertices(points,color);
     for(const [a,b,c] of faces){
-      const cut=height>=.025&&height<=.06?(stationPavingCut(points[a],points[b],points[c])??cutCurbPalmBed(points[a],points[b],points[c])??(this.roadClass===1&&height===.031?cutHowardBealeWalk(points[a],points[b],points[c]):undefined)):undefined;
+      const existingCut=height>=.025&&height<=.06?(stationPavingCut(points[a],points[b],points[c])??cutCurbPalmBed(points[a],points[b],points[c])??(this.roadClass===1&&height===.031?cutHowardBealeWalk(points[a],points[b],points[c]):undefined)):undefined;
+      const cut=cutJoin
+        ? existingCut?.flatMap(([u,v,w])=>cutGreenwich(u,v,w)??[[u,v,w]])??cutGreenwich(points[a],points[b],points[c])
+        : existingCut;
       if(!cut){this.indices.push(i+a,i+b,i+c);continue;}
       for(const tri of cut){
         const first=this.vertices(tri,color);
@@ -157,9 +165,10 @@ function addSightlineStreets(mesh:Surface){
     for(const plan of extensions[kind]){
       const tile=plan[0][0][0]>0?quay:market;
       tile.roadClass=kind==='street'||kind==='bars'?1:0;
-      tile.top(kind==='sidewalk'?openMedianSidewalk(plan):plan,height,color,tile===quay?x=>northWaterfrontGrade(x)-.031:undefined);
+      tile.top(kind==='sidewalk'?openMedianSidewalk(plan):kind==='bars'?greenwichBar(plan):plan,height,color,tile===quay?x=>northWaterfrontGrade(x)-.031:undefined,tile===quay&&(kind==='street'||kind==='curb'));
     }
   }
+  addGreenwichJoin(quay);
   market.roadClass=0;quay.roadClass=1;
   const markingColors={cycle:'#739983',lane:'#e3dfcb',yellow:'#d9bb79'} as const;
   for(const key of ['cycle','lane','yellow'] as const){

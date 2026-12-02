@@ -35,7 +35,11 @@ test('the apron meets the promenade, Pier 17 deck, coping and working deck at th
     }
   }
   near(55.78,-.34,.05,.015);
-  near(63.649,-1.198,.054);
+  // Greenwich curb 3802059 to public walk, tied to the existing apron.
+  near(63.655491,-1.337072,.0405);
+  near(63.649,-1.198,.05067);
+  near(63.657832,-1.172869,.0525);
+  near(63.659293,-1.097142,.054);
 });
 
 test('the two closures have continuous ground support through their jambs, with the café approach connected',()=>{
