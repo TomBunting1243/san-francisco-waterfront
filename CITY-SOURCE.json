@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "sourceCommit": "197f8fb62f103b404e638d613b14c074647e637a",
-  "treeHash": "f281070c1635f6ec5e038227af08904a2a0eea8bcaf3eed474508ef8faf59055",
+  "sourceCommit": "887301ac80a769ea5380050437444640d4ce5c0a",
+  "treeHash": "0359e36b71d8988883e375af543574941a0a92cde019c2775d45ed8aa2da1f82",
   "files": {
     ".github/workflows/check.yml": "6c70a8c7d87048a4fce02ad15c5a4fac974eaa4e21e01345b73f36edbe2af2f4",
     ".gitignore": "ecd5010a3402cecec47b1b1a958bdf052e2aefabcc3be0a2a36a2292d7a4d8f7",
@@ -72,7 +72,7 @@
     "app/coffee-neon.ts": "a0e4593db4e3a970865b5bc55b670f1ede7b821fcca52ae2eaa60a5aec383404",
     "app/coit-tower.ts": "5ee424e26c391d9ae0bb46415831dec841e0a969c3338ab8f1dd753c8bca5831",
     "app/coordinate-survey.ts": "0a6e0dced289f3abc8ea0d0b888156673160eeaab3dcac09d9e1c305c77244a4",
-    "app/curb-survey.ts": "e97ad32c55a894292e62b3122834b7e4fae0c558ae78a7c6078f8b8331e57dc4",
+    "app/curb-survey.ts": "8659ee113ec2654b55d6204ef17dcb3ef05315dc21cfba07fbbbb0f2f40a3f2a",
     "app/distant-rooms.ts": "c12e017c21daf1527dc792c83cca4190aa9237f508e509143bf3dd495da8f324",
     "app/don-chee-vent.ts": "6890b681729673bbc6aa70ef6f965c9ac92ccb3088eb48872b56df5df1244ce3",
     "app/dorado-ferry.ts": "3358957ca82adbf1112219e38a4bb14d12d3c411113138e0865c71432db83a04",
@@ -563,7 +563,7 @@
     "tests/city-conditions.test.mjs": "c5df76d9d335bc172f7f32074d067fdab9476eeaaf150a06ef50bd9677a6bc37",
     "tests/coach-wheels.test.mjs": "19948992b2478758c306ff773d778b44cee1b502e2928288f310f101be3176a0",
     "tests/crosswalk-depth.test.mjs": "c06d2497931d9e9bdbc99c6db71e5b055876fd52f7e436480e947436846533ff",
-    "tests/curb-survey.test.mjs": "e494a4306a91cab833518ea3b71587c48e6705d5488ac8aa848dd88cb445fee2",
+    "tests/curb-survey.test.mjs": "926c6bc7ea142fbb6c63e9eda7eaea8e9689525b59103eb11a53d19a412fb793",
     "tests/custom-conditions.test.mjs": "d91fcd8ce85dd5570ea317e674045a2ce69aa076de129cd82c1354aca46a8cd5",
     "tests/don-chee-vent.test.mjs": "03b6b323daebc0a0be6c4abd0b672cfd5665d7675bcb26ff741b71dc026b58d8",
     "tests/downtown-buildings.test.mjs": "f067b5f3ce2d6edae812db2c590e1cb93b5fb48eaa252ad703d5bcf41c97a151",

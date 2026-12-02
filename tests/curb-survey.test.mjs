@@ -30,6 +30,20 @@ test('Rincon, Ferry and Steuart expose six-inch battered roadway faces and disti
   }
   assert.ok(curbFaceHeight===.1524*.06&&edges.children.length<70);
 });
+test('Harrison crossing stays lowered across the joint between the two bay-side curb records',()=>{
+  const [, , approach]=curbRuns.find(([id])=>id===3800815);
+  const [, , landing]=curbRuns.find(([id])=>id===3800816);
+  const [x,z,nx,nz]=landing[0];
+  for(const along of [-.012,-.002,.002,.012]){
+    for(const [back,y] of [[.005,gutterTop],[.084,(gutterTop+.0451)/2]]){
+      const height=down(edges.children,x+along*(-nz)-nx*back,z+along*nx-nz*back);
+      assert.ok(Math.abs(height-y)<.00015,`Harrison contact at ${along}, ${back}: ${height}`);
+    }
+  }
+  assert.deepEqual(approach.at(-1).slice(0,5),landing[0]);
+  const [, , bryantReturn]=curbRuns.find(([id])=>id===3803775);
+  assert.deepEqual(bryantReturn.at(-1),approach[0]);
+});
 test('surveyed median, separate planting island, and curved grade preserve all tree supports and rail clearances',()=>{
   for(const tree of plaza.trees.filter(v=>v.supplemental))assert.ok(Math.abs(harryBridgesGround(...tree.p)-medianTop)<.0001);
   const pavement=createMarketPaving();

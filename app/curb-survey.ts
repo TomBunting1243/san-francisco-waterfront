@@ -31,10 +31,35 @@ const portalCurbs:Record<string,number[][][]>=portal.curbs;
 export const curbRuns=frostCurbRuns(data.lines as Run[]).flatMap((run):Run[]=>{
   const [source,median,path]=run;
   if(data.westCityLanding.retiredCurbs.includes(source))return [];
+  if(source===3800815){
+    const landing=data.lines.find(([id])=>id===3800816)![2] as number[][];
+    return [[source,median,harrisonApproach(path,landing)]];
+  }
+  if(source===3803775){
+    // The first Bryant return and the long bay-side curb share the same lip.
+    // Use one end section so their gutter and shoulder vertices meet too.
+    const baySide=data.lines.find(([id])=>id===3800815)![2] as number[][];
+    return [[source,median,[...path.slice(0,-1),baySide[0]]]];
+  }
   const cut=portalCurbs[source+':'+path[0][0]+','+path[0][1]];
   if(howardCurbs[source])return [[source,median,howardCurbs[source]]];
   return cut?cut.map(points=>[source,median,points]):[run];
 });
+// Harrison's surveyed crossing straddles the split between two curb records.
+// The importer's opening stops at the end of 3800816. Carry its remaining
+// half-width and flare along 3800815, using the lowered section as the seam.
+function harrisonApproach(path:number[][],landing:number[][]){
+  const last=path.at(-1)!,previous=path.at(-2)!,mouth=landing[0];
+  const [cx,cz]=data.ramps.find(([x,z])=>Math.hypot(x-mouth[0],z-mouth[1])<.098)!;
+  const distance=Math.hypot(last[0]-previous[0],last[1]-previous[1]);
+  const low=.098-Math.hypot(cx-mouth[0],cz-mouth[1]);
+  const at=(offset:number,factor:number,back:number)=>{
+    const t=offset/distance;
+    return [last[0]+t*(previous[0]-last[0]),last[1]+t*(previous[1]-last[1]),
+      last[2],last[3],factor,back];
+  };
+  return [...path.slice(0,-1),at(low+.058,1,.031),at(low,0,.157),[...mouth,.157]];
+}
 export const medianPaving=data.medianPaving;
 export const medianSlab=data.medianSlab;
 export const ferryRefugePaving=data.ferryRefugePaving;
