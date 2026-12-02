@@ -42,6 +42,7 @@ function StandaloneCity(){
       {' · '}<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer">ODbL</a>
       {' · '}<a href="https://www.mapzen.com/data/elevation/" target="_blank" rel="noreferrer">Mapzen terrain</a>
       {' · '}<a href="https://tidesandcurrents.noaa.gov/ports/index.html?port=sf" target="_blank" rel="noreferrer">NOAA waterfront weather</a>
+      {' · '}<a href="./changes.html">Release notes</a>
     </footer>
   </main>;
 }
