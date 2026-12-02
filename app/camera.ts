@@ -45,27 +45,83 @@ export function dampCameraAxis(axis: CameraAxis, destination: number, dt: number
   return axis.value;
 }
 
-// Center of travel follows the promenade. The spur follows the timber pier;
-// the wider recess at Market lets the focus enter the plaza.
+// Explore's orbit focus follows the mapped waterfront street from the King
+// Street junction to Jefferson. Its wider central sections include the
+// promenade and Market plaza, with a separate spur onto the timber pier.
 const promenadeSlices = [
+  [-90.844,-32.6,-30.9],[-85,-29.5,-26.3],[-80,-25.3,-22],[-75,-21.1,-17.8],
+  [-70,-16.9,-13.5],[-65,-12.8,-9.4],[-60,-8.7,-5.5],[-55,-6,-2.7],
   [-53.7,-5.8,.15],[-48,-5.1,.5],[-39,-5.6,.8],[-31,-6.1,1.2],[-20,-4.8,1.3],
   [-12,-5.6,1.5],[-7,-10.6,2.2],[5,-11.1,2.2],[10,-6.3,1.7],[18,-5.7,1.5],[27.7,-5.1,1.6],
+  [30,-5,-1.5],[36,-4.8,-1.25],[49,-4.55,-1],[62,-4.2,-.85],
+  [74,-4.2,-.8],[80,-5.4,-1.9],[86,-6.65,-3.1],[92,-7.85,-4.5],
+  [98,-10,-6.6],[104,-12.4,-9.7],[105.623,-12.9,-10.4],
+  // Registered City centerlines and public sidewalk sections to Jefferson/Powell.
+  [106.000, -12.122, -10.168],
+  [106.930, -11.992, -10.727],
+  [108.200, -12.930, -11.467],
+  [109.000, -13.266, -11.934],
+  [110.000, -13.686, -12.436],
+  [111.000, -14.105, -12.929],
+  [112.000, -14.525, -13.421],
+  [113.000, -14.945, -13.914],
+  [114.000, -15.364, -14.406],
+  [115.000, -15.784, -14.899],
+  [116.000, -16.320, -15.392],
+  [117.000, -17.514, -15.942],
+  [118.000, -18.514, -16.249],
+  [119.000, -19.514, -17.022],
+  [120.000, -20.515, -18.049],
+  [121.000, -21.515, -19.074],
+  [122.000, -22.487, -20.102],
+  [123.000, -23.400, -21.134],
+  [124.000, -24.313, -21.720],
+  [125.000, -25.227, -23.982],
+  [126.000, -26.140, -24.920],
+  [127.000, -27.053, -25.861],
+  [128.000, -27.966, -26.807],
+  [129.000, -28.879, -27.754],
+  [129.945, -29.274, -28.649],
 ];
 const clampTo=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
-export function boundWaterfrontFocus(x:number,z:number){
-  const u=clampTo(x,promenadeSlices[0][0],27.7);
+function boundPromenade(x:number,z:number){
+  const u=clampTo(x,promenadeSlices[0][0],promenadeSlices[promenadeSlices.length-1][0]);
   const i=promenadeSlices.findIndex(p=>p[0]>=u);
   const [ax,az,aq]=promenadeSlices[Math.max(0,i-1)],[bx,bz,bq]=promenadeSlices[i];
   const t=bx===ax?0:(u-ax)/(bx-ax);
   const mainZ=clampTo(z,az+(bz-az)*t,aq+(bq-aq)*t);
-  const pierX=clampTo(x,26.91,27.66),pierZ=clampTo(z,-.94,14.45);
-  return Math.hypot(x-u,z-mainZ)<=Math.hypot(x-pierX,z-pierZ)?{x:u,z:mainZ}:{x:pierX,z:pierZ};
+  return {x:u,z:mainZ};
+}
+
+const pierMinX=26.91,pierMaxX=27.66;
+function boundPier(x:number,z:number){
+  return {x:clampTo(x,pierMinX,pierMaxX),z:clampTo(z,-.94,14.45)};
+}
+export function boundWaterfrontFocus(x:number,z:number){
+  const main=boundPromenade(x,z),pier=boundPier(x,z);
+  return Math.hypot(x-main.x,z-main.z)<=Math.hypot(x-pier.x,z-pier.z)?main:pier;
 }
 
 export function moveWaterfrontFocus(x:number,z:number,yaw:number,forward:number,strafe:number,dt:number){
   const distance=5.2*dt/Math.max(1,Math.hypot(forward,strafe));
-  return boundWaterfrontFocus(x+distance*(strafe*Math.cos(yaw)-forward*Math.sin(yaw)),
-    z-distance*(forward*Math.cos(yaw)+strafe*Math.sin(yaw)));
+  const dx=distance*(strafe*Math.cos(yaw)-forward*Math.sin(yaw));
+  const dz=-distance*(forward*Math.cos(yaw)+strafe*Math.sin(yaw));
+  const limit=Math.hypot(dx,dz);
+  // Crossing the mouth alongshore stays on the promenade. To enter,
+  // turn toward the bay while over the deck. Once aboard, allow the return.
+  const onDeck=x>=pierMinX && x<=pierMaxX;
+  const usePier=onDeck && (z>boundPromenade(x,z).z || dz>Math.abs(dx));
+  const constrain=usePier?boundWaterfrontFocus:boundPromenade;
+  const fit=(t:number)=>constrain(x+dx*t,z+dz*t);
+  const next=fit(1);
+  if(Math.hypot(next.x-x,next.z-z)<=limit+1e-9)return next;
+  // Following a diagonal boundary must not make a step faster than free travel.
+  let lo=0,hi=1;
+  for(let i=0;i<20;i++){
+    const mid=(lo+hi)/2,point=fit(mid);
+    if(Math.hypot(point.x-x,point.z-z)<=limit)lo=mid;else hi=mid;
+  }
+  return fit(lo);
 }
 
 // The point is the centre of the street dial, at the outside of its bronze bezel.

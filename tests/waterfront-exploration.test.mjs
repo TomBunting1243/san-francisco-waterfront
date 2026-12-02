@@ -19,9 +19,9 @@ test('camera-relative travel stays within the two ends and can enter and leave t
   }
   const home={x:0,z:0};
   const south=walk(home,Math.PI/2,1,0,25);
-  assert.ok(south.x< -53&&south.x> -54);
-  const north=walk(home,0,0,1,12);
-  assert.ok(north.x>=27&&north.x<28);
+  assert.equal(south.x,-90.844);
+  const north=walk(home,0,0,1,60);
+  assert.deepEqual(north,{x:129.945,z:-28.649});
   const spur=walk({x:27.3,z:0},Math.PI,1,0,12);
   assert.ok(Math.abs(spur.x-27.3)<.001&&Math.abs(spur.z-14.45)<.001);
   assert.ok(walk(spur,0,1,0,8).z<0);

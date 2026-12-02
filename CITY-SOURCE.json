@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "sourceCommit": "589e99a59703c4194d92e0c0e3914bde6dcb1698",
-  "treeHash": "f5c075d4c6e409db3ab42598cc4557c586afccc91271357bfffe0b83e479443f",
+  "sourceCommit": "cfafe78a57f68b24e254b6c5b058e67878333b73",
+  "treeHash": "8a015e8b3f320e2143205afac450c858c7682b9db193b5bf77955c0732f9d16e",
   "files": {
     ".github/workflows/check.yml": "6c70a8c7d87048a4fce02ad15c5a4fac974eaa4e21e01345b73f36edbe2af2f4",
     ".gitignore": "ecd5010a3402cecec47b1b1a958bdf052e2aefabcc3be0a2a36a2292d7a4d8f7",
@@ -55,7 +55,7 @@
     "app/california-center.ts": "5d5bf7bcff855a032c4e885c0bd083ccccf1e0925e87e6c8ee9ea16c3a8f7369",
     "app/california-sidewalk.ts": "32ae7e202055d1a117788c095e15db825b1268ca8d7a2b471f12771d7cda072f",
     "app/california-terminal.ts": "6c01fe38655f30b0a191ba8ad8a36fb412d8b7e68cc5f91f4a3730bd245860c0",
-    "app/camera.ts": "00882c77370bd2b78c8c607c13870153a392fa85d36576479144ceae199b6206",
+    "app/camera.ts": "ae67bd5b97259d138006d3fee04d66b80d49e1b92214cf56793dc42e31d66feb",
     "app/canopy-pigment.ts": "da47b217e6064c0d1f9e4e3a71b6c460cbfde22c906839734496202a5e70f20f",
     "app/central-pier-access.ts": "37f7c77b3201c7f837b97a98a7a77e1f907264e2d6dc2eec1062047e7e37bef3",
     "app/central-pier-bulkhead.ts": "07b754044a75497fe0e0c36f311b56bf2b9c633c7ea3e4df22d2fa45ab18418a",
@@ -745,7 +745,7 @@
     "tests/washington-platform.test.mjs": "28b59fb791aeced37538a754c5c13c1c245f03ce145ca7c331a1bd13135587dc",
     "tests/waterfront-activity.test.mjs": "340c2e46aa83c43281ea7d41532a67e7f4bb948b9b2eab35936db405933a13cc",
     "tests/waterfront-contact.test.mjs": "8010baa8a138f06e4dce04312e883315bd53c18b6387ab5aad69fd96b0302a3f",
-    "tests/waterfront-exploration.test.mjs": "3282b11c571c40059000ea600fc06911fd2987fc6457f10db5a91eaa6d1fdec4",
+    "tests/waterfront-exploration.test.mjs": "5eecd9a64f664a0e9276c10a5925f71108b8025d081cf4eeb3fb7a3eb27a1b1a",
     "tests/waterfront-kiosks.test.mjs": "96f5a4d6892e38357ce3dc9c84bff484f1465ff31c18e8f5cc9623d675257536",
     "tests/waterfront-startup-parity.test.mjs": "7d83edaee01a3790a3b32599450849f1bdc16cff443d55d0e0ed31db056c4ae2",
     "tests/waterfront-vehicles.test.mjs": "f404c9328c6b4dbb3e3132ebfa86545f2b3f8052e66c6f02abd19d17e4baaf07",
