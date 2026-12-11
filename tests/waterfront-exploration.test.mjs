@@ -270,7 +270,9 @@ test('the opening ferry is on final approach, all scheduled gates receive servic
 test('walking starts on Ferry Building pavement and turns or zooms about a stationary eye',async()=>{
   const {readWalkGround,startWalk,moveWalk,positionWalkCamera,walkingEyeHeight,walkEntryYaw}=await import('../app/waterfront-walk.ts');
   const ground=await readWalkGround(),start=startWalk(ground),camera=new THREE.PerspectiveCamera();
-  assert.ok(Math.abs(start.y-.0451)<.00001);
+  const {ferryTreeWalkHeight}=await import('../app/ferry-tree-walks.ts');
+  assert.ok(Math.abs(ground(-5.99,-2.03)-.0451)<.00001);
+  assert.ok(Math.abs(start.y-ferryTreeWalkHeight(start.x,start.z))<1e-6);
   const lens=positionWalkCamera(camera,start,walkEntryYaw,0,1),eye=camera.position.clone();
   assert.equal(eye.y,start.y+1.65*.06);
   assert.ok(camera.getWorldDirection(new THREE.Vector3()).x>.9999);

@@ -664,6 +664,11 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         if(cinematic)updateShot();
         const hasWalkInput=walking&&(padMotion.current.forward!==0||padMotion.current.strafe!==0);
         const usingKeys=travelKeys.current.size>0||tapKeys.current.size>0;
+        // Dropping the walking pad or releasing the last key skips moveWalk.
+        // Clear its boundary notice even when the paused scene goes idle.
+        if(atWalkBoundary&&!usingKeys&&!hasWalkInput){
+          atWalkBoundary=false;setWalkBoundary(false);
+        }
         const movingCamera=hasWalkInput|| (ride?(!ride.paused||usingKeys||lookDrag!==null):usingKeys||pointer.down||touches.size>0||now-lastInput<1200||Math.abs(cameraAxes.yaw.value-settings.current.yaw)>.0005||Math.abs(cameraAxes.tilt.value-settings.current.tilt)>.0005||Math.abs(cameraAxes.zoom.value-settings.current.zoom)>.0005);
         // A stationary visitor can watch the waterfront at 30 fps. Give gestures
         // up to 60 fps, including on displays that refresh at 120 or 144 Hz.

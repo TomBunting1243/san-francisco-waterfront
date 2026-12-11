@@ -11,13 +11,16 @@ const visits=[
 
 const stopZ=-1.944;
 const floorAt=(x:number,z:number)=>ferryTreeWalkHeight(x,z)??.031;
-const aisleBow=(returning:boolean)=>returning ? .058 : .081;
+// Clear the front canopy posts early, then follow the market side of
+// the aisle. The old broad arc crossed the opening Walk line twice.
+const aisleBow=(returning:boolean)=>returning ? .0175 : .019;
+const aisleOffset=(u:number,bow:number)=>bow*(1-Math.cos(Math.PI*u)**8);
 // Sample the two curved tracks once. No panel search runs in the actor loop.
 const intervals=128;
 const grades=visits.map(({left,right})=>[false,true].map(returning=>{
   const samples=Array.from({length:intervals+1},(_,i)=>{
-    const u=i/intervals,sine=Math.sin(Math.PI*u);
-    return floorAt(left+(right-left)*u,stopZ-aisleBow(returning)*sine*sine);
+    const u=i/intervals;
+    return floorAt(left+(right-left)*u,stopZ-aisleOffset(u,aisleBow(returning)));
   });
   return samples.every(y=>y===samples[0])?[samples[0]]:samples;
 }));
@@ -61,9 +64,9 @@ export function frontMarketShopperPose(time:number,index:number){
   const t=(phase-(returning?firstLook+walk+secondLook:firstLook))/walk;
   // Ease to a stop, stepping out into the aisle between adjacent counters.
   const u=(1-Math.cos(Math.PI*t))/2,dx=returning?left-right:right-left;
-  const bow=aisleBow(returning),sine=Math.sin(Math.PI*u);
-  const x=(returning?right:left)+dx*u,z=stopZ-bow*sine*sine;
-  const tangent=Math.atan2(-bow*Math.PI*Math.sin(2*Math.PI*u),dx);
+  const bow=aisleBow(returning);
+  const x=(returning?right:left)+dx*u,z=stopZ-aisleOffset(u,bow);
+  const tangent=Math.atan2(-8*bow*Math.PI*Math.cos(Math.PI*u)**7*Math.sin(Math.PI*u),dx);
   const turn=Math.min(t/.16,(1-t)/.16,1);
   const angle=tangent-faceCounter;
   const heading=faceCounter+Math.atan2(Math.sin(angle),Math.cos(angle))*turn*turn*(3-2*turn);

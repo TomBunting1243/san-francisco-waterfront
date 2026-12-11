@@ -101,7 +101,9 @@ export function unpackWalkAtlas(bytes:ArrayBuffer){
 export type WalkGround=Awaited<ReturnType<typeof readWalkGround>>;
 
 export function startWalk(ground:WalkGround):WalkPoint{
-  const x=-5.99,z=-2.03,y=ground(x,z);
+  // The saved public route passes down the aisle between the tree wells
+  // and the market. Starting level with the first trunk blocks forward travel.
+  const x=-5.99,z=-1.997,y=ground(x,z);
   if(y===undefined)throw Error('The Ferry Building walk entrance is unavailable');
   return {x,y,z};
 }
