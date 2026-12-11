@@ -8,6 +8,7 @@ import {addWaterfrontRestaurantFront,addWaterfrontRestaurantSouthEnd,addWaterfro
 import {staticBoxes} from './static-boxes.ts';
 import {facadeExposure} from './facade-exposure.ts';
 import {addPier17Portal} from './pier17-portal.ts';
+import {addPier17Shed,pier17CoreHeight} from './pier17-shed.ts';
 import {addPierFifteenEntry,pierFifteenPavilion,pierFifteenWingCap} from './pier-fifteen-entry.ts';
 import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
@@ -66,7 +67,7 @@ export function refineReferenceMassing<T extends Building>(buildings:T[]):T[]{
       const [cx,cz]=center(b.p),scaled=(sx:number,sz:number)=>b.p.map(([x,z])=>[cx+(x-cx)*sx,cz+(z-cz)*sz]);
       return [{...b,name:'Gap headquarters, Two Folsom',h:1.9},{...b,id:-93817368,parent:b.id,name:'Gap headquarters, Two Folsom',p:scaled(.61,.68),h:4.55,minH:1.9},{...b,id:-93817369,parent:b.id,name:'Gap headquarters, Two Folsom',p:scaled(.23,.45),h:5.03,minH:4.55},{...b,id:-93817370,parent:b.id,name:'Gap headquarters, Two Folsom',p:scaled(.15,.30),h:5.46,minH:5.03}];
     }
-    if(b.id===25489458)return [{...b,h:.58}];
+    if(b.id===25489458)return [{...b,h:pier17CoreHeight}];
     if(b.id===25478444)return [{...b,h:.65}];
     if(b.id===123559872){
       // The upper floor steps back from the lower service wing along the south and bay sides.
@@ -370,10 +371,11 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
     const front=faces.filter(f=>f.nz<-.45&&f.len>.8).sort((a,b)=>a.face.position.z-b.face.position.z)[0];
     const joined=pier===19&&front?addJoinedPierFront(front.face,front.len,mesh,text):undefined;
     for(const f of faces){const {len,face,pane,band}=f;if(len<.35)continue;
-      if((joined||pier===17)&&f===front){
+      if(pier===17||(joined&&f===front)){
         // Retain the old instance order so later buildings keep their pigments.
         const n=Math.max(1,Math.round(len/.68)),spacing=len/n;
-        for(let i=0;i<n;i++)pane(-len/2+(i+.5)*spacing,b.h*.43,Math.min(spacing*.64,.42),b.h*.63,joined?.[i]??null);
+        const height=pier===17?.58:b.h;
+        for(let i=0;i<n;i++)pane(-len/2+(i+.5)*spacing,height*.43,Math.min(spacing*.64,.42),height*.63,joined?.[i]??null);
         continue;
       }
       if(pier===9&&f===front)continue;
@@ -424,10 +426,13 @@ export function referenceArchitecture(b:Building,buildings:Building[],font:Font)
         if(mission)for(const x of [-len*.29,len*.29])arch(x,len*.18,h*.65,face);
         else for(const x of [-len*.33,len*.33])for(const y of [.26,.64]){box(.25,.22,.03,x,y,.065,dark,face);for(const dx of [-.07,0,.07])box(.01,.22,.02,x+dx,y,.091,cream,face);}
         box(.012,.70,.012,0,h+.65,0,cream,face);
-      }else if(pier===17)addPier17Portal(face,mesh,text);
+      }else if(pier===17){
+        addPier17Shed(root,b.p,text);
+        addPier17Portal(face,mesh,text);
+      }
       else text(`PIER ${pier}`,.11,0,b.h-.13,.10,face);
     }
-    if(!bulkhead&&pier!==24){
+    if(!bulkhead&&pier!==24&&pier!==17){
       // Roof monitor and solar rows follow the long shed, including angled southern piers.
       const longest=faces.reduce((a,b)=>a.len>b.len?a:b),axis=new THREE.Vector2(longest.nz,-longest.nx),projection=b.p.map(p=>p[0]*axis.x+p[1]*axis.y),lo=Math.min(...projection),hi=Math.max(...projection);
       const perp=new THREE.Vector2(-axis.y,axis.x),lateral=b.p.map(p=>p[0]*perp.x+p[1]*perp.y),mid=(Math.min(...lateral)+Math.max(...lateral))/2;

@@ -14,7 +14,7 @@ import {sutroTower} from './sutro-tower.ts';
 import {coitTowerGeometry} from './coit-tower.ts';
 import reliefData from '../public/data/bay-relief.json' with { type: 'json' };
 import { isTidalVertex, surveyedCoastalCells } from './survey-shore.ts';
-import {addAlcatraz} from './alcatraz.ts';
+import {alcatrazGeometry} from './alcatraz.ts';
 import { waterSurface } from './water-surface.ts';
 
 type Location = readonly [longitude: number, latitude: number];
@@ -683,9 +683,7 @@ export function* bayReliefStages(shouldYield:()=>boolean) {
   root.add(oaklandContainerCranes(bayReliefPosition,bayReliefGround,masonry));
   const concrete = material({color:'#e4dac2'}, 110);
   for(const grid of grids)root.add(yield* terrain(grid,ground,shouldYield,grid.name==='city'?vallejoGround:ground));
-  const island=new ColoredTriangles();
-  addAlcatraz(island,bayReliefPosition,waterSurface.level);
-  const alcatraz=new THREE.Mesh(island.geometry(),ground);
+  const alcatraz=new THREE.Mesh(alcatrazGeometry(bayReliefPosition,waterSurface.level),ground);
   alcatraz.name='Alcatraz ridge and prison';
   root.add(alcatraz);
   root.add(islandShore(ground));

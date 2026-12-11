@@ -324,6 +324,7 @@ export function waterfrontTree(mesh:PlantMesh,x:number,y:number,z:number,id:numb
       if(winter)return;
       const foliage=crown.finish(tagged,x,y,z,'plane foliage')!;
       foliage.geometry.userData.planeLeaf=true;
+      if(measured)foliage.userData.ferryPlane=true;
       foliage.geometry.userData.crownSource=direct?'individual lidar sprays':'local lidar sprays';
       foliage.geometry.userData.crownSourceId=shell.source;
       return;

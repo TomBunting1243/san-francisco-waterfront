@@ -13,7 +13,7 @@ const num=n=>n.toLocaleString('en-US');
 const order=(a,b)=>a<b?-1:a>b?1:0;
 const label=s=>s.replaceAll('|','／').replace(/[\[\]]/g,'').trim();
 const title=name=>path.basename(name).replace(/\.(?:test\.)?[a-z]+$/,'').replace(/^(?:import-|survey-)/,'').replace(/-/g,' ');
-const publicSource=name=>notes.includes(name)||/^references\/essex-ground\/(?:ground-grid|curb-returns|warning-panels)\.json$/.test(name)||name==='THIRD-PARTY-NOTICES.md'||/^(?:(?:app|src)\/.*\.(?:ts|tsx)|public\/data\/.*\.json|scripts\/(?:import-|clip-|survey-).*\.(?:mjs|py)|tests\/.*\.test\.mjs)$/.test(name);
+const publicSource=name=>notes.includes(name)||name==='references/walk-envelopes.json'||name==='scripts/check-walk-envelopes.mjs'||/^references\/essex-ground\/(?:ground-grid|curb-returns|warning-panels)\.json$/.test(name)||name==='THIRD-PARTY-NOTICES.md'||/^(?:(?:app|src)\/.*\.(?:ts|tsx)|public\/data\/.*\.json|scripts\/(?:import-|clip-|survey-).*\.(?:mjs|py)|tests\/.*\.test\.mjs)$/.test(name);
 async function inputs(){
   if(fs.existsSync(here('scripts/city-export.mjs'))){
     const {sourceReader,createExport}=await import('./city-export.mjs');

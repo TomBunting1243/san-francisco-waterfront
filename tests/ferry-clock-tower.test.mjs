@@ -38,7 +38,9 @@ test('Four 22-foot dials and their measured hands share fixed spindles through t
     for(const [i,{minute,hour}] of hands.entries()){
       const face=faces[i],normal=new THREE.Vector3(0,0,1).transformDirection(face.matrixWorld);
       near(normal.dot(new THREE.Vector3(Math.sin(i*Math.PI/2),0,Math.cos(i*Math.PI/2))),1);
-      near(face.geometry.parameters.radius*2,22*foot);
+      face.geometry.computeBoundingBox();
+      const {min,max}=face.geometry.boundingBox;
+      near(max.x-min.x,22*foot);near(max.y-min.y,22*foot);
       for(const [hand,length,t] of [[minute,11*foot,m*Math.PI/30],[hour,7.5*foot,(h%12+m/60)*Math.PI/6]]){
         hand.geometry.computeBoundingBox();near(hand.geometry.boundingBox.max.y,length);
         const pivot=face.worldToLocal(hand.getWorldPosition(new THREE.Vector3()));
@@ -50,13 +52,124 @@ test('Four 22-foot dials and their measured hands share fixed spindles through t
   }
 });
 
-test('Both square colonnades and both round lanterns have open sightlines through the tower',()=>{
-  const {root}=ferryClockTower(font);root.updateMatrixWorld(true);
-  const ray=(x,y)=>new THREE.Raycaster(new THREE.Vector3(x,y,1),new THREE.Vector3(0,0,-1)).intersectObject(root,true);
-  assert.ok(ray(0,2.20).length>0,'Opaque shaft below belfry');
-  for(const y of [2.69,3.15,3.38,3.58])assert.equal(ray(.012,y).length,0,'Solid obstruction at '+y);
-  for(const y of [2.534,2.875,3.266,3.50])assert.ok(ray(.012,y).length>0,'Missing dividing cornice at '+y);
+// Probe the opaque triangles the block baker receives, excluding the moving parts.
+// Face-local +X reads from left to right when looking straight at that elevation.
+function staticTower(){
+  const {root,hands,flag}=ferryClockTower(font);root.updateMatrixWorld(true);
+  const moving=new Set([flag,...hands.flatMap(({hour,minute})=>[hour,minute])]);
+  const parts=root.getObjectsByProperty('isMesh',true).filter(m=>!moving.has(m));
+  for(const part of parts)part.geometry.computeBoundingBox();
+  const ray=new THREE.Raycaster(),up=new THREE.Vector3(0,1,0);
+  function depth(side,x,y){
+    ray.ray.origin.set(x,y,.6).applyAxisAngle(up,side*Math.PI/2);
+    ray.ray.direction.set(0,0,-1).applyAxisAngle(up,side*Math.PI/2);
+    const first=ray.intersectObjects(parts,false)[0];
+    return first ? .6-first.distance : null;
+  }
+  return {root,depth,parts};
+}
+
+test('The square colonnades and round lanterns leave daylight beside their recessed cores on both axes',()=>{
+  const {root,depth}=staticTower();
+  for(let side=0;side<4;side++){
+    assert.ok(depth(side,0,2.20)>0,'Opaque shaft below belfry');
+    for(const [y,x] of [[2.69,.2135],[3.15,.107],[3.38,.073],[3.58,.028]]){
+      assert.ok(depth(side,.012,y)>0,'Missing inner return at '+y);
+      for(const sign of [-1,1])assert.equal(depth(side,sign*x,y),null,'Blocked gallery at '+y);
+    }
+    for(const y of [2.534,2.875,3.266,3.50])assert.ok(depth(side,.012,y)>0,'Missing dividing cornice at '+y);
+    near(depth(side,.032,2.74),.199);
+    // Only the west sash carries the projecting square speaker.
+    near(depth(side,0,2.699),side===2?.239:.205);
+    assert.ok(depth(side,.148,3.075)>.16&&depth(side,.148,3.237)>.16,'Unseated upper pier');
+  }
   near(new THREE.Box3().setFromObject(root,true).max.y,235*foot);
+});
+
+test('Each clock has a recessed channel, four inner panes, six outer panes and sixty rim indexes',()=>{
+  const {root,depth,parts}=staticTower();
+  const r=11*foot;
+  for(let side=0;side<4;side++){
+    const at=(distance,angle)=>depth(side,distance*Math.sin(angle),2.035+distance*Math.cos(angle));
+    near(at(.81*r,Math.PI/12),.346);
+    for(let i=0;i<60;i++){
+      const t=i*Math.PI/30;
+      // Shaft trim must stay behind the dark bed all the way round.
+      near(at(.64*r,t),.334);
+      near(at(r+.002,t),.349);
+      assert.equal(at(r+.007,t)>.345,i%5===0,'Wrong five-minute mark at '+i);
+    }
+    for(const [count,offset,d,bar] of [[4,0,.22,.3442],[6,.5,.46,.34465]]){
+      for(let j=0;j<count;j++){
+        const t=(j+offset)*2*Math.PI/count;
+        near(at(d*r,t),bar);near(at(d*r,t+Math.PI/count),.341);
+      }
+    }
+  }
+  assert.equal(root.getObjectsByProperty('name','Roman hour').length,48);
+  const {geometry}=bakeRigidChunk('Clock tower',parts,new THREE.MeshStandardMaterial());
+  // No static surface apart from the raised spindle can intersect a swept hand.
+  const point=new THREE.Vector3(),pos=geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    point.fromBufferAttribute(pos,i);
+    const x=Math.abs(point.x),z=Math.abs(point.z);
+    const distance=Math.hypot(Math.min(x,z),point.y-2.035);
+    if(distance>.0091&&distance<=r)assert.ok(Math.max(x,z)<.356,'Clock hand catches the relief');
+  }
+  // Keep the dial detail within the previous opaque tower budget.
+  assert.equal(geometry.groups.length,0);
+  assert.ok(geometry.index.count/3<=39104&&geometry.attributes.position.count<=54217);
+});
+
+test('The clock frieze keeps the handed vents and recessed square openings on each elevation',()=>{
+  const {depth}=staticTower();
+  // Bay, north, Market, south. Vents read as circles inside pale recesses.
+  for(const [side,openings] of ['wwvvwww','vwvwwv','wwvvvww','vwwvwv'].entries()){
+    const pitch=.49/openings.length;
+    for(let i=0;i<openings.length;i++){
+      const x=(i-(openings.length-1)/2)*pitch;
+      near(depth(side,x,2.4235),openings[i]==='v'?.326:.325);
+      near(depth(side,x+.015,2.4405),.325);
+      near(depth(side,x+pitch/2,2.4235),.34);
+    }
+    near(depth(side,.011,1.686),.325);near(depth(side,.019,1.686),.335);
+  }
+});
+
+test('The lantern cap has four recessed eyes, an open crest and urns above two tiers of balls',()=>{
+  const {root,depth}=staticTower();
+  for(let side=0;side<4;side++){
+    const y=3.696+.012*Math.sin(.39);
+    near(depth(side,0,y),.054+.012*Math.cos(.39));
+    assert.ok(depth(side,.017,y)>depth(side,0,y),'Missing raised oculus surround');
+    assert.ok(depth(side,.158,3.302)>.17,'Urn lost behind roof');
+    assert.ok(depth(side,.207,3.076)>.215&&depth(side,.287,2.97)>.30,'Ball sunk into attic');
+  }
+  const crest=root.getObjectByName('Open lantern crest');
+  const at=x=>new THREE.Raycaster(new THREE.Vector3(x,3.529,.15),new THREE.Vector3(0,0,-1),0,.04)
+    .intersectObject(crest,false);
+  assert.equal(at(0).length,0);assert.ok(at(.009).length>0&&at(-.009).length>0);
+});
+
+test('The clock channel and rolled metal edges retain their different washes after packing',()=>{
+  const {root}=staticTower(),mat=new THREE.MeshStandardMaterial();
+  const bake=name=>{
+    const part=root.getObjectByName(name);
+    assert.ok(part,'Missing painted surface on '+name);
+    return bakeRigidChunk(name,[part],mat).geometry.attributes;
+  };
+  const {color,position}=bake('Dial shadow');
+  let upper,lower;
+  for(let i=0;i<position.count;i++){
+    if(position.getY(i)>2.235)upper=color.getX(i);
+    if(position.getY(i)<1.835)lower=color.getX(i);
+  }
+  assert.ok(lower>upper+.17,'The recessed bed receives warmer reflected light below the glass');
+  for(const name of ['Corner urn','Oculus moulding','Metal lantern cap']){
+    const {color}=bake(name);
+    const reds=Array.from({length:color.count},(_,i)=>color.getX(i));
+    assert.ok(Math.max(...reds)-Math.min(...reds)>.2,'Lost the metal edge on '+name);
+  }
 });
 
 test('both ends of the Ferry hall have one roof surface and a closed eave on all six pitches',()=>{

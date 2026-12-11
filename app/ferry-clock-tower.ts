@@ -1,3 +1,4 @@
+import {belfryDetails,capSeams,clockFrieze,dialLeading,dialPanes,dialShadow,lanternCrest,metalWash,shaftLights} from './ferry-clock-relief.ts';
 import {createFerryFlag} from './ferry-flag.ts';
 import * as THREE from 'three';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
@@ -10,7 +11,7 @@ const radius=11*foot,dialY=2.035,wall=.324;
 // The Port and preservation architect give 22-foot dials and a 235-foot tower.
 // https://www.sfport.com/media/9505/download
 // Dimensions of both hands: https://sfplanninggis.org/docs/landmarks_and_districts/LM90.pdf
-// Shaft panels, raised dial and the four open stages follow Highsmith's frontal
+// Shaft panels, raised dial and the four columned stages follow Highsmith's frontal
 // and oblique records: https://www.loc.gov/item/2013630063/ and https://www.loc.gov/resource/highsm.20934/
 // Tower paint: https://www.sherwin-williams.com/architects-specifiers-designers/inspiration/sw-choosing-best-colors
 export function ferryClockTower(font:Font){
@@ -32,17 +33,30 @@ export function ferryClockTower(font:Font){
   function disk(r:number,c:string,z:number,g:THREE.Group,name=''){
     return mesh(new THREE.CircleGeometry(r,72),c,0,dialY,z,g,name);
   }
-  function bezel(r:number,t:number,z:number,c:string,g:THREE.Group){
-    return mesh(new THREE.TorusGeometry(r,t,6,72),c,0,dialY,z,g);
+  function painted(geo:THREE.BufferGeometry,y:number,z:number,g:THREE.Group,name:string){
+    const m=mesh(geo,'#ffffff',0,y,z,g,name);
+    m.material.vertexColors=true;
+    return m;
+  }
+  function turned(profile:number[][],segments=12){
+    const geo=new THREE.LatheGeometry(profile.map(([r,h])=>new THREE.Vector2(r,h)),segments);
+    // At the axis a turned profile ends in a fan, not a ring of quads.
+    if(profile[profile.length-1][0]===0){
+      const stride=6*(profile.length-1);
+      geo.setIndex(Array.from(geo.index!.array).filter((_,i)=>i%stride<stride-3));
+    }
+    return geo;
   }
   function square(w:number,low:number,high:number,c:string){
-    box(w,high-low,w,0,(high+low)/2,0,c);
+    return box(w,high-low,w,0,(high+low)/2,0,c);
   }
-  function column(x:number,z:number,low:number,high:number,r:number,g:THREE.Group){
-    round(r,r*.82,high-low,x,(low+high)/2,z,light,g);
-    round(r*1.35,r*1.09,.013,x,low+.006,z,stone,g);
-    round(r*.97,r*1.36,.015,x,high-.008,z,shade,g);
-    box(r*2.9,.011,r*2.9,x,high,z,light,g);
+  function column(x:number,z:number,low:number,high:number,r:number,g:THREE.Group,ionic=false){
+    // Turn the base, taper and neck as one profile. No buried cylinder caps.
+    const h=high-low;
+    const form=turned([[1.35*r,0],[1.35*r,.006],[r,.012],[r*.82,h-.019],
+      [r*1.08,h-.014],[r*1.32,h-.008],[r*1.32,h-.005]],ionic?14:10);
+    mesh(form,light,x,low,z,g,ionic?'Ionic gallery shaft':'Lantern column');
+    box(r*2.9,.008,r*2.9,x,high-.004,z,stone,g);
   }
   function hand(length:number,wide:number,z:number,g:THREE.Group){
     const s=new THREE.Shape();s.moveTo(-wide*.43,-.014);s.lineTo(-wide*.55,.022);
@@ -51,10 +65,28 @@ export function ferryClockTower(font:Font){
     return mesh(new THREE.ExtrudeGeometry(s,{depth:.002,bevelEnabled:false}),iron,0,dialY,z,g);
   }
   square(wall*2,.90,2.50,stone);
+  // The external colonnades wrap successively narrower returns. The stair
+  // enclosures are visible between the columns from the plaza and the Bay.
+  square(.398,2.584,2.827,'#a5a194').name='Belfry inner return';
+  square(.186,3.074,3.238,'#a8a597').name='Upper gallery inner return';
+  const scroll=turned([[.006,0],[.006,.004],[.004,.006],[.002,.006],[.001,.004],[0,.004]],10);
+  scroll.rotateX(Math.PI/2);
+  const vent=new THREE.CircleGeometry(.019,16);
+  const leading=dialLeading(radius),sashes=shaftLights();
+  const rim=turned([[radius*1.008,0],[radius*1.008,.020],[radius,.022]],72).rotateX(Math.PI/2);
+  const lining=turned([[radius*.732,.022],[radius*.721,.020],[radius*.721,.010]],72).rotateX(Math.PI/2);
+  const seat=turned([[radius*.572,.010],[radius*.572,.019],[radius*.554,.021],[radius*.554,.017]],72).rotateX(Math.PI/2);
+  const chapter=new THREE.RingGeometry(radius*.732,radius,72);
+  const band=new THREE.RingGeometry(radius*.354,radius*.375,48);
+  const glass=dialPanes(radius),bed=dialShadow(radius*1.008);
+  const urn=turned([[.013,0],[.013,.005],[.007,.008],[.012,.013],[.015,.023],
+    [.019,.026],[.019,.03],[.008,.035],[.003,.039],[.005,.043],[.004,.047],[0,.049]]);
+  metalWash(urn,['#685c4d','#ab9069','#62584c','#8f7e65','#756550','#625746',
+    '#b69b6d','#867454','#534c43','#72634c','#aa926e','#876c50']);
   // Broken-out head mouldings and shadow lines around the smaller pierced stories.
   for(const [w,lo,hi,c] of [
     [.666,2.332,2.346,shade],[.684,2.346,2.359,light],[.673,2.359,2.371,stone],
-    [.678,2.486,2.498,shade],[.709,2.498,2.509,light],[.732,2.51,2.528,shade],[.742,2.528,2.54,light],
+    [.678,2.486,2.498,shade],[.709,2.498,2.509,light],[.732,2.509,2.528,shade],[.742,2.528,2.54,light],
     [.658,2.54,2.574,stone],[.648,2.574,2.584,light],
     [.639,2.827,2.85,stone],[.661,2.85,2.867,shade],[.687,2.867,2.881,light],
     [.637,2.881,2.93,stone],[.647,2.93,2.945,light],[.545,2.945,2.996,stone],[.566,2.996,3.01,light],
@@ -62,47 +94,52 @@ export function ferryClockTower(font:Font){
     [.377,3.238,3.254,shade],[.397,3.254,3.271,light]
   ] as const)square(w,lo,hi,c);
   const digits=['XII','I','II','III','IIII','V','VI','VII','VIII','IX','X','XI'];
+  // Fan the tall numerals between the inner lip and the projecting marks.
+  // Use the same lettering as the hall, including the clockmaker's IIII.
+  const textRadius=radius*.861;
   const labels=digits.map(d=>{
-    const geo=new TextGeometry(d,{font,size:.029,depth:.0013,curveSegments:2});geo.computeBoundingBox();
-    const b=geo.boundingBox!;geo.translate(-(b.min.x+b.max.x)/2,-(b.min.y+b.max.y)/2,0);return geo;
+    const geo=new TextGeometry(d,{font,size:.043,depth:.002,curveSegments:2});geo.computeBoundingBox();
+    const b=geo.boundingBox!,p=geo.attributes.position;
+    const cx=(b.min.x+b.max.x)/2,cy=(b.min.y+b.max.y)/2;
+    for(let i=0;i<p.count;i++){
+      const angle=(p.getX(i)-cx)*.64/textRadius,distance=textRadius+p.getY(i)-cy;
+      p.setXY(i,distance*Math.sin(angle),distance*Math.cos(angle)-textRadius);
+    }
+    geo.computeBoundingBox();geo.computeVertexNormals();return geo;
   });
   for(let side=0;side<4;side++){
     const g=new THREE.Group();g.rotation.y=side*Math.PI/2;root.add(g);
     // A recessed central channel and two longer outside panels lie below each dial.
-    for(const x of [-.239,-.060,.060,.239]){
-      box(.008,1.125,.008,x,1.65,wall+.001,shade,g);
-      box(.005,1.125,.010,x+.005,1.65,wall+.004,light,g);
+    for(const x of [-.239,-.082,.082,.239]){
+      box(.008,1.17,.008,x,1.6725,wall+.001,shade,g);
+      box(.005,1.17,.010,x+.005,1.6725,wall+.004,light,g);
     }
-    for(const x of [-.151,.151])box(.17,.009,.011,x,2.211,wall+.003,light,g);
-    for(const [x,y] of [[0,1.675],[-.175,1.415],[.175,1.415],[0,1.164]]){
-      box(.047,.122,.008,x,y,wall+.003,light,g);
-      box(.034,.105,.005,x,y,wall+.009,'#706f66',g);
-      box(.023,.093,.004,x,y,wall+.013,'#58605d',g);
-      box(.030,.005,.006,x,y,wall+.016,shade,g);
+    for(const x of [-.164,0,.164]){
+      box(.137,.008,.010,x,2.257,wall+.004,light,g);
+      box(.117,.006,.006,x,2.245,wall+.002,shade,g);
     }
-    for(let i=-3;i<=3;i++){
-      const x=i*.068;
-      box(.052,.059,.009,x,2.424,wall+.004,shade,g);
-      box(.042,.050,.007,x+.001,2.424,wall+.011,'#686d65',g);
-    }
-    for(let i=-17;i<=17;i++)box(.009,.009,.012,i*.019,2.495,wall+.014,shade,g);
-    // Recessed green-grey center, wide ivory chapter ring, radial Roman numerals.
-    disk(radius+.009,shade,wall+.012,g);
-    const chapterRing=disk(radius,'#eee8d5',wall+.017,g,'Twenty-two foot clock dial');
+    painted(sashes,0,wall,g,'Recessed shaft lights');
+    const frieze=clockFrieze(side);
+    painted(frieze.geometry,0,wall,g,'Rebated clock frieze');
+    for(const x of frieze.vents)mesh(vent,'#474840',x,2.4235,wall+.002,g,'Circular frieze vent');
+
+    // The pierced chapter ring is proud of the segmented central glazing.
+    // Keep the bezel at the existing arrival-camera plane. The relief and
+    // indexes stop below the swept hour hand at wall + .032.
+    painted(bed,dialY,wall+.010,g,'Dial shadow');
+    mesh(rim,iron,0,dialY,wall,g,'Dial skirt');
+    mesh(lining,'#746555',0,dialY,wall,g,'Inner dial reveal');
+    const chapterRing=mesh(chapter,'#eee8d5',0,dialY,wall+.022,g,'Twenty-two foot clock dial');
     chapterRing.userData.signLight=[.98,.77,.32];
-    bezel(radius,.0043,wall+.022,iron,g);
-    disk(radius*.687,'#6b6858',wall+.023,g);
-    const dialGlass=disk(radius*.612,'#a7aa99',wall+.025,g,'Inner illuminated clock dial');
+    mesh(seat,'#e1d8be',0,dialY,wall,g,'Glass retaining ring');
+    const dialGlass=painted(glass,dialY,wall+.017,g,'Inner illuminated clock dial');
     dialGlass.userData.signLight=[.83,.65,.29];
-    bezel(radius*.61,.0026,wall+.028,bronze,g);
-    bezel(radius*.447,.0018,wall+.029,'#d6cbb2',g);
-    for(let i=0;i<60;i++){
-      const t=i*Math.PI/30;
-      const tick=box(.0024,i%5===0?.014:.007,.003,Math.sin(t)*radius*.966,dialY+Math.cos(t)*radius*.966,wall+.024,iron,g);tick.rotation.z=-t;
-      if(i%5===0){
-        const m=mesh(labels[i/5],iron,Math.sin(t)*radius*.82,dialY+Math.cos(t)*radius*.82,wall+.025,g);
-        m.rotation.z=-t;m.scale.x=.79;
-      }
+    mesh(band,'#e7dfc7',0,dialY,wall+.0205,g,'Central dial fillet');
+    painted(leading,dialY,wall,g,'Dial bars and minute indexes');
+    for(let i=0;i<12;i++){
+      const t=i*Math.PI/6;
+      const m=mesh(labels[i],'#403b34',Math.sin(t)*textRadius,dialY+Math.cos(t)*textRadius,wall+.022,g,'Roman hour');
+      m.rotation.z=-t;
     }
     const hour=hand(7.5*foot,.019,wall+.032,g),minute=hand(11*foot,.012,wall+.037,g);
     hands.push({minute,hour,angle:g.rotation.y});
@@ -112,30 +149,64 @@ export function ferryClockTower(font:Font){
     for(const sign of [-1,1]){
       box(.084,.245,.071,sign*.273,2.705,.267,stone,g);
       box(.014,.236,.013,sign*.285,2.705,.309,light,g);
-      box(.059,.158,.052,sign*.148,3.156,.145,stone,g);
+      box(.059,.164,.052,sign*.148,3.156,.145,stone,g,'Upper gallery pier');
     }
-    for(const x of [-.144,-.048,.048,.144])column(x,.274,2.584,2.826,.012,g);
-    for(const x of [-.033,.033])column(x,.153,3.076,3.236,.010,g);
-    for(const [x,y,z,r] of [[.287,2.959,.287,.017],[.180,3.073,.180,.013],[.174,3.286,.174,.012]]){
-      mesh(new THREE.SphereGeometry(r,10,8),bronze,x,y,z,g);
+    for(const x of [-.144,-.048,.048,.144]){
+      column(x,.274,2.584,2.827,.012,g,true);
+      for(const sign of [-1,1])mesh(scroll,light,x+sign*.012,2.816,.287,g,'Ionic volute');
     }
+    for(const x of [-.033,.033])column(x,.153,3.074,3.238,.010,g);
+    painted(belfryDetails(side===2).translate(0,-2.5,0),2.5,0,g,'Belfry braces and deep sash');
+    // The two lower ball finials sit on plinths. The highest square
+    // cornice carries lidded urns rather than another course of balls.
+    for(const [x,y,r] of [[.287,2.945,.018],[.207,3.055,.014]]){
+      box(2.6*r,.008,2.6*r,x,y+.004,x,stone,g);
+      mesh(new THREE.SphereGeometry(r,10,6),bronze,x,y+.007+r,x,g,'Ball finial');
+    }
+    box(.039,.009,.039,.158,3.2755,.158,stone,g);
+    painted(urn,3.28,.158,g,'Corner urn').position.x=.158;
   }
-  // Both round lantern galleries are open to the sky through the column bays.
+  // The lower rotunda encloses the stair. The top colonnade screens
+  // a narrow central support under the ribbed metal cap.
+  round(.067,.067,.176,0,3.381,0,'#b6b3a6').name='Lantern drum';
+  round(.016,.016,.105,0,3.583,0,shade).name='Lantern spindle';
   for(const [low,high,r,n] of [[3.283,3.469,.104,10],[3.523,3.635,.063,10]]){
-    round(r*1.26,r*1.17,.023,0,low,0,stone);
+    round(r*1.26,r*1.17,.024,0,low,0,stone);
     for(let i=0;i<n;i++){
-      const a=i*Math.PI*2/n;column(Math.sin(a)*r,Math.cos(a)*r,low+.011,high,r*.096,root);
+      const a=(i+.5)*Math.PI*2/n;
+      column(Math.sin(a)*r,Math.cos(a)*r,low+.012,high,r*.096,root);
     }
     round(r*1.16,r*1.30,.021,0,high+.007,0,shade);
     round(r*1.30,r*1.33,.012,0,high+.023,0,light);
   }
   round(.138,.125,.019,0,3.507,0,light);
-  for(let i=0;i<20;i++){
-    const a=i*Math.PI/10;round(.003,.002,.020,.128*Math.sin(a),3.525,.128*Math.cos(a),stone);
+  painted(lanternCrest(),3.516,0,root,'Open lantern crest');
+  // The standing seams follow the actual cap profile. A smaller ribbed
+  // socket and two collars rise above the four projecting circular lights.
+  const cap=[[.068,0],[.067,.013],[.060,.042],[.049,.058],[.032,.071],[.021,.074]];
+  const dome=metalWash(turned([...cap,[0,.074]],32),
+    ['#594f45','#786750','#94856d','#82745e','#62594f','#aa936e','#786957']);
+  painted(dome,3.664,0,root,'Metal lantern cap');
+  painted(capSeams(cap),3.664,0,root,'Folded cap seams');
+  round(.075,.071,.009,0,3.668,0,'#6d604f');
+  const eye=turned([[.025,0],[.025,.009],[.023,.013],[.021,.012],[.020,.015],
+    [.017,.016],[.015,.014],[.015,.009]],20).rotateX(Math.PI/2);
+  metalWash(eye,['#544f46','#71614d','#ab9872','#655845','#978363','#bfac82','#594b40','#3a3834']);
+  const oculusGlass=new THREE.CircleGeometry(.015,20);
+  for(let side=0;side<4;side++){
+    const g=new THREE.Group();g.rotation.y=side*Math.PI/2;root.add(g);
+    box(.017,.040,.005,0,3.376,.067,'#535b59',g,'Lantern slit');
+    box(.023,.004,.010,0,3.354,.068,light,g);
+    const pitch=.39;
+    painted(eye,3.696,.054,g,'Oculus moulding').rotation.x=-pitch;
+    mesh(oculusGlass,'#374247',0,3.696+.012*Math.sin(pitch),.054+.012*Math.cos(pitch),g,'Cap oculus').rotation.x=-pitch;
   }
-  const dome=mesh(new THREE.SphereGeometry(.081,24,12,0,Math.PI*2,0,Math.PI/2),'#8d8067',0,3.665,0);
-  dome.scale.y=.84;
-  round(.024,.012,.027,0,3.738,0,bronze);
+  const socket=[[.023,.072],[.022,.085],[.020,.093],[.015,.102],[.008,.106]];
+  mesh(turned(socket,16),'#9d8b69',0,3.664,0,root,'Ribbed flagstaff socket');
+  painted(capSeams(socket),3.664,0,root,'Socket ribs');
+  round(.023,.023,.003,0,3.75,0,'#554f42');
+  mesh(turned([[.008,0],[.008,.003],[.005,.005],[.005,.009],[.006,.01],[.006,.013],[.003,.015]]),
+    bronze,0,3.77,0,root,'Flagstaff collars');
   const top=235*foot;
   round(.0038,.002,(top-3.75),0,(top+3.75)/2,0,'#b6ae92');
   // Roof-mounted floods rake up the shaft; lights inside the upper stages

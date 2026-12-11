@@ -10,6 +10,18 @@ const sea='#80a99b', light='#a2b9a3', boards='#71978d', shade='#41665e';
 const wood='#674439', trim='#815345', ink='#26383a', cream='#f6e7c1', brass='#c29756';
 const front=1.92,back=9.43,split=4.26;
 type Point=[number,number];
+type RGB=[number,number,number];
+
+// Night ink is added only after the daytime pigment pass. A cut-off wash
+// on a receiver leaves the adjacent plaster and the silhouette unlit.
+function wash(x:number,y:number,rx:number,ry:number){
+  return Math.max(0,1-(x/rx)**2-(y/ry)**2)**2;
+}
+function warm(level:number):RGB{return [level,level*.61,level*.29]}
+function lit(part:THREE.Mesh,rgb:RGB,name=part.name){
+  part.name=name;part.userData.signLight=rgb;
+  return part;
+}
 
 export function hiDive(plan:number[][],m:HarborModel){
   const [a,b]=plan,dx=a[0]-b[0],dz=a[1]-b[1],w=Math.hypot(dx,dz);
@@ -45,6 +57,39 @@ export function hiDive(plan:number[][],m:HarborModel){
   function line(f:THREE.Group,p:Point,q:Point,z:number,size:number,color:string){
     return m.beam(new THREE.Vector3(...p,z),new THREE.Vector3(...q,z),size,color,f);
   }
+  function receiver(f:THREE.Group,name:string,x:number,y:number,z:number,w:number,h:number,
+    nx:number,ny:number,paint:string,read:(x:number,y:number)=>RGB){
+    const g=new THREE.PlaneGeometry(w,h,nx,ny),p=g.attributes.position;
+    const rgb=new THREE.Uint8BufferAttribute(new Uint8Array(p.count*3),3,true);
+    for(let i=0;i<p.count;i++)rgb.setXYZ(i,...read(x+p.getX(i),y+p.getY(i)));
+    g.setAttribute('signLight',rgb);
+    m.mesh(g,paint,x,y,z,f).name=name;
+  }
+  // Stepped ivory drum shades in Zimmerman's 2021 interior. The front
+  // pair is what Hafalia saw through the timber opening at blue hour.
+  const drumForm=new THREE.CylinderGeometry(1,1,1,12);
+  function pendant(f:THREE.Group,x:number,y:number,z:number){
+    box(.015,2.64-y-.08,.015,x,(2.64+y+.08)/2,z,ink,f);
+    for(const [r,h,dy,level] of [[.173,.118,.031,.79],[.129,.061,-.058,.89],[.095,.035,-.106,.97]]){
+      const drum=m.mesh(drumForm,cream,x,y+dy,z,f);
+      drum.scale.set(r,h,r);
+      lit(drum,[level,level*.74,level*.43],'Hi Dive drum shade');
+    }
+  }
+  // A few soft profiles between the glass and the painted recess.
+  const profileForm=new THREE.SphereGeometry(1,8,5);
+  function diner(f:THREE.Group,x:number,y:number,z:number,direction:number,coat:string){
+    const oval=(dx:number,dy:number,w:number,h:number,d:number,color:string)=>{
+      const part=m.mesh(profileForm,color,x+direction*dx,y+dy,z,f);
+      part.scale.set(w,h,d);part.name='Hi Dive diner';
+      return part;
+    };
+    oval(-.042,-.348,.225,.251,.143,coat).rotation.z=-direction*.2;
+    oval(-.014,-.106,.067,.089,.066,'#684b38');
+    oval(0,0,.103,.128,.093,'#986744').rotation.z=-direction*.14;
+    oval(-.033,.048,.113,.104,.102,'#3a3630');
+    oval(.091,-.016,.028,.035,.024,'#986744');
+  }
   // The nearshore street mesh ends under the building. Add the missing
   // private wharf and its bearing bents without extending the public mask.
   const toe=(waterSurface.level-.38-floor)/scale;
@@ -66,7 +111,7 @@ export function hiDive(plan:number[][],m:HarborModel){
   }
 
   // Four timber-framed windows in the northern addition. The recesses
-  // stop at a painted back wall, with a shelf and pendants in front of it.
+  // stop at a painted back wall with bottles on the shelf in front of it.
   const north=-7.32;
   const gable=face(0,front,0);
   function wall(f:THREE.Group,l:number,r:number,lo:number,hi:number,color:string){
@@ -76,7 +121,19 @@ export function hiDive(plan:number[][],m:HarborModel){
     const step=(r-l)/count,width=bay?step-.145:1.27,height=head-sill;
     wall(f,l,r,0,sill,bay?boards:sea);
     wall(f,l,r,head,2.63,bay?shade:sea);
-    box(r-l,2.64,.14,(l+r)/2,1.32,-1.31,ink,f);
+    // The back of each recess is still opaque. Keep the northern sashes
+    // much dimmer than the five table settings on the water side.
+    box(r-l,2.64,.13,(l+r)/2,1.32,-1.315,ink,f);
+    const lamps=bay?[1,3,5,7,9].map((i,j)=>l+(i+.5)*step+(j%2?.21:-.19)):[];
+    for(const x of lamps)pendant(f,x,2.016,-.79);
+    const low=sill-.25,high=head+.2;
+    receiver(f,bay?'Hi Dive dining recess':'Hi Dive bar recess',(l+r)/2,(low+high)/2,-1.24,r-l,high-low,
+      count*4,6,ink,(px,py)=>{
+        if(!bay)return warm(.016+.102*wash(px+2.4,py-1.61,4.2,1.36)+.137*wash(px-3.1,py-1.75,2.6,1.25));
+        let level=.024;
+        for(const lamp of lamps)level+=.315*wash(px-lamp,py-1.84,2.45,1.66);
+        return warm(level);
+      });
     box(r-l,.083,.42,(l+r)/2,sill+.045,-.73,'#9a6747',f);
     box(r-l,.102,.19,(l+r)/2,sill-.044,.048,wood,f);
     for(let i=0;i<count;i++){
@@ -91,17 +148,14 @@ export function hiDive(plan:number[][],m:HarborModel){
         box(.047,height,.055,x,(sill+head)/2,-.036,wood,f);
         box(width,.05,.053,x,head-.38,-.034,wood,f);
       }
-      const offset=i%2?.24:-.25;
-      box(.018,.55,.018,x+offset,2.36,-.87,brass,f);
-      m.mesh(new THREE.ConeGeometry(.18,.13,9),i%3?brass:'#bc633a',x+offset,2.09,-.87,f);
-      m.mesh(new THREE.SphereGeometry(.073,8,5),'#ffe5a3',x+offset,2.01,-.87,f);
       if(bay){
         // Vary the shaded interior bays, keeping a clear sightline between
         // the glass edge, tabletop and lights at standing eye height.
         const stain=['#6e4937','#495c57','#a2704e'][i%3];
-        box(step-.16,.088,.36,x,1.03,-.99,stain,f);
+        const bounce=lamps.reduce((sum,lamp)=>sum+.077*wash(x-lamp,0,2.45,1),.012);
+        lit(box(step-.16,.088,.36,x,1.03,-.99,stain,f),warm(bounce),'Hi Dive table edge');
         if(i%3!==0)box(.61,.53,.055,x-.09,1.54,-1.208,stain,f);
-        if(i%3===1)box(.47,.384,.032,x-.09,1.54,-1.17,'#909577',f);
+        if(i%3===1)lit(box(.47,.384,.032,x-.09,1.54,-1.17,'#909577',f),warm(bounce),'Hi Dive picture');
       }
       for(let j=0;j<(bay?1+i%3:3);j++){
         const px=x+(bay&&i%2===0?.048:-.36)+j*.135,h=.18+((i+j)%3)*.056;
@@ -171,30 +225,79 @@ export function hiDive(plan:number[][],m:HarborModel){
   wall(corner,-half,-.725,0,2.6,sea);wall(corner,.725,half,0,2.6,sea);
   wall(corner,-.725,.725,2.21,2.6,sea);
   box(.18,2.61,1.58,split+.09,1.305,-2.55,boards);
-  box(4.71,2.61,.12,6.615,1.305,-3.27,ink);
+  box(4.71,2.61,.11,6.615,1.305,-3.275,ink);
+  receiver(street,'Hi Dive counter recess',6.615,1.605,-1.45,4.71,1.68,16,6,'#46514e',(x,y)=>
+    warm(.055+.325*wash(x-5.4,y-1.74,1.76,1.38)+.357*wash(x-7.02,y-1.78,1.52,1.32)));
+  // Carry the shadow around the north return visible from the southern
+  // promenade. Standing eye rays still see the wall 1.45 m behind the sash.
+  const jamb=face(split+.18,2.55,Math.PI/2);
+  receiver(jamb,'Hi Dive counter return',0,1.54,.008,1.46,1.68,4,5,ink,(x,y)=>
+    warm(.018+.139*wash(x-.44,y-1.58,1.12,1.13)));
+  for(const x of [5.676,6.777])pendant(street,x,1.88,-.317);
+  diner(street,5.86,1.559,-1.211,1,'#354342');
   for(const x of [5.23,6.305,7.38])box(.073,1.19,.195,x,1.605,-.025,wood,street);
   for(const y of [1.07,2.14])box(2.26,.08,.225,6.305,y,-.028,trim,street);
-  box(2.22,.086,.59,6.305,1.09,-.76,'#bb814f',street);
-  for(const x of [5.65,6.06,6.56,6.72]){
-    box(.095,.25,.098,x,1.258,-.75,'#aa7045',street);
-    box(.052,.09,.06,x,1.428,-.75,cream,street);
+  lit(box(2.22,.086,.59,6.305,1.09,-.76,'#bb814f',street),warm(.109),'Hi Dive counter edge');
+  for(const [x,h,color] of [[5.45,.205,shade],[5.984,.166,'#b56041'],[6.45,.27,'#706239'],[6.679,.19,brass]] as const){
+    box(.095,h,.098,x,1.133+h/2,-.75,color,street);
+    box(.052,.09,.06,x,1.178+h,-.75,cream,street);
   }
-  box(.56,.94,.075,8.23,1.55,.03,wood,street);
-  box(.49,.84,.05,8.23,1.55,.078,cream,street);
-  for(let i=0;i<6;i++)box(.34-i%2*.1,.021,.02,8.23,1.82-i*.108,.107,shade,street);
-  box(.46,.147,.23,8.23,2.11,.102,wood,street);
+  // The 2021 fascia board, four sheets in a white case and a small
+  // downturned shade. Keep changing notices and menu copy out of the scene.
+  const board=box(1.53,.241,.067,6.305,.902,.026,'#874c3c',street);
+  board.name='DRAAANKS!';
+  for(const [i,letter] of [...board.name].entries()){
+    const lean=[.066,-.035,.04,-.033,-.062,.046,-.073,.031,-.04][i];
+    text(street,letter,5.666+i*.165,.814+lean*.073,.064,letter==='!'?.057:.148,.174+lean*.125,cream).rotation.z=lean;
+  }
+  lit(box(.706,1.031,.078,8.23,1.542,.035,'#e6dbca',street),warm(.112),'Hi Dive menu frame');
+  box(.622,.935,.034,8.23,1.542,.084,ink,street);
+  for(const x of [8.088,8.372])for(const y of [1.29,1.646]){
+    const sheet=box(.249,.315,.014,x,y,.111,'#e9e2cf',street);
+    lit(sheet,warm(y>1.5?.245:.121),'Hi Dive menu paper');
+    for(let i=0;i<4;i++)box(i%2?.15:.19,.011,.006,x,y+.078-i*.054,.121,'#8e8172',street);
+  }
+  disc(street,8.23,2.283,.031,.069,.056,trim);
+  box(.032,.032,.21,8.23,2.287,.131,trim,street);
+  m.mesh(new THREE.CylinderGeometry(.046,.105,.116,12),trim,8.23,2.236,.225,street);
+  lit(m.mesh(new THREE.CircleGeometry(.084,12),cream,8.23,2.175,.225,street),
+    [.72,.52,.31],'Hi Dive menu lens').rotation.x=Math.PI/2;
   for(const x of [-.73,.73])box(.127,2.29,.43,x,1.145,-.151,wood,corner);
   box(1.54,.126,.46,0,2.21,-.157,wood,corner);
   box(1.43,2.21,.095,0,1.105,-.357,'#344252',corner);
   box(1.37,.059,.39,0,.03,-.161,brass,corner);
   box(.042,.425,.069,-.54,1.03,-.27,brass,corner);
-  disc(corner,0,1.59,-.287,.328,.046,brass);
+  disc(corner,0,1.59,-.287,.328,.046,'#263141');
   disc(corner,0,1.59,-.25,.28,.038,'#26383f');
-  disc(corner,-.056,1.672,-.226,.127,.014,'#667f80');
+  const reflection=new THREE.Shape([new THREE.Vector2(-.273,-.012),new THREE.Vector2(.262,-.06),
+    new THREE.Vector2(.224,-.136),new THREE.Vector2(-.248,-.104)]);
+  lit(m.mesh(new THREE.ShapeGeometry(reflection),'#677c7e',0,1.59,-.225,corner),
+    [.086,.081,.064],'Hi Dive porthole reflection');
+  // Suggest the seven gilt rows visible on the navy door. No hours claim.
+  text(corner,'KITCHEN HOURS',0,1.028,-.302,.574,.049,brass);
+  for(let i=0;i<7;i++){
+    box(.044,.021,.008,-.144,.977-i*.066,-.302,brass,corner);
+    box(i===0||i===6?.193:.236,.018,.008,.038,.977-i*.066,-.302,brass,corner);
+  }
+  box(.174,.177,.037,-.856,.936,.012,'#c7b89d',corner);
+  const blue='#40637c';
+  m.mesh(new THREE.RingGeometry(.033,.045,14,1,2.11,3.61),blue,-.87,.922,.034,corner);
+  m.mesh(new THREE.CircleGeometry(.016,10),blue,-.882,.99,.034,corner);
+  line(corner,[-.882,.971],[-.871,.931],.034,.011,blue);
+  line(corner,[-.871,.931],[-.824,.931],.034,.011,blue);
+  line(corner,[-.824,.931],[-.802,.89],.034,.011,blue);
+  box(.441,.241,.132,.467,1.04,.059,'#38485a',side);
+  box(.445,.105,.136,.467,1.21,.061,'#a24437',side);
   for(const [f,x,y,width] of [[corner,0,2.49,2.32],[street,6.305,2.39,2.32]] as const){
     const canopy=box(width,.095,.843,x,y,.33,'#794839',f);
     canopy.rotation.x=.42;
     box(width,.134,.066,x,y-.195,.706,wood,f);
+    const gusset=new THREE.Shape([new THREE.Vector2(.008,.151),new THREE.Vector2(.73,-.161),
+      new THREE.Vector2(.73,-.259),new THREE.Vector2(.008,-.21)]);
+    for(const edge of [-1,1]){
+      const canvas=new THREE.ExtrudeGeometry(gusset,{depth:.026,bevelEnabled:false});
+      m.mesh(canvas,'#6e4136',x+edge*(width/2-.015)+.013,y,0,f).rotation.y=-Math.PI/2;
+    }
   }
   const lengths:[THREE.Group,number,number][]=[[street,6.655,4.79],[corner,0,2*half],[side,2.98,5.96]];
   for(const [f,x,width] of lengths){
@@ -202,29 +305,81 @@ export function hiDive(plan:number[][],m:HarborModel){
     box(width+.28,.21,.46,x,4.255,.029,wood,f);
     box(width+.24,.063,.47,x,4.34,.029,trim,f);
   }
-  for(const [f,x] of [[street,6.26],[side,2.03]] as const){
-    text(f,'Hi',x-.82,2.96,.028,.632,.827,ink);
-    text(f,'DIVE',x+.356,2.96,.028,1.54,.474,ink).name='HI DIVE';
+  // Wilson's late-night oblique shows dark lettering picked out by small
+  // fittings under the cornice. The light belongs on the plaster behind it.
+  for(const [f,x,fixtures] of [[street,6.26,[5.48]],[side,2.03,[.79,3.26]]] as const){
+    const isStreet=f===street;
+    for(const u of fixtures){
+      box(.033,.124,.038,u,4.106,.222,ink,f);
+      box(.157,.09,.117,u,4.019,.22,ink,f).rotation.x=.56;
+      lit(box(.113,.012,.077,u,3.977,.193,cream,f),[.91,.78,.57],'Hi Dive cornice lens').rotation.x=.56;
+    }
+    receiver(f,'Hi Dive sign plaster',isStreet?6.655:2.23,3.464,.013,isStreet?4.79:4.46,1.38,26,10,light,(u,v)=>{
+      const drop=Math.max(0,4.02-v);
+      let pool=.156*wash(u-x,v-3.36,2.09,1.07);
+      for(const lamp of fixtures){
+        const aim=lamp+(x-lamp)*drop;
+        pool+=.395*wash(u-aim,v-3.56,.62+drop*1.91,1.02);
+      }
+      const edge=isStreet?Math.min(u-split,9.05-u):Math.min(u,4.46-u);
+      pool*=THREE.MathUtils.smoothstep(edge,0,.59);
+      const red=isStreet?.229*wash(u-8.09,v-3.31,.89,.864):0;
+      return [pool+red,pool*.895+red*.17,pool*.69+red*.23];
+    });
+    text(f,'Hi',x-.82,2.96,.039,.632,.827,ink);
+    text(f,'DIVE',x+.356,2.96,.039,1.54,.474,ink).name='HI DIVE';
   }
-  // Clock rim, twelve enamel hour marks, martini tubing and menu.
+
+  // The City photograph shows Belfast Water lit while OPEN is off. Here
+  // night ink depicts an open evening. The dial stays dark within the rim.
+  receiver(corner,'Hi Dive clock plaster',0,3.464,.012,2*half,1.38,16,10,light,(x,y)=>{
+    const red=.185*wash(Math.hypot(x,y-3.46)-.47,0,.465,1);
+    return [red,.145*red,.178*red];
+  });
   disc(corner,0,3.46,.111,.544,.208,ink);
-  disc(corner,0,3.46,.227,.489,.038,cream);
+  lit(disc(corner,0,3.46,.227,.489,.038,cream),[.415,.171,.128],'Hi Dive clock enamel');
+  lit(m.mesh(new THREE.RingGeometry(.474,.488,48),'#d57859',0,3.46,.248,corner),
+    [.94,.134,.103],'Hi Dive clock rim');
   disc(corner,0,3.46,.251,.338,.021,'#39454a');
-  for(let i=0;i<12;i++){
-    const a=i*Math.PI/6;
-    box(.041,.075,.022,.425*Math.sin(a),3.46+.425*Math.cos(a),.251,'#b84f31',corner).rotation.z=-a;
+  for(const [label,dir,step] of [['BELFAST',1,.366],['WATER',-1,.43]] as const){
+    for(const [i,letter] of [...label].entries()){
+      const a=(i-(label.length-1)/2)*step,r=.406-dir*.053;
+      const glyph=text(corner,letter,r*Math.sin(a),3.46+dir*r*Math.cos(a),.253,.097,.106,'#b84935');
+      glyph.rotation.z=-dir*a;
+      lit(glyph,[.91,.205,.139],'Hi Dive clock '+label);
+    }
   }
-  line(corner,[0,3.46],[-.163,3.587],.277,.035,cream);
-  line(corner,[0,3.46],[.088,3.73],.277,.027,cream);
+  for(let i=1;i<=12;i++){
+    const a=i*Math.PI/6;
+    const numeral=text(corner,String(i),.262*Math.sin(a),3.429+.262*Math.cos(a),.265,i>9?.075:.046,.062,cream);
+    lit(numeral,[.255,.187,.126],'Hi Dive clock hour');
+  }
+  lit(line(corner,[0,3.46],[-.163,3.587],.28,.031,cream),[.282,.205,.146],'Hi Dive hour hand');
+  lit(line(corner,[0,3.46],[.088,3.73],.28,.025,cream),[.282,.205,.146],'Hi Dive minute hand');
   disc(corner,0,3.46,.29,.038,.025,brass);
-  const neon='#ec8b67';
+
+  // Suspended pink tubing, open olive ring and unpainted mounting wire.
+  const neon='#d55f58',rose:RGB=[.972,.191,.278];
+  box(.427,.178,.254,7.124,4.018,.117,'#798572',street);
+  for(const x of [7.536,8.644])box(.012,1.25,.012,x,3.511,.054,shade,street);
+  for(const y of [2.891,3.821])box(1.114,.012,.012,8.09,y,.054,shade,street);
   for(const [p,q] of [[[7.61,3.59],[8.58,3.59]],[[8.58,3.59],[8.095,3.20]],
     [[8.095,3.20],[7.61,3.59]],[[8.095,3.20],[8.095,3.046]],[[7.88,3.046],[8.31,3.046]],
-    [[8.17,3.41],[8.44,3.84]]] as [Point,Point][])line(street,p,q,.096,.026,neon);
-  disc(street,8.17,3.42,.1,.067,.045,'#b4ac62');
-  text(street,'OPEN',8.095,2.807,.097,1.02,.196,cream);
-  box(.91,.44,.16,3.72,2.84,.083,cream,gable);
-  text(gable,'ATM',3.72,2.72,.17,.73,.249,'#a74e38');
+    [[8.217,3.508],[8.44,3.84]]] as [Point,Point][]){
+    lit(line(street,p,q,.096,.022,neon),rose,'Hi Dive martini');
+  }
+  const olive=m.mesh(new THREE.RingGeometry(.089,.11,20),neon,8.178,3.451,.113,street);
+  lit(olive,rose,'Hi Dive olive').scale.y=.654;
+  lit(text(street,'OPEN',8.095,2.807,.097,1.02,.187,neon),rose);
+  // A two-sided projecting blade beside the addition. No evidence for a
+  // backlit cabinet in the night photograph.
+  box(.064,.434,.793,3.983,2.801,.429,cream,gable);
+  box(.091,.162,.089,3.983,2.804,.037,wood,gable);
+  for(const dir of [-1,1]){
+    const blade=face(3.983+dir*.035,front-.429,dir*Math.PI/2);
+    text(blade,'ATM',0,2.733,0,.628,.237,'#a74e38');
+    box(.586,.025,.006,0,2.675,0,'#a74e38',blade);
+  }
   // The service wall has twin round meters, not another bank of windows.
   box(1.53,1.72,.34,4.63,1.03,.143,boards,side);
   for(const x of [4.31,4.95]){
@@ -240,12 +395,14 @@ export function hiDive(plan:number[][],m:HarborModel){
   box(.358,.39,7.69,4.438,4.125,-5.605,'#a9a08b');
   box(6.18,.296,.458,7.37,4.078,-9.18,'#aaa28e');
   box(.35,.43,6.01,10.59,4.146,-6.46,'#978879');
-  box(2.42,.43,.402,0,4.146,-.15,'#978879',corner);
+  box(2.42,.43,.352,0,4.146,-.176,'#978879',corner);
 
   // The Port describes a nearly continuous strip of windows facing the
   // water. Keep the bay name from the illustration, under the gable.
   const bay=face(0,back,Math.PI);
   panes(bay,-10.76,7.32,11,.86,2.38,true);
+  diner(bay,-5.38,1.415,-.537,1,'#42565d');
+  diner(bay,-4.58,1.356,-.565,-1,'#7d5141');
   box(3.21,.648,.097,.79,3.256,.043,boards,bay);
   text(bay,'Hi Dive',.79,3.004,.102,2.81,.471,cream).name='HI DIVE';
   for(const x of [-10.4,-7.76,-5.12,-2.48,.16,2.8,5.44,7.13]){

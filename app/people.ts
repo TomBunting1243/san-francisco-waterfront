@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {type FigureInk,figurePigment,registerFigureWash} from './figure-wash.ts';
 import {pedestrianPace} from './waterfront-routes.ts';
 
 const metresToScene=.06;
@@ -21,7 +22,7 @@ type Point=[number,number];
 type RouteSample=(timeOffset:number)=>{x:number;z:number;y?:number;heading:number};
 
 /** A tinted, slightly irregular piece of paper. The geometry has no cylindrical cross-section. */
-function cutout(points:Point[],seed:number){
+function cutout(points:Point[],seed:number,part:FigureInk='plain'){
   const shape=new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(x,y)));
   const geometry=new THREE.ShapeGeometry(shape);
   const positions=geometry.attributes.position;
@@ -32,6 +33,7 @@ function cutout(points:Point[],seed:number){
     color.set([value,value,value],i*3);
   }
   geometry.setAttribute('color',new THREE.BufferAttribute(color,3));
+  registerFigureWash(geometry,part);
   return geometry;
 }
 
@@ -69,6 +71,9 @@ function contactMaterial(cast:{value:THREE.Vector3}){
 export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCount,courtPlayers:readonly number[]=[],additionalSeats:readonly number[]=[]){
   const group=new THREE.Group();
   const paper=new THREE.MeshStandardMaterial({color:'#ffffff',vertexColors:true,roughness:1,side:THREE.DoubleSide});
+  const wash=figurePigment();
+  paper.map=wash;
+  paper.addEventListener('dispose',()=>wash.dispose());
   paper.userData.paintedPedestrian=true;
   // The figure's painted face follows the viewer. Its pigment must not turn
   // brighter or darker with that artificial rotation. Local lamp spill is
@@ -91,7 +96,7 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
   const legs=batch('Contour trousers',cutout([
     [-.018,.50],[.024,.50],[.022,.24],[.016,.03],[.014,-.19],[.012,-.48],
     [-.011,-.50],[-.018,-.30],[-.020,-.01],[-.023,.20],
-  ],2),(count+seatedCount+additionalSeats.length)*2);
+  ],2,'trouser'),(count+seatedCount+additionalSeats.length)*2);
   const shoes=batch('Shoes',cutout([
     [-.029,.008],[-.021,.017],[.008,.012],[.034,.001],[.037,-.008],
     [.029,-.017],[-.026,-.017],[-.031,-.009],
@@ -100,7 +105,7 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
     [-.051,.094],[-.029,.121],[.009,.130],[.040,.118],[.062,.089],
     [.057,.006],[.050,-.052],[.054,-.103],[.025,-.116],
     [-.013,-.109],[-.065,-.115],[-.060,-.052],[-.054,.026],[-.056,.067],
-  ],1));
+  ],1,'jacket'));
   const hems=batch('Coat tails and skirts',cutout([
     [-.058,.040],[.043,.042],[.044,.017],[.075,-.067],[.048,-.078],
     [.012,-.074],[-.013,-.082],[-.070,-.065],[-.051,-.007],
@@ -108,22 +113,28 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
   const sleeves=batch('Painted sleeves',cutout([
     [-.022,.51],[.023,.51],[.025,.29],[.019,.071],[.015,-.22],[.013,-.475],
     [-.009,-.516],[-.014,-.37],[-.018,-.10],[-.024,.24],
-  ],5),count*2);
+  ],5,'sleeve'),count*2);
   const hands=batch('Wave accents',cutout([
     [-.010,-.014],[-.009,.011],[.002,.022],[.010,.018],[.012,.008],[.006,-.013],
   ],4));
   const lapels=batch('Lapel and scarf',cutout([
     [-.034,.016],[-.007,.024],[.028,.013],[.035,-.002],[.015,-.014],
     [.020,-.052],[.008,-.061],[.002,-.018],[-.021,-.014],
-  ],7));
+  ],7,'scarf'));
   const heads=batch('Head silhouettes',cutout([
     [-.037,-.009],[-.032,.025],[-.018,.040],[.006,.044],[.025,.032],[.030,.013],
     [.036,-.001],[.027,-.007],[.029,-.023],[.016,-.032],[.002,-.031],
     [-.003,-.058],[-.026,-.059],[-.019,-.026],
-  ],7));
+  ],7,'hair'));
+  // A single inner profile keeps the ear, cheek and neck in the same
+  // painted shape. Its edges sit inside the original dark silhouette.
   const cheeks=batch('Small paper cheek',cutout([
-    [.012,.019],[.025,.015],[.032,-.001],[.025,-.008],[.026,-.021],[.013,-.025],[.007,-.016],
-  ],3));
+    [-.014,-.056],[-.016,-.043],[-.013,-.021],[-.006,-.012],
+    [-.010,-.004],[-.007,.002],[-.002,0],[.002,-.006],
+    [.007,.010],[.003,.014],[.020,.022],[.028,.017],
+    [.028,.010],[.034,-.001],[.025,-.006],[.025,-.011],[.026,-.014],
+    [.025,-.021],[.017,-.027],[.008,-.026],[0,-.021],[-.004,-.041],[-.005,-.056],
+  ],3,'profile'));
   const hats=batch('Caps and brims',cutout([
     [-.045,-.008],[-.032,.005],[-.029,.025],[-.009,.034],[.013,.031],[.030,.019],
     [.034,.005],[.056,-.001],[.055,-.008],[.022,-.009],[-.013,-.008],
@@ -131,7 +142,7 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
   const bags=batch('Canvas bags',cutout([
     [-.056,.044],[-.013,.054],[.042,.050],[.048,.031],[.038,-.047],
     [-.037,-.056],[-.055,-.038],
-  ],7));
+  ],7,'bag'));
   const straps=batch('Bag straps',cutout([
     [-.0036,-.51],[.0043,-.51],[.0035,.50],[-.0031,.50],
   ],5));
@@ -227,7 +238,8 @@ export function createPeople(count=22,seatedCount=0,seatedStart=count-seatedCoun
       long?(person.cut==='skirt'?1.18:1.04):.76,long?hemLength:trainingKit[i]?.19:.32,-lean+(trainingKit[i]?0:sway*.12*(1-rest)));
     pose(lapels,i,.005,.417+bob,.019,trainingKit[i]?0:.89,style%2===0?1.02:.72,-lean);
     pose(heads,i,.019,.482+bob,.014,style===3?1.08:1,.96,-lean);
-    pose(cheeks,i,.016,.483+bob,.020,style===3?.89:1,.92,-lean);
+    // The neck passes behind the scarf and the cap stays in front.
+    pose(cheeks,i,.019,.482+bob,.017,style===3?1.08:1,.96,-lean);
     const hasHat=!!trainingKit[i]||style===1||style===4;
     pose(hats,i,.012,.500+bob,.023,hasHat?(style===4?1.06:.94):style===3?.43:0,hasHat?.77:style===3?.83:0,style===3?.69:-lean);
     const hasBag=!trainingKit[i]&&(style===0||style===2||style===5);

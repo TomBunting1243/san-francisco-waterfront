@@ -96,6 +96,8 @@ export function createCanopyMaterial(base:THREE.MeshStandardMaterial,sun:{value:
       '#include <begin_vertex>\nleafPosition=position;leafWeight=foliageMask;');
     shader.fragmentShader='uniform highp sampler3D sprayField; uniform highp sampler2DArray leafPigment; uniform vec3 leafSun; varying float leafWeight; varying vec3 leafPosition;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 spraySlope=vec3(0.);
+      vec3 skyWash=vec3(.13,.16,.095);
+      float skyWeight=leafWeight;
       if(leafWeight>0.&&leafWeight<.1){
         // The same mipmapped 3-D density swatch describes pits and irregular
         // vertical strands. Their world-space axes follow this upright trunk.
@@ -119,7 +121,8 @@ export function createCanopyMaterial(base:THREE.MeshStandardMaterial,sun:{value:
         float density=layer.r-.50;
         vec3 slope=layer.gba-.5;
         spraySlope=mix(slope,vec3(.69*slope.x-.26*slope.y,1.52*slope.y,.76*slope.z-.19*slope.y),plane)*step(.8,leafWeight);
-        vec3 orientation=abs(inverseTransformDirection(normalize(vNormal),viewMatrix));
+        vec3 leafFacing=inverseTransformDirection(normalize(vNormal),viewMatrix);
+        vec3 orientation=abs(leafFacing);
         vec2 chart=orientation.y>max(orientation.x,orientation.z)?leafPosition.xz:
           (orientation.x>orientation.z?leafPosition.zy:leafPosition.xy);
         float frequency=mix(8.7,7.2,plane);
@@ -141,6 +144,15 @@ export function createCanopyMaterial(base:THREE.MeshStandardMaterial,sun:{value:
         diffuseColor.a=mix(1.,cover,edge*resolvedSprays*step(.8,leafWeight)*(1.-plane));
         if(diffuseColor.a<.30)discard;
         diffuseColor.rgb+=vec3(.018,.014,.002)*max(0.,fiber+fold)*strength;
+        if(abs(leafWeight-228./255.)<.5/255.){
+          // Keep the ordinary plane transmission outside close daylight.
+          // The existing 3D relief and lobe normals shape warm edges over cool hollows.
+          skyWeight=224./255.;
+          // A gradual footprint falloff keeps nearly edge-on leaves from flashing.
+          float reach=(1.-smoothstep(1.1,2.2,length(vViewPosition)))/(1.+128.*pixelSpan);
+          float pool=smoothstep(-.14,.17,.45*density+dot(.16*leafFacing-.80*spraySlope,leafSun)+.12*leafSun.y);
+          skyWash+=mix(vec3(-.042,-.028,.018),vec3(.210,.140,.015),pool)*reach*max(leafSun.y,0.);
+        }
       }`).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       normal=normalize(normal-mat3(viewMatrix)*spraySlope*.86);`).replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
       #if NUM_HEMI_LIGHTS > 0
@@ -149,10 +161,10 @@ export function createCanopyMaterial(base:THREE.MeshStandardMaterial,sun:{value:
           // of twig fans without spending another light or shadow sample on the crown.
           float lower=1.-smoothstep(-.48,.69,inverseTransformDirection(normal,viewMatrix).y);
           reflectedLight.indirectDiffuse+=diffuseColor.rgb*hemisphereLights[0].skyColor*
-            vec3(.13,.16,.095)*lower*leafWeight;
+            skyWash*lower*skyWeight;
         }
       #endif`);
   };
-  material.customProgramCacheKey=()=>'waterfront-leaf-relief-v5';
+  material.customProgramCacheKey=()=>'waterfront-leaf-relief-v5|ferry-sky-wash-v1';
   return material;
 }

@@ -1,7 +1,8 @@
 import {artistRackGround,upperPlazaY} from './plaza-levels.ts';
 import * as THREE from 'three';
 import {addMarketExchange,exchangePitch} from './market-exchange.ts';
-import {marketFigure} from './market-figures.ts';
+import {marketFigure,marketPacker} from './market-figures.ts';
+import {flowers,marketGoods,produce} from './market-goods.ts';
 import {marketDrape,marketFly} from './market-fabric.ts';
 import {ferryHallFloor} from './ferry-portico-access.ts';
 import {ferryTreeWalkHeight} from './ferry-tree-walks.ts';
@@ -78,8 +79,6 @@ function frontFloor(x:number,z:number){
 for(const site of sites)if(site.section==='front')site.floor=frontFloor(site.x,site.z);
 const canvas=['#f2f1e9','#e8e7e2','#f4f0e2','#e9e5d7','#e2e4dd','#f1eae0'];
 const tablecloth=['#647c73','#a35437','#63738a','#9f824b'];
-const flowers=['#c46678','#dbb350','#b15c48','#a684ac'];
-const produce=['#af5240','#738852','#cd9c53','#9e6658'];
 const coats=['#566b77','#ae8268','#667969','#6f737f'];
 const range=(v:number,start:number,end:number)=>clamp((v-start)/(end-start));
 const legSin=Math.sin(.04),legCos=Math.cos(.04);
@@ -101,7 +100,7 @@ export function createFerryMarket(){
   const flies=batch('Front market canvas and folding frame',marketFly(),pitches,fabric);
   const drapes=batch('Front market counter cloth',marketDrape(),pitches,fabric);
   rounds.geometry.computeBoundingBox();
-  const wheelRadius=.019*rounds.geometry.boundingBox!.max.y;
+  const radius=rounds.geometry.boundingBox!.max.y,wheelRadius=.019*radius;
   const batches=[boxes,roofs,rounds,flies,drapes],dummy=new THREE.Object3D(),colors=new Map<string,THREE.Color>();
   let lastSample=NaN,lastState='',revision=0;
   let activity={front:0,rear:0,artist:0};
@@ -155,7 +154,13 @@ export function createFerryMarket(){
         shape(boxes,x,(top+bottom)/2,z,.003,top-bottom,.003,steel);
       }
       const steel='#68726b',wood='#a18260';
-      const cartX=.28*(1-range(phase,0,.24))+.09;
+      const fruitStand=front&&site.stall==='produce';
+      const whiteTent=fruitStand||(front&&site.stall==='flowers');
+      // Park clear of the scissor frame while its right posts spread.
+      // The cart still follows the same paving line and departure clock.
+      const arrival=range(phase,0,.24);
+      const loadingX=.28*(1-arrival)+.09;
+      const cartX=front?loadingX+.09*arrival:loadingX;
       // Roll the four northern carts beside their counter on the sidewalk.
       // The previous loading line climbs the café approach behind the canopies.
       const byCafe=front&&site.x>3.34,cartZ=byCafe ? .024 : front ? .096 : .12;
@@ -163,24 +168,34 @@ export function createFerryMarket(){
       // underside. Use the emitted wheel silhouette at its ground contact.
       const wheelBase=front&&phase<.88?[-.025,.025].flatMap(dx=>
         [-.021,.021].map(dz=>Math.max(rise(cartX+dx-.00447,cartZ+dz),rise(cartX+dx+.00447,cartZ+dz)))):undefined;
-      const cartRise=wheelBase?Math.min(...wheelBase)+2*wheelRadius-.0175:0;
+      const cartRise=artist?0:(wheelBase?Math.min(...wheelBase):0)+2*wheelRadius-.0175;
       const cartDeck=.0265+cartRise;
       const cargoBase=cartDeck+(phase<=.22?.010:0)+(phase<=.18?.011:0);
       if(phase<.88){
         shape(boxes,cartX+(site.section==='front'?.016:0),.022+cartRise,cartZ,site.section==='front'?.112:.071,.009,.058,steel);
-        shape(boxes,cartX+.031,.043+cartRise,cartZ,.004,.044,.044,steel);
-        if(phase<=.22)shape(boxes,cartX,cartDeck+.005,cartZ,.083,.010,.035,wood);
-        if(phase<=.18)shape(boxes,cartX,cartDeck+.0155,cartZ,.093,.011,.018,'#d7d6c5');
+        // Keep the handle on the outside edge. Each folded layer must
+        // carry both rows of pails and leave room for the cloth alongside.
+        const rear=site.section==='rear';
+        const handle=front ? .070 : artist ? .031 : .0345;
+        shape(boxes,cartX+handle,(rear ? .0405 : .043)+cartRise,cartZ,rear ? .002 : .004,rear ? .039 : .044,.044,steel);
+        if(phase<=.22)shape(boxes,cartX,cartDeck+.005,cartZ,front ? .071 : rear ? .0665 : .083,.010,artist ? .035 : .055,wood);
+        if(phase<=.18)shape(boxes,cartX,cartDeck+.0155,cartZ,front ? .070 : rear ? .0665 : .093,.011,artist ? .018 : .054,'#d7d6c5');
         let wheelIndex=0;
         for(const wheel of [-.025,.025])for(const axle of [-.021,.021]){
-          const y=wheelBase?wheelBase[wheelIndex++]+wheelRadius:.010;
+          const y=artist ? .010 : (wheelBase?wheelBase[wheelIndex++]:0)+wheelRadius;
           shape(rounds,cartX+wheel,y,cartZ+axle,.017,.019,.009,'#424945');
         }
       }
-      const workerX=cartX+.066-.13*range(phase,.42,.82);
-      // Pass behind the trolley and the rear posts before approaching the table.
-      const loadingZ=byCafe ? .120 : cartZ+.046;
-      const workerZ=front?THREE.MathUtils.lerp(loadingZ,.070,range(phase,.88,1)):cartZ-.05*range(phase,.4,.88);
+      // Keep the front approach independent of the load.
+      const workerX=loadingX+.066-.13*range(phase,.42,.82);
+      // Leave the waiting packer's cuffs clear of the second row of pails.
+      const stepBack=whiteTent ? .010*(1-range(phase,.44,.65)) : 0;
+      const loadingZ=byCafe ? .120 : cartZ+.046+stepBack;
+      // A loaded rear trolley stays full until the table is level. Pass
+      // its handle before crossing the post line, then return to the stall.
+      const workerZ=front?THREE.MathUtils.lerp(loadingZ,.070,range(phase,.88,1)):
+        artist?cartZ-.05*range(phase,.4,.88):
+        cartZ-.075*range(phase,.30,.44)+.025*range(phase,.70,.82);
       function person(x:number,z:number,coat:string,reach=0){
         const ground=rise(x,z);
         for(const side of [-1,1]){
@@ -202,8 +217,7 @@ export function createFerryMarket(){
       }
       // Only the existing stationary pair at the middle-entrance produce
       // pitch steps in. During packing they retrace the approach to the cart.
-      const fruitStand=front&&site.stall==='produce';
-      const whiteTent=fruitStand||(front&&site.stall==='flowers');
+      const goods=whiteTent?marketGoods({boxes,rounds,shape},i):null;
       const exchange=fruitStand&&site.x===exchangePitch&&phase>=.88;
       const staffed=whiteTent&&!exchange&&phase>=.88;
       const counterShift=printCounter ? .05 : 0;
@@ -211,6 +225,7 @@ export function createFerryMarket(){
         person(.030,-.003+counterShift,'#536c70',-1);
         person(0,-.104+counterShift,'#a96550',1);
       }else if(staffed)marketFigure({boxes,rounds,shape,rise},i,workerX,workerZ,fruitStand?'produce':'flowers',loadingZ);
+      else if(whiteTent&&!exchange)marketPacker({boxes,rounds,shape,rise},i,workerX,workerZ,cartX,cartZ,coats[i%4]);
       else if(!exchange)person(workerX,workerZ,coats[i%4]);
       const lift=range(phase,.23,.58),spread=range(phase,.33,.62);
       const frame=.035+.095*lift;
@@ -257,14 +272,15 @@ export function createFerryMarket(){
           support(x,z,top);
         }
       }
-      const displayed=phase>=.65;
+      // Subtracting minutes at opposite ends of the day can round a
+      // threshold either way. Match the same civil second on both runs.
+      const placed=(step:number)=>phase+1e-10>=.65+step;
+      const displayed=placed(0);
       if(site.section==='front'&&displayed){
         const cover=site.stall==='info'||site.stall==='tasting'?cloth:tablecloth[i%4];
         const tableWidth=width*.87;
         if(whiteTent){
           shape(drapes,0,tableY+.0055,-.031,tableWidth,.048,.056,cover);
-          // A spring clip joins the laminated card to the post.
-          shape(boxes,-width*.47,.106,-span*.475,.005,.006,.006,'#837660');
         }else{
           shape(boxes,0,tableY+.0045,-.031,tableWidth,.002,.056,cover);
           shape(boxes,0,tableY-.018,-.058,tableWidth,.041,.002,cover);
@@ -272,8 +288,11 @@ export function createFerryMarket(){
         }
         // Laminated seller cards hang on the posts. The program desks set out
         // market maps and recipes. No lettering or photo textures are needed.
-        shape(boxes,-width*.47,.091,-span*.475,.025,.032,.002,'#e7d7ad');
-        shape(boxes,-width*.47,.102,-span*.485,.022,.006,.001,'#5e7258');
+        if(goods)goods.card(-width*.47,-span*.475,fruitStand);
+        else{
+          shape(boxes,-width*.47,.091,-span*.475,.025,.032,.002,'#e7d7ad');
+          shape(boxes,-width*.47,.102,-span*.485,.022,.006,.001,'#5e7258');
+        }
       }
       if(site.section==='front'&&!displayed){
         const cover=site.stall==='info'||site.stall==='tasting'?cloth:tablecloth[i%4];
@@ -358,10 +377,16 @@ export function createFerryMarket(){
         }
       }else if(site.stall==='flowers'){
         for(const [k,tableX] of [-.080,-.028,.028,.080].entries()){
-          const carried=range(phase,.65+k*.035,.73+k*.035);
-          const x=THREE.MathUtils.lerp(cartX+(k%2-.5)*.034,tableX,carried);
-          const z=THREE.MathUtils.lerp(cartZ+(Math.floor(k/2)-.5)*.028,-.031,carried);
-          const y=THREE.MathUtils.lerp(cargoBase+.0115,.067,carried)+Math.sin(carried*Math.PI)*.035;
+          // The civil clock can hold any frame for minutes. Show one
+          // completed placement per step after the table is level.
+          const settled=placed(k*.06);
+          const x=settled?tableX:cartX+(k%2-.5)*.034;
+          const z=settled ? -.031 : cartZ+(Math.floor(k/2)-.5)*(goods ? .0302 : .028);
+          const y=settled ? .067 : cargoBase+.0115;
+          if(goods){
+            goods.bouquet(x,y,z,k,settled);
+            continue;
+          }
           shape(boxes,x,y,z,.032,.023,.028,'#7f8881');
           for(let j=0;j<3;j++){
             const dx=(j-1)*.010,top=.099+((j+k)%3)*.006;
@@ -371,9 +396,9 @@ export function createFerryMarket(){
         }
       }else if((site.stall==='info'||site.stall==='tasting')&&!displayed){
         // The program board, paper maps and bowl travel on the same cart.
-        shape(boxes,cartX,cargoBase+.003,cartZ,.079,.006,.057,'#e9dcbc');
+        shape(boxes,cartX,cargoBase+.003,cartZ,.070,.006,.057,'#e9dcbc');
         shape(boxes,cartX-.016,cargoBase+.009,cartZ,.030,.006,.022,'#efe5c8');
-        if(site.stall==='tasting')shape(rounds,cartX+.019,cargoBase+.0135,cartZ,.041,.015,.034,'#d0b286');
+        if(site.stall==='tasting')shape(rounds,cartX+.019,cargoBase+.006+.015*radius,cartZ,.041,.015,.034,'#d0b286');
       }else if(site.stall==='info'||site.stall==='tasting'){
         for(const x of [-.046,-.007,.034]){
           shape(boxes,x,.059,-.037,.030,.003,.022,'#efe5c8');
@@ -391,27 +416,13 @@ export function createFerryMarket(){
         }
       }else if(!artist){
         for(let k=0;k<3;k++){
-          const carried=range(phase,.49+k*.09,.66+k*.09);
-          const x=THREE.MathUtils.lerp(cartX,(k-1)*(site.stall ? .071 : .040),carried),z=THREE.MathUtils.lerp(cartZ,-.030,carried);
-          const y=THREE.MathUtils.lerp(cargoBase+.0065+k*.024,tableY+.011,carried)+Math.sin(carried*Math.PI)*.035;
-          const binWidth=site.stall ? .064 : .037,binDepth=site.stall ? .044 : .034;
-          shape(boxes,x,y,z,binWidth,.013,binDepth,wood);
-          if(site.stall){
-            for(const side of [-1,1])shape(boxes,x+side*binWidth*.47,y+.0115,z,.003,.010,binDepth,'#b99970');
-            shape(boxes,x,y+.0095,z-binDepth/2,binWidth,.006,.003,'#bd9a6a');
-          }
-          if(fruitStand){
-            // Corner battens over the slatted front and one clipped card
-            // per outside bin. Keep the center clear for both pairs of hands.
-            for(const side of [-1,1])
-              shape(boxes,x+side*.029,y+.005,z-.0235,.004,.021,.002,'#ad8c64');
-            if(k!==1&&carried===1){
-              const tagX=x+((i+2*k)%5-2)*.005;
-              shape(boxes,tagX,y+.012,z-.024,.018,.009,.0015,'#e8ddbf',0,-.17);
-              shape(boxes,tagX,y+.014,z-.0254,.012,.0015,.0008,'#9c9b78',0,-.17);
-              shape(boxes,tagX,y+.009,z-.0245,.004,.005,.0025,'#736e59');
-            }
-          }
+          // Unload top first. Reverse these same supported placements
+          // at closing. No intermediate sample floats between two seats.
+          const settled=placed(k*.085);
+          const x=settled?(k-1)*(site.stall ? .071 : .040):cartX;
+          const z=settled ? -.030 : cartZ;
+          const pitch=fruitStand ? .024 : site.stall ? .027 : .023;
+          const y=settled?tableY+.011:cargoBase+.0065+(2-k)*pitch;
           if(exchange&&k===1){
             // Seat the fruit on the back row of the settled center bin.
             // Both icosahedra have a horizontal ridge at their Y extremum.
@@ -420,32 +431,26 @@ export function createFerryMarket(){
             const pose=addMarketExchange(boxes,rounds,{x:site.x,y:site.floor,z:site.z},rest,lastSeconds,approach);
             if(phase===1)poseExchange=pose;
           }
-          const distant=site.section==='rear';
-          for(let j=0;j<(distant?3:6);j++){
-            const tone=(i+k)%4;
-            if(fruitStand){
-              // Offset each row by a stable fraction of its spacing. The
-              // middle rear fruit remains the exact exchange support.
-              const key=(i*5+k*3+j*7)%11,center=k===1&&j===4;
-              // Rest each extra piece across two equal-height ridges,
-              // alternating the side of the pair along the row.
-              const side=(i+k*3)%4<2?-1:1;
-              const pair=k!==1&&(j===4||j===4+side);
-              const dx=(j%3-1)*.017+(center||pair?0:(key%3-1)*.0013);
-              const dz=(j<3?-.006:.006)+(center||pair?0:(key%5-2)*.0006);
-              const h=center ? .016 : pair ? .014 : .013+(key%5)*.00145;
-              const color=center||key%3?produce[tone]:['#c07048','#91a05b','#d8ac68','#b67a56'][tone];
-              const seat=y+.012+(h-.016)*rounds.geometry.boundingBox!.max.y;
-              shape(rounds,x+dx,seat,z+dz,center||pair ? .01856 : .015+(key%4)*.0014,h,.013,color);
-              if(pair&&j===4&&carried===1){
-                const top=seat+(h+.013)*rounds.geometry.boundingBox!.max.y;
-                const topX=x+side*.0085;
-                shape(rounds,topX,top,z+dz,.016,.013,.014,produce[tone]);
-                if((i+k)%3!==1)shape(rounds,topX+side*.003,top+.0058,z+dz,.012,.003,.006,'#75804e',side*.25);
-              }
-            }else shape(rounds,x+(j%3-1)*binWidth*.27,y+.012,z+(distant?(j%2-.5)*.007:j<3?-.006:.006),
-              binWidth*(distant?.36:.29),site.stall ? .016 : .009,distant?.021:.013,produce[tone]);
+          if(goods){
+            goods.caseOfFruit(x,y,z,k,settled);
+            continue;
           }
+          const binWidth=site.stall ? .064 : .037,binDepth=site.stall ? .044 : .034;
+          // Rear counters have no cloth. Extend the existing tray down
+          // to bare wood, keeping its fruit at the original display height.
+          const bottom=settled?tableY+.0035:y-.0065;
+          const seat=site.stall?y+.0065:y+.012-.009*radius;
+          shape(boxes,x,(bottom+seat)/2,z,binWidth,seat-bottom,binDepth,wood);
+          if(site.stall||!settled){
+            const rim=settled?y+.0165:bottom+pitch;
+            const rail=site.stall ? .003 : .002;
+            for(const side of [-1,1])shape(boxes,x+side*binWidth*.47,(seat+rim)/2,z,rail,rim-seat,binDepth,'#b99970');
+          }
+          if(site.stall)shape(boxes,x,y+.0095,z-binDepth/2,binWidth,.006,.003,'#bd9a6a');
+          const distant=site.section==='rear';
+          for(let j=0;j<(distant?3:6);j++)
+            shape(rounds,x+(j%3-1)*binWidth*.27,y+.012,z+(distant?(j%2-.5)*.007:j<3?-.006:.006),
+              binWidth*(distant?.36:.29),site.stall ? .016 : .009,distant?.021:.013,produce[(i+k)%4]);
         }
       }
       if(!exchange&&phase>.87&&i%3===0){

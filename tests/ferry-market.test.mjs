@@ -382,8 +382,16 @@ test('four shoppers walk separate aisles and stop within reach of goods at both 
       const goods=kind==='flowers'?[p.x+.028,p.y+.099,-1.867]:
         kind==='cards'?[p.x-.007,p.y+.061,-1.875]:[p.x,p.y+.076,-1.871];
       const ray=new THREE.Raycaster(eye,new THREE.Vector3(...goods).sub(eye).normalize(),0,.11);
-      const hit=ray.intersectObjects(market.root.children,false)[0];assert.ok(hit);
+      const hits=ray.intersectObjects(market.root.children,false),hit=hits[0];assert.ok(hit);
       const color=new THREE.Color();hit.object.getColorAt(hit.instanceId,color);
+      // An open flower faces the shopper. Its seed disk must touch the
+      // colored petals on the same sightline, without an intervening object.
+      if(kind==='flowers'&&color.getHexString()==='68412b'){
+        assert.equal(hit.object,market.root.children[2]);
+        assert.equal(hits[1]?.object,hit.object);
+        assert.ok(hits[1].distance-hit.distance<.003);
+        hits[1].object.getColorAt(hits[1].instanceId,color);
+      }
       const tones=kind==='flowers'?['c46678','dbb350','b15c48','a684ac']:
         kind==='cards'?['8d9a78']:['af5240','738852','cd9c53','9e6658'];
       assert.ok(tones.includes(color.getHexString()),'clear line of sight to '+kind+' at '+p.x);

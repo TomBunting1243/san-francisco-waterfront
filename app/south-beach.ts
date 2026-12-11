@@ -8,6 +8,7 @@ import {addBrannanFinish,brannanRimHeight,brannanSoffitDepth} from './brannan-fi
 import {javaHouseOutline,javaHouseWay} from './java-house.ts';
 import {markTidalPart} from './tidal-berths.ts';
 import {harborDatum,waterHeight,waterSurface,waterWaveHeight} from './water-surface.ts';
+import {createHarborServicesBuilding} from './south-beach-harbor.ts';
 import {createMarinaCourtyard} from './marina-courtyard.ts';
 import {createMarinaResidentialTower,type Pane} from './marina-residential-towers.ts';
 import {createTownsEnd} from './marina-towns-end.ts';
@@ -393,35 +394,9 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
   pierShed('Pier 38',southBeach.features.pier38,.67);
   pierShed('Pier 40',southBeach.features.pier40,.52);
   pierShed('Pier 48',southBeach.features.pier48,.43);
-  // South Beach Yacht Club. B23 roof plane in the long-axis/cross-shore
-  // frame of way 149167938. Nine forecourt controls tie Z 3.64 m to Y -.04.
+  const apartmentPaint=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87});
   const clubhouse=group('South Beach Harbor building',0,0,0);
-  const forecourt=-.04, skin=.012;
-  function clubhouseShell(isRoof:boolean){
-    const ring=openRing(southBeach.features.harborOffice).map(([x,z])=>{
-      const dx=x+101.332665,dz=z+37.905399;
-      const along=(-.842630*dx-.538493*dz)/.06;
-      const cross=(-.538493*dx+.842630*dz)/.06;
-      // High rim ranges from 7.13 to 7.50 m at the sampled cuts.
-      // Lower wall returns sit roughly two metres inside that rim.
-      const u=cross>0 ? 7.31+.0084*along-(isRoof?0:2) : cross;
-      return [-101.332665+.06*(-.842630*along-.538493*u),
-        -37.905399+.06*(-.538493*along+.842630*u)];
-    });
-    const geometry=footprintGeometry(ring,1);
-    const positions=geometry.getAttribute('position');
-    for(let i=0;i<positions.count;i++){
-      const dx=positions.getX(i)+101.332665,dz=positions.getZ(i)+37.905399;
-      const along=-.842630*dx-.538493*dz,cross=-.538493*dx+.842630*dz;
-      const top=forecourt+.06*(11.780860-3.64)-.001682*along+.167730*cross;
-      const upper=positions.getY(i)>.5;
-      positions.setY(i,isRoof ? top-(upper?0:skin) : upper?top-skin:forecourt);
-    }
-    geometry.computeVertexNormals();
-    mesh(geometry,isRoof?'#778782':'#66736d',0,0,0,clubhouse);
-  }
-  clubhouseShell(false);
-  clubhouseShell(true);
+  clubhouse.add(createHarborServicesBuilding(openRing(southBeach.features.harborOffice),apartmentPaint,font));
 
   const harbor=group('South Beach Marina',0,0,0);
   const walkHeight=waterSurface.level+harborDatum.marinaFreeboard;
@@ -522,7 +497,6 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
   }
 
   const blocks=group('South Beach building fronts',0,0,0);
-  const apartmentPaint=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87});
   blocks.add(createMarinaPodiumBays(apartmentPaint),createMarinaCourtyard(apartmentPaint));
   const windowShadeOffsets:{after:number;delta:number}[]=[];
   for(const b of southBeach.buildings){

@@ -67,7 +67,11 @@ export function bakeTreeBatches(meshes:PaintedMesh[],material:THREE.MeshStandard
       for(const part of tree.parts){
         const g=part.geometry,n=g.getAttribute('position').count,index=g.index;
         const isCrown=part.userData.plantCrown||g.userData.plantCrown;
-        if(isCrown)foliage.fill(part.userData.waterfrontPlant==='palm'?128:g.userData.planeLeaf?224:255,start,start+n);
+        if(isCrown){
+          // 228 stays in the plane family. Only Ferry sidewalk crowns use this sky wash.
+          const plane=part.userData.ferryPlane?228:224;
+          foliage.fill(part.userData.waterfrontPlant==='palm'?128:g.userData.planeLeaf?plane:255,start,start+n);
+        }
         // Low nonzero masks select date-palm bark without classifying the shaft as foliage.
         else if(g.userData.datePalmAxis)foliage.fill(16,start,start+n);
         if(isCrown&&(index?.count??n)>300)reducedCrown(high,part,start,indices);

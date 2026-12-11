@@ -147,3 +147,46 @@ export function marketFigure({boxes,rounds,shape,rise}:Brush,index:number,x:numb
     paint(boxes,[0,.0676,.028],.015,.0005,.010,'#84613f');
   }
 }
+
+// Between completed loads, the packer looks toward the parked trolley,
+// one forearm across the apron. Keep the two existing round instances.
+// The hands stay with the worker throughout the reversible packing stages.
+export function marketPacker({boxes,rounds,shape,rise}:Brush,index:number,x:number,z:number,
+  cartX:number,cartZ:number,coat:string){
+  const side=index%2?1:-1,skin=skinTones[index%skinTones.length],base=rise(x,z);
+  const yaw=Math.PI-Math.atan2(cartX-x,z-cartZ)*.73,cos=Math.cos(yaw),sin=Math.sin(yaw);
+  function point(u:number,v:number):[number,number]{
+    return [x+u*cos+v*sin,z+v*cos-u*sin];
+  }
+  function box(u:number,y:number,v:number,w:number,h:number,d:number,color:string,roll=0,pitch=0){
+    const [a,b]=point(u,v);
+    shape(boxes,a,base+y,b,w,h,d,color,roll,pitch,yaw);
+  }
+  function sleeve([u,y,v]:Point,[a,b,c]:Point,w:number,color:string){
+    const dx=a-u,dy=b-y,dz=c-v;
+    box((u+a)/2,(y+b)/2,(v+c)/2,w,Math.hypot(dx,dy,dz)+.001,w,color,
+      -Math.atan2(dx,Math.hypot(dy,dz)),Math.atan2(dz,dy));
+  }
+  for(const s of [-1,1]){
+    const u=.009*s,v=.003*s*side;
+    let sole=-Infinity;
+    for(const a of [-.0045,.0045])for(const b of [-.007,.007])
+      sole=Math.max(sole,rise(...point(u+a,v+b))-base);
+    box(u,sole+.0024,v,.009,.0048,.014,'#374246');
+    sleeve([u,sole+.0035,v-.002],[s*.006,.044,0],.0105,trousers[index%4]);
+    const elbow:Point=[s*.017,.052,.004],hand:Point=[s*.003,s===side ? .061 : .051,.015];
+    sleeve([s*.012,.071,.003],elbow,.0095,coat);
+    sleeve(elbow,hand,.0075,coat);
+    box(...hand,.008,.007,.007,skin);
+  }
+  box(0,.042,0,.029,.011,.018,coat);
+  let [a,b]=point(0,.002);
+  shape(rounds,a,base+.06,b,.039,.051,.029,coat,side*.045,.14,yaw);
+  box(0,.055,.013,.022,.030,.002,aprons[index%4],0,.10);
+  box(0,.081,.005,.011,.014,.011,skin,0,.25);
+  [a,b]=point(0,.008);
+  shape(rounds,a,base+.091,b,.022,.026,.024,skin,0,.31,yaw);
+  const hat=index%3?'#425462':'#957654';
+  box(0,.099,.006,.020,.009,.019,hat,side*.06,.19);
+  box(0,.097,.014,.022,.002,.013,hat,side*.06,.19);
+}

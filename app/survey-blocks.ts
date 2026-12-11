@@ -103,6 +103,25 @@ const pavement:Record<string,[number,string]>={
   garden:[.011,'#91a480'],courtyard:[.022,'#cab6a0'],pool:[.027,'#65b1b3'],
 };
 
+// SFMTA Berry St start node CNN 23591000 crosses the Harbor Services
+// building. Subtracting City footprint 201006.0004883 leaves this isolated
+// tip beyond the balcony. B23 and the 2024 City image show continuous low
+// paving there. Keep the inland ROW and all source indices intact.
+const harborApronTip:Record<string,number[][]>={
+  street:[[-101.406,-37.318],[-101.315,-37.261],[-101.383,-37.138]],
+  sidewalk:[[-101.415,-37.391],[-101.288,-37.311],[-101.315,-37.261],[-101.406,-37.318]],
+  curb:[[-101.345,-37.294],[-101.310,-37.272],[-101.321,-37.251],[-101.404,-37.303],[-101.408,-37.334]],
+};
+function harborApronFragment(kind:string,plan:Plan){
+  const match=harborApronTip[kind],ring=plan[0];
+  if(!match||plan.length!==1||ring.length!==match.length)return false;
+  const start=ring.findIndex(([x,z])=>x===match[0][0]&&z===match[0][1]);
+  return start!==-1&&[1,-1].some(step=>match.every(([x,z],i)=>{
+    const point=ring[(start+step*i+ring.length)%ring.length];
+    return point[0]===x&&point[1]===z;
+  }));
+}
+
 function walls(tile:Tile,plan:Plan,height:number,wall:string,front:boolean){
   for(const ring of plan)for(let i=0;i<ring.length;i++){
     const [x,z]=ring[i],[bx,bz]=ring[(i+1)%ring.length];
@@ -334,6 +353,7 @@ export function addSurveyBlocks(mesh:Surface){
   for(const [kind,polygons] of Object.entries(survey.streets)){
     const [height,color]=pavement[kind];
     for(const [i,polygon] of polygons.entries())for(const piece of (kind==='sidewalk'&&i===69?approaches.eastRemainder:undefined)??essexPavingRemainder(kind,i)??fremontPlazaRemainder(kind,i)??fremontPavingRemainder(kind,i)??natomaPavingRemainder(kind,i)??folsomPavement[kind]?.[i]??brannanPavementRemainder(kind,i)??replacementPavement(kind,i,polygon)){
+      if(harborApronFragment(kind,piece))continue;
       if(kind==='garden'&&i===0){
         const tile=at(piece);
         // Partition the existing receiver at its current model elevation.

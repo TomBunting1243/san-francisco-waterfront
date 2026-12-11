@@ -2,6 +2,7 @@ import {wharfPassage} from './wharf-passages.ts';
 import {vallejoLightGLSL} from './vallejo-light.ts';
 import {jeffersonRoadFits} from './jefferson-curb.ts';
 import {abcRoadRemainder} from './abc-sidewalk.ts';
+import {addPier27Terminal} from './pier27-terminal.ts';
 import {addPier31RoofSection,pier31SideParapet} from './pier31-roof-section.ts';
 import {addPier31NorthWall,addPier31ShedEnd} from './pier31-shed-end.ts';
 import {addPier35Front} from './pier35-front.ts';
@@ -139,6 +140,10 @@ class Footprint {
       if(n>2&&points[2*start]===points[2*count-2]&&points[2*start+1]===points[2*count-1])closed=true;
     }
     points.length=count*2;holes.length=rings-1;
+    if(x===72&&z===0&&rings===1&&count===20&&Math.abs(points[0]-82.14)<.001&&Math.abs(points[1]-13.17)<.001){
+      addPier27Terminal(surface);
+      return;
+    }
     if(x===72&&z===-36){
       if(count===10&&rings===1&&Math.abs(points[0]-105.70)<.001&&Math.abs(points[1]+8.74)<.001){
         addPier35Front(surface);
