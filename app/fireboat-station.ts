@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
-import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
 import {floatingFirehouse} from './fireboat-house.ts';
 import type {buildingCharacter} from './building-character.ts';
 import {footprintGeometry,sfMap} from './sf-map.ts';
@@ -113,15 +112,17 @@ export function fireboatStation(b:Building,font:Font,mesh:MeshFactory){
   box(.018,.067,.018,-46.23,shore+.033,-.29,steel);
 
   // OSM way 104599984 is smaller than the district's background-building cutoff.
-  // The front surveyed edge defines both the orientation and width of the 1915 house.
+  // The front mapped edge defines both the orientation and width of the 1915 house.
   const [right,,left]=historic.p;
   const w=Math.hypot(right[0]-left[0],right[1]-left[1]);
   const depth=Math.hypot(historic.p[4][0]-left[0],historic.p[4][1]-left[1]);
   const house=new THREE.Group();house.name='Historic Engine 35 firehouse';root.add(house);
   house.position.set((right[0]+left[0])/2,shore,(right[1]+left[1])/2);
   house.rotation.y=-Math.atan2(right[1]-left[1],right[0]-left[0]);
-  const plaster='#e5e1d4',trim='#c7c6b7',frame='#596661',glass='#667c7c',red='#984b3d';
-  box(w,.42,depth,0,.21,depth/2,plaster,house);
+  const plaster='#e5e1d4',trim='#c7c6b7',frame='#596661',glass='#667c7c';
+  const recess=.084;
+  box(w,.42,depth-recess,0,.21,(depth+recess)/2,plaster,house);
+  historicFront(house,w,recess,font,mesh);
   box(w+.045,.022,depth+.045,0,.427,depth/2,'#806c59',house);
   // Shallow clay-tile hips surround the light central flat roof seen in the ortho.
   const lower=[[-w/2-.026,-.025],[w/2+.026,-.025],[w/2+.026,depth+.025],[-w/2-.026,depth+.025]];
@@ -136,34 +137,180 @@ export function fireboatStation(b:Building,font:Font,mesh:MeshFactory){
   mesh(hips,'#a3694b',0,0,0,house);
   box(top[1][0]-top[0][0],.009,top[2][1]-top[1][1],0,.497,depth/2,'#c4c5b8',house);
 
-  // Paired casements and the divided, red apparatus doors face the Embarcadero.
-  function windowBay(x:number,y:number,z:number,reverse=false){
-    const facing=reverse?1:-1;
-    box(.13,.105,.014,x,y,z,trim,house);
-    box(.115,.09,.012,x,y,z+facing*.008,glass,house);
-    box(.009,.09,.006,x,y,z+facing*.016,frame,house);
-    box(.115,.006,.006,x,y+.009,z+facing*.016,frame,house);
+  function rearWindow(x:number,y:number){
+    box(.13,.105,.014,x,y,depth,trim,house);
+    box(.115,.09,.012,x,y,depth+.008,glass,house);
+    box(.009,.09,.006,x,y,depth+.016,frame,house);
+    box(.115,.006,.006,x,y+.009,depth+.016,frame,house);
   }
-  for(const [z,reverse] of [[0,false],[depth,true]] as const){
-    for(const x of [-.40,-.20,0,.20,.40])windowBay(x,.336,z,reverse);
-    for(const x of [-.40,.40])windowBay(x,.146,z,reverse);
-    if(reverse){
-      box(.083,.165,.020,0,.084,z,frame,house);
-      box(.060,.048,.026,0,.124,z,glass,house);
-      continue;
-    }
-    for(const x of [-.085,.085]){
-      box(.164,.179,.019,x,.092,z,red,house);
-      box(.126,.049,.025,x,.134,z,glass,house);
-    }
-  }
+  for(const x of [-.40,-.20,0,.20,.40])rearWindow(x,.336);
+  for(const x of [-.40,.40])rearWindow(x,.146);
+  box(.083,.165,.020,0,.084,depth,frame,house);
+  box(.060,.048,.026,0,.124,depth,glass,house);
   for(const side of [-1,1])for(const z of [depth*.26,depth*.74])for(const y of [.15,.33])
     box(.014,.089,.104,side*(w/2+.001),y,z,glass,house);
-  for(const [label,x,height,size] of [['SFFD',0,.239,.045],['ENGINE 35',-.30,.22,.024],['FIREBOAT 1',.30,.22,.024]] as const){
-    const sign=new TextGeometry(label,{font,size,depth:.002,curveSegments:2});
-    sign.computeBoundingBox();sign.translate(-sign.boundingBox!.max.x/2,0,0);
-    const letters=mesh(sign,red,x,height,-.012,house);letters.rotation.y=Math.PI;
-  }
   collectTidalParts(root);
   return {root,windows};
+}
+
+// National Register, Embarcadero district §7 pp. 151–152, and Amy Vosters'
+// January 2024 publication (Unsplash GwBoTvcpvug). The signs face the street.
+// The asymmetric text, dark paired doors and light on the plaque follow the photo.
+function historicFront(house:THREE.Group,w:number,depth:number,font:Font,mesh:MeshFactory){
+  const front=new THREE.Group();front.name='Engine 35 street entrance';
+  front.rotation.y=Math.PI;house.add(front);
+  const box=staticBoxes(mesh,front),wood='#49443a',iron='#424542',ivory='#eee7d9',stone='#b9b2a4';
+  const wall=new THREE.Shape();
+  // The continuous cut through the bottom of the wall is the apparatus opening.
+  wall.moveTo(-w/2,0);wall.lineTo(-.12,0);wall.lineTo(-.12,.202);wall.lineTo(.12,.202);
+  wall.lineTo(.12,0);wall.lineTo(w/2,0);wall.lineTo(w/2,.42);wall.lineTo(-w/2,.42);wall.closePath();
+  function sash(x:number,y:number,width:number,height:number,upper:boolean){
+    const cut=new THREE.Path(),l=x-width/2,r=x+width/2;
+    cut.moveTo(l,y);cut.lineTo(r,y);cut.lineTo(r,y+height);cut.lineTo(l,y+height);cut.closePath();
+    wall.holes.push(cut);
+    const glass=box(width,height,.006,x,y+height/2,-.023,upper?'#516566':'#687773');
+    glass.name=upper?'Firehouse upper casement':'Firehouse lower divided sash';
+    if(upper&&Math.abs(x)<=.075)glass.userData.signLight=[.125,.089,.047];
+    const columns=width<.06?2:4,rows=upper?4:6;
+    for(let i=0;i<=columns;i++)
+      box((i===0||i===columns)?.005:.0025,height,.011,l+i*width/columns,y+height/2,-.015,iron);
+    for(let i=0;i<=rows;i++)
+      box(width,!upper&&i===4?.006:.0025,.012,x,y+height*i/rows,-.014,iron);
+    box(width+.016,.006,.034,x,y-.003,-.004,ivory);
+  }
+  for(const x of [-.49,-.27,.27,.49]){
+    sash(x,.063,.094,.141,false);
+    sash(x,.291,.083,.083,true);
+  }
+  for(const x of [-.075,0,.075])sash(x,.291,.042,.083,true);
+  mesh(new THREE.ExtrudeGeometry(wall,{depth,bevelEnabled:false}),'#e5e1d4',0,0,-depth,front).name='Firehouse cut stucco';
+  for(const side of [-1,1]){
+    box(w/2-.143,.009,.015,side*(w/2+.143)/2,.058,.005,stone);
+    box(.021,.221,.023,side*.1305,.1105,.009,stone);
+    box(.009,.207,.030,side*.123,.1035,.012,ivory);
+  }
+  box(.282,.019,.024,0,.2115,.009,stone);
+  box(.254,.008,.030,0,.206,.012,ivory);
+
+  // Closed shallow recess. The cross rails sit in front of the interior light
+  // and ceiling band so they shift relative to one another in a passing view.
+  const back=box(.24,.202,.006,0,.101,.003-depth,'#7b6954');
+  back.name='Engine bay warm interior';back.userData.signLight=[.43,.266,.119];
+  box(.24,.009,.022,0,.186,-.053,wood).userData.signLight=[.76,.54,.285];
+  // Only the silhouette visible through the doors in the Vosters photograph.
+  // The paired dark windscreens stand clear of both the door and the back wall.
+  box(.151,.137,.025,0,.0685,-.062,'#7d3932');
+  box(.157,.010,.030,0,.141,-.061,'#dfd3ab').userData.signLight=[.29,.172,.073];
+  for(const side of [-1,1]){
+    const pane=box(.067,.049,.005,side*.036,.1105,-.048,'#354544');
+    pane.name='Parked apparatus windshield';
+    pane.userData.signLight=[.039,.035,.024];
+    box(.013,.005,.004,side*.047,.141,-.045,'#9a492f');
+    box(.018,.003,.003,side*.070,.114,-.050,iron);
+    box(.008,.017,.007,side*.078,.117,-.049,iron);
+  }
+  box(.24,.084,.015,0,.042,-.012,wood);
+  box(.24,.020,.015,0,.192,-.012,wood);
+  box(.009,.20,.018,0,.10,-.010,iron).name='Engine bay meeting stile';
+  for(const side of [-1,1]){
+    const x=side*.06;
+    box(.012,.202,.016,side*.114,.101,-.011,wood);
+    box(.007,.098,.017,x,.133,-.011,wood).name='Engine bay muntin';
+    for(const y of [.116,.149])box(.108,.005,.017,x,y,-.011,wood).name='Engine bay muntin';
+    for(const dx of [-.026,.026]){
+      box(.046,.055,.003,x+dx,.049,-.003,'#5d5141').name='Engine bay recessed wood panel';
+      for(const sign of [-1,1]){
+        box(.003,.055,.005,x+dx+sign*.022,.049,-.001,'#393730');
+        box(.042,.003,.005,x+dx,.049+sign*.026,-.001,'#393730');
+      }
+    }
+    box(.110,.016,.006,x,.010,-.002,'#bea06b').name='Engine bay kick plate';
+    box(.031,.007,.004,x-side*.031,.082,-.001,ivory);
+    const bollard=mesh(new THREE.CylinderGeometry(.006,.007,.04,8),iron,side*.122,.020,.035,front);
+    bollard.name='Engine bay bollard';
+  }
+
+  function letters(label:string,x:number,y:number,z:number,width:number,height:number,color:string){
+    const g=new THREE.ShapeGeometry(font.generateShapes(label,1),3);
+    g.computeBoundingBox();const {min,max}=g.boundingBox!;
+    g.translate(-(max.x+min.x)/2,-(max.y+min.y)/2,0);
+    g.scale(width/(max.x-min.x),height/(max.y-min.y),1);
+    const text=mesh(g,color,x,y,z,front);text.name=label;return text;
+  }
+  for(const [label,x,width] of [['ENGINE 35',-.106,.105],['FIRE BOAT-1',.117,.127]] as const){
+    box(width,.036,.016,x,.248,.008,'#813b32');
+    box(width-.008,.028,.005,x,.248,.017,'#b04a37').userData.signLight=[.20,.033,.009];
+    letters(label,x,.248,.0205,width-.016,.015,'#f6deae').userData.signLight=[1,.72,.32];
+  }
+  // The red pilot lens lights the carved tablet below the flagstaff. Sample
+  // just its front in the common night channel, with a dark return at the ends.
+  const plaque=new THREE.BoxGeometry(.098,.038,.012,12,5,1);
+  const {position,normal}=plaque.attributes,light=new Uint8Array(position.count*3);
+  for(let i=0;i<position.count;i++){
+    if(normal.getZ(i)<.9)continue;
+    const r=Math.hypot(position.getX(i),position.getY(i)-.019);
+    const power=1/(1+(r/.014)**2);
+    light.set([185*power,28*power,9*power],3*i);
+  }
+  plaque.setAttribute('signLight',new THREE.BufferAttribute(light,3,true));
+  mesh(plaque,'#b99778',0,.248,.006,front).name='SFFD stone tablet';
+  letters('S F F D',0,.247,.013,.076,.017,'#654a3b');
+  for(const side of [-1,1]){
+    const scroll=mesh(new THREE.TorusGeometry(.009,.0025,4,10,Math.PI*1.65),'#ac8666',side*.018,.270,.008,front);
+    scroll.rotation.z=side>0?-.55:1.65;
+  }
+  box(.013,.015,.029,0,.269,.014,iron);
+  const lens=box(.007,.009,.007,0,.268,.030,'#c64531');
+  lens.name='SFFD pilot lens';lens.userData.signLight=[1,.075,.018];
+  const staff=mesh(new THREE.CylinderGeometry(.002,.003,.32,7),'#c6b89e',0,.371,.148,front);
+  staff.rotation.x=Math.atan2(.25,.20);
+  mesh(new THREE.SphereGeometry(.0055,7,5),'#937c52',0,.471,.273,front);
+
+  // A narrow fold hangs nearly still in Vosters' view. Use the staff edge
+  // as the attachment, and carry the same folds across all thirteen stripes.
+  const cloth:number[]=[],pigment:number[]=[];
+  function fold(t:number,v:number){
+    const x=v*(.008*Math.sin(9*t)-.013*v);
+    return [x,.462-.05*t-.130*v,.26175-.0625*t+.009*v*Math.sin(5*v+t)];
+  }
+  for(let row=0;row<13;row++)for(let j=0;j<4;j++){
+    const a=row/13,b=(row+1)/13,u=j/4,v=(j+1)/4;
+    const color=new THREE.Color(row<7&&j===0?'#3e526c':row%2?'#eee5cf':'#a34741');
+    for(const p of [fold(a,u),fold(b,u),fold(a,v),fold(a,v),fold(b,u),fold(b,v)]){
+      cloth.push(...p);pigment.push(color.r,color.g,color.b);
+    }
+  }
+  const flag=new THREE.BufferGeometry();
+  flag.setAttribute('position',new THREE.Float32BufferAttribute(cloth,3));
+  flag.setAttribute('color',new THREE.Float32BufferAttribute(pigment,3));
+  flag.userData.paintVertices=true;flag.computeVertexNormals();
+  // Opposite winding keeps the narrow folded cloth visible on either approach.
+  const index=Array.from({length:cloth.length/3},(_,i)=>i);
+  flag.setIndex([...index,...index.reverse()]);
+  mesh(flag,'#ffffff',0,0,0,front).name='Station 35 folded flag';
+
+  // Both January street photographs show planters flanking the portal.
+  // Their feet stay on the existing fixed apron, inside the public walk.
+  const twig=new THREE.CylinderGeometry(.5,1,1,5),up=new THREE.Vector3(0,1,0);
+  function branch(a:THREE.Vector3,b:THREE.Vector3,r:number){
+    const mid=a.clone().lerp(b,.5),delta=b.clone().sub(a);
+    const stem=mesh(twig,'#785e48',mid.x,mid.y,mid.z,front);
+    stem.scale.set(r,delta.length(),r);stem.quaternion.setFromUnitVectors(up,delta.normalize());
+  }
+  for(const side of [-1,1]){
+    const x=side*.194,z=.060;
+    box(.079,.053,.079,x,.0265,z,'#ab7a59').name='Firehouse tree planter';
+    box(.070,.003,.070,x,.054,z,'#514536');
+    const fork=new THREE.Vector3(x+side*.006,.186,z);
+    branch(new THREE.Vector3(x,.054,z),fork,.006);
+    for(const [dx,y,dz] of [[-.028,.31,.008],[.013,.338,-.013],[.046,.29,.011]]){
+      const tip=new THREE.Vector3(x+side*dx,y,z+dz);
+      branch(fork,tip,.0028);
+      branch(tip.clone().lerp(fork,.36),new THREE.Vector3(tip.x+side*.018,y-.008,z+dz*.4),.0016);
+    }
+    for(let i=-2;i<=2;i++){
+      const blade=box(.006,.033,.014,x+i*.01,.069,z+.014,'#777550');
+      blade.rotation.z=-i*.22;
+    }
+  }
 }

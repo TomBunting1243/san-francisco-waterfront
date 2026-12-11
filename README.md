@@ -19,8 +19,9 @@ Build static files with `npm run build`; review that build with `npm run preview
 
 ## Explore
 
+- Choose **Custom → View → Walk** to start outside the Ferry Building. Drag to look around and use WASD, the arrow keys or the touch pad to walk. Q and E turn. Follow the promenade south toward Second and King or north toward Jefferson and Powell. **Return** or Escape brings you back to the overhead view.
 - In **Custom → View**, press **Bridge** to ride west from Yerba Buena Island, exit at Fremont, and follow Howard to the waterfront. The car continues past the Ferry Building and Pier 27 to Chestnut. Press **Streetcar** to ride the F-line from the San Francisco Railway Museum past the Ferry Building to Broadway.
-- In either passenger seat, drag to look around. Use the zoom buttons, plus and minus keys, scroll wheel, or pinch to adjust the lens from 1× to 4×. Pause lets you linger. **Return** or Escape brings you back to your waterfront view.
+- In either passenger seat, drag to look around. Use the zoom buttons, plus and minus keys, scroll wheel, or pinch to adjust the lens from 1× to 4×. Choose 1×, 2×, 4× or 8× playback. Pause lets you linger. **Return** or Escape brings you back to your waterfront view.
 - Drag to orbit and tilt. Double-click or pinch to change the focal length. On touchscreens, move two fingers vertically together to tilt.
 - The bottom-right controls zoom, return to the opening view, and pause or resume motion.
 - With the city focused, use WASD or the arrow keys to move along the waterfront. Q and E turn, `+` and `−` zoom, and Escape returns to the Ferry Building. Press Enter to hear from a passerby or F to identify a visible ferry and its gate.

@@ -81,3 +81,65 @@ test('both far bridge landings enter the assembled residential podium at grade a
     near(grade(u+.24,v+.6,combined),.84);
   }
 });
+
+// The last east wall of Commons II turns back to meet the Broadway chamfer.
+// Along-wall metres are negative south of the mapped corner.
+const commons=sfMap.buildings.find(b=>b.id===941869555);
+const corner=neighborhoodDetail([{...commons,h:.46}]);
+corner.root.updateMatrixWorld(true);
+const angle=-Math.atan2(.490,.945);
+const local=(s,h,t)=>new THREE.Vector3(s,h,t).multiplyScalar(.06).applyAxisAngle(new THREE.Vector3(0,1,0),angle).add(new THREE.Vector3(31.028,0,-4.723));
+const inward=new THREE.Vector3(-Math.sin(angle),0,-Math.cos(angle));
+function front(s,h){
+  const hit=new THREE.Raycaster(local(s,h,9),inward).intersectObject(corner.root)[0];
+  return hit?9-hit.distance/.06:0;
+}
+
+test('Commons II east arcade follows the surveyed bend and returns to the Broadway brick pier',()=>{
+  for(const s of [-17,-15,-12])near(front(s,6.94),6,.06);
+  for(const s of [-11,-10,-9])near(front(s,6.94),1.65+(-8.05-s)*4.35/3.75,.05);
+  for(const s of [-7,-4,-1])near(front(s,6.94),1.65,.02);
+  // The opening at the foot of the pier is screened. Thin courses project from it.
+  near(front(-5,2.15),1.34,.01);
+  assert.ok(front(-5,2.28)>front(-5,2.15)+.035);
+  assert.ok(front(-14,2)<front(-14,6.94)-.55);
+});
+
+test('paired segmental lights have recessed glazing, a narrow center pier and a deep soffit',()=>{
+  for(const s of [-16.1,-13.3,-10.8,-9.15]){
+    assert.ok(front(s,5)>1);
+    assert.ok(front(s,6.94)-front(s,5)>.18,'reveal at '+s);
+  }
+  near(front(-14.77,5),6,.04);
+  near(front(-14.42,6.1),5.65,.05);
+  near(front(-12.5,6.1),6,.05);
+  const under=new THREE.Raycaster(local(-14,2,5.83),new THREE.Vector3(0,1,0)).intersectObject(corner.root)[0];
+  near(under?.point.y,.237,.001);
+  const slots=corner.windows.filter(p=>p.w===0&&p.h===0);
+  assert.equal(slots.length,6,'retire only the three repeated pane pairs in place');
+  for(const p of slots)assert.ok(p.x>30&&p.x<31.05&&p.z> -5.25&&p.z< -4.6);
+});
+
+test('the Broadway return meets existing terrain without capping the public walk',async()=>{
+  const {bayReliefGround}=await import('../app/bay-relief.ts');
+  const {readWalkGround}=await import('../app/waterfront-walk.ts');
+  const ground=await readWalkGround(),frontage=corner.root.getObjectByName('Commons II • Broadway return');
+  assert.ok(frontage);
+  const pos=frontage.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+    const p=frontage.localToWorld(new THREE.Vector3().fromBufferAttribute(pos,i));
+    if(p.y<0)assert.ok(p.y>=bayReliefGround(p.x,p.z)-1e-6);
+    assert.equal(ground(p.x,p.z),undefined,'no encroachment on Walk');
+  }
+  for(const s of [-17,-14,-12,-11,-10,-9,-7,-4,-1]){
+    const t=front(s,-.65);
+    assert.ok(t>0,'gap at the foot of the wall at '+s);
+    const p=local(s,0,t);
+    near(bayReliefGround(p.x,p.z),-.04,.00001);
+  }
+  for(const [s,t] of [[-14,12],[-9,9],[-5,9]]){
+    const p=local(s,2.4,t);
+    near(ground(p.x,p.z),.045,.00001);
+    assert.equal(new THREE.Raycaster(p,down).intersectObject(frontage).length,0);
+  }
+});

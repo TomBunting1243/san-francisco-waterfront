@@ -8,6 +8,10 @@ import { center, footprintGeometry, mappedBuildings, sfMap } from './sf-map.ts';
 import {centralPierBulkhead} from './central-pier-bulkhead.ts';
 import {build181Fremont} from './181-fremont.ts';
 import {pierFive} from './pier-five.ts';
+import {pier26AnnexFront} from './pier26-annex-front.ts';
+import {hiDive} from './hi-dive.ts';
+import {redsJavaHouse} from './reds-java-house.ts';
+import {pier23RestaurantShell} from './pier23-restaurant.ts';
 import {createStreetVehicle,streetVehicleMaterial} from './street-vehicles.ts';
 import type { FerryConnection } from './ferry-terminal.ts';
 import {ferryWalkLens} from './ferry-walk-lights.ts';
@@ -109,10 +113,11 @@ function model(name:string, font:Font) {
     geometry.computeVertexNormals();
     return mesh(geometry,color);
   }
-  return {root,windows,mesh,box,beam,slab,facade,sign,pane,quads};
+  return {root,windows,mesh,box,beam,slab,facade,sign,pane,quads,font};
 }
 
 type Model=ReturnType<typeof model>;
+export type HarborModel=Model;
 
 // All sections use the same footprint ordering so walls meet at each bend.
 function skin(m:Model, bottom:Point[], top:Point[], low:number, high:number|number[], colors:string[]) {
@@ -143,130 +148,6 @@ function frontFace(faces:ReturnType<typeof edges>, bay:boolean) {
 function streetFront(a:Point,b:Point){
   const w=Math.hypot(a[0]-b[0],a[1]-b[1]);
   return {x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,w,nx:(b[1]-a[1])/w,nz:(a[0]-b[0])/w};
-}
-
-function diner(b:Building,m:Model) {
-  const hi=b.id===104600008;
-  const base=.068, eave=hi?.66:.49;
-  const siding=hi?'#659b90':'#e2d5b9', trim=hi?'#775542':'#aa433b', roof=hi?'#6e6153':'#926859';
-  const faces=edges(b.p);
-  const front=frontFace(faces,false), bay=frontFace(faces,true);
-  const [cx,cz]=center(openRing(b.p));
-  m.slab(b.p,base,eave,siding);
-  const cap=scaleRing(b.p,1.083);
-  m.slab(cap,eave,eave+.044,trim);
-  if(hi){
-    // The later gabled room meets the original flat-roofed street-side section.
-    const width=bay.w*.96, depth=.30;
-    const profile=new THREE.Shape();
-    profile.moveTo(-width/2,0);
-    profile.lineTo(width/2,0);
-    profile.lineTo(0,.14);
-    profile.closePath();
-    m.mesh(new THREE.ExtrudeGeometry(profile,{depth,bevelEnabled:false}),roof,0,eave+.044,-depth,m.facade(bay));
-  }else{
-    m.slab(scaleRing(b.p,.97),eave+.043,eave+.075,roof);
-    m.box(.10,.14,.13,cx-.14,eave+.11,cz+.12,'#8c8d7d');
-  }
-  for(const e of faces) {
-    if(e.w<.10)continue;
-    const f=m.facade(e);
-    for(let y=base+.055;y<eave-.025;y+=.047)m.box(e.w-.011,.007,.012,0,y,.005,hi?'#58877e':'#c7b99b',f);
-    m.box(e.w,.048,.022,0,base+.035,.013,trim,f);
-    if(e.w<.27)continue;
-    const bays=e===front?3:Math.max(1,Math.round(e.w/(hi?.26:.22)));
-    const spacing=e.w/bays;
-    for(let i=0;i<bays;i++){
-      const door=e===front&&i===(hi?2:1);
-      const x=(i+.5)*spacing-e.w/2, h=door?eave-base-.11:hi?.2:.15;
-      const y=door?base+h/2:hi?.39:.29, w=spacing*(door?.78:.75);
-      m.box(w+.035,h+.035,.034,x,y,.019,trim,f);
-      m.box(w,h,.024,x,y,.037,door?'#394e4d':glass,f);
-      if(!door){
-        m.box(.012,h,.009,x,y,.051,siding,f);
-        m.box(w,.011,.009,x,y-.026,.051,siding,f);
-        m.box(w+.048,.014,.047,x,y-h/2-.014,.041,trim,f);
-      }else{
-        m.box(w*.76,h*.51,.011,x,y+h*.12,.051,'#698984',f);
-        m.box(.015,.03,.018,x+w*.31,y-.055,.057,'#c6ac78',f);
-      }
-    }
-    if(e!==front&&e!==bay)continue;
-    const label=hi?'Hi Dive':"Red's JAVA HOUSE";
-    const signY=hi?eave-.086:eave+.064;
-    const width=e.w*(hi?.68:.97);
-    m.box(width,hi?.087:.122,.024,0,signY+.037,.042,hi?siding:'#ecdfc7',f);
-    const lettering=m.sign(label,hi?.088:.077,0,signY+.009,.058,hi?'#274840':'#a13631',f,width*.96);
-    lettering.name=label.toUpperCase();
-    if(!hi)m.box(width,.015,.032,0,signY-.018,.047,trim,f);
-    if(e===front) {
-      m.box(.115,.16,.025,-e.w*.23,.154,.193,'#4d5a55',f).rotation.x=-.19;
-      for(const y of [.174,.201,.228])m.box(.078,.004,.009,-e.w*.23,y,.202,'#e9d8af',f);
-      if(hi){
-        const clock=m.mesh(new THREE.CylinderGeometry(.069,.069,.023,20),'#f2d7a0',width*.54,eave-.07,.067,f);
-        clock.rotation.x=Math.PI/2;
-        for(const a of [-.54,.72]){
-          const hand=m.box(.008,.041,.008,clock.position.x,eave-.054,.083,shadow,f);
-          hand.rotation.z=a;
-        }
-        const neon='#df876c', side=e.w*.25;
-        for(const [a,b] of [
-          [[-1,.55],[1,.55]],[[1,.55],[0,0]],[[0,0],[-1,.55]],[[0,0],[0,-.63]],[[-.42,-.63],[.42,-.63]],
-        ])m.beam(new THREE.Vector3(side+.026*a[0],.435+.050*a[1],.061),
-          new THREE.Vector3(side+.026*b[0],.435+.050*b[1],.061),.005,neon,f);
-        m.sign('OPEN',.021,side,.376,.06,neon,f,Math.min(.10,e.w*.22));
-        const canopy=m.box(.27,.027,.13,e.w*.32,.52,.079,trim,f);
-        canopy.rotation.x=.16;
-      }
-    }
-  }
-  patio(b,m,hi,bay);
-}
-
-function patio(b:Building,m:Model,hi:boolean,bay:ReturnType<typeof edges>[number]) {
-  const wall=m.facade(bay);
-  const width=hi?bay.w*1.18:.79, depth=hi?.43:.78;
-  const bounds=sfMap.piers.find(p=>p.name==='Piers 30-32')!.p;
-  const apronX=bay.x-.57, apronZ=bay.z-.12;
-  const group=hi?wall:new THREE.Group();
-  if(!hi){
-    // The patio sits on the apron immediately west of the diner, behind the street door.
-    group.position.set(apronX,0,apronZ);
-    group.rotation.y=-.59;
-    m.root.add(group);
-  }
-  const z=hi?depth/2:0;
-  m.box(width,.17,depth,0,-.018,z,hi?timber:'#aaa392',group);
-  for(let i=0;i<8;i++)m.box(width-.01,.005,.007,0,.07,z-depth/2+(i+.5)*depth/8,hi?'#a18665':'#a49d87',group);
-  for(const x of [-width*.47,width*.47]){
-    m.box(.018,.018,depth,x,.34,z,shadow,group);
-    for(const d of [-.43,0,.43])m.box(.014,.27,.016,x,.20,z+d*depth,shadow,group);
-  }
-  m.box(width,.019,.018,0,.34,z+depth*.47,shadow,group);
-  for(const side of [-1,1]){
-    const x=side*width*.24,zz=z+(hi?0:.17);
-    for(const row of [0,1]){
-      if(hi&&row)continue;
-      const tz=zz-row*.34;
-      m.box(.19,.025,.14,x,.235,tz,hi?'#965d45':'#a35244',group);
-      for(const dx of [-.07,.07])m.box(.024,.16,.09,x+dx,.149,tz,timber,group);
-      for(const dz of [-.10,.10])m.box(.19,.025,.052,x,.169,tz+dz,hi?timber:'#a35244',group);
-      if(hi||row===0){
-        m.box(.014,.49,.014,x,.31,tz,'#796b50',group);
-        m.mesh(new THREE.ConeGeometry(.145,.052,8),hi?'#bc775e':'#cf6245',x,.56,tz,group);
-      }
-    }
-  }
-  if(hi){
-    for(const x of [-width*.39,width*.39]){
-      m.box(.084,.83,.088,x,-.36,depth*.82,timber,group);
-      m.box(.105,.10,.095,x,-.13,depth*.84,'#8f7a5d',group);
-    }
-  }else if(contains(bounds,apronX,apronZ)){
-    m.box(.65,.043,.035,0,.092,z-depth*.49,'#c5b497',group);
-  }
-  const vent=m.box(.10,.095,.08,b.p[0][0],.33,b.p[0][1],hi?'#735d49':'#8f4e40');
-  vent.rotation.y=.64;
 }
 
 function mira(b:Building,m:Model) {
@@ -364,14 +245,208 @@ function anonymousSkyline(b:Building,m:Model){
   if(convex)m.slab(scaleRing(b.p,tiers.at(-1)![1]*.52),b.h+.04,b.h+.19,p.base);
 }
 
+// B23 roof sections relative to the south apron at 3.8 m stored Z.
+const pier26Height=(z:number)=>.06+.06*(z-3.80);
+
+function pier26Roof(p:Point[],m:Model,entryRoof:number,wall:string){
+  const along=(v:Point)=>(v[0]+53.6795)*(-.308774)+(v[1]+1.8475)*.951135;
+  const cross=(v:Point)=>(v[0]+53.6795)*(-.951135)+(v[1]+1.8475)*(-.308774);
+  const mix=(a:Point,b:Point,t:number)=>a.map((v,i)=>v+(b[i]-v)*t);
+  const opposite=(v:Point)=>mix(p[1],p[0],(along(v)-along(p[1]))/(along(p[0])-along(p[1])));
+  const heel=opposite(p[5]), entry=[heel,...p.slice(1,6)];
+  m.slab(entry,.06,entryRoof,wall);
+  m.slab(entry,entryRoof,entryRoof+.045,'#a7a798');
+  const eave=pier26Height(14.92);
+  m.slab([heel,...p.slice(5,11),p[0]],.06,eave,wall);
+  // Stop inside the last measured station. Retain backing for the legacy
+  // sign and bay facade pending a measured elevation of this end.
+  const bayNorth=mix(p[10],p[9],.010),baySouth=mix(p[0],heel,.010);
+  m.slab([bayNorth,p[10],p[0],baySouth],eave,entryRoof+.045,wall);
+  function section(north:Point,south:Point){
+    const mid=(-3.4+.021*along(north)/.06)*.06,half=6.5*.06;
+    const heights=[14.92,15.72,17.98,18.245,17.98,15.72,14.92];
+    return [cross(north),mid-half,mid-half,mid,mid+half,mid+half,cross(south)].map((u,i)=>{
+      const [x,z]=mix(north,south,(u-cross(north))/(cross(south)-cross(north)));
+      return [x,pier26Height(heights[i]),z];
+    });
+  }
+  let last=section(p[5],heel);
+  for(let j=6;j<=10;j++){
+    const next=j===10?section(bayNorth,baySouth):section(p[j],opposite(p[j]));
+    for(let i=0;i<6;i++){
+      m.quads([[last[i],last[i+1],next[i+1],next[i]]],i===1||i===4?'#a6b7ae':'#a7a798');
+    }
+    last=next;
+  }
+}
+
+const pier28Apron=.06;
+const pier28Height=(storedZ:number)=>pier28Apron+.06*(storedZ-3.8);
+
+function pier28Roof(p:Point[],m:Model,entryRoof:number,wall:string){
+  const blend=(a:Point,b:Point,t:number)=>a.map((v,i)=>v+(b[i]-v)*t);
+  // Stop at the kink where the two long shed walls meet the street block.
+  const along=(a:Point,b:Point)=>(b[0]-a[0])*(-.431302)+(b[1]-a[1])*.902208;
+  const heel=blend(p[8],p[7],along(p[8],p[5])/along(p[8],p[7]));
+  const entry=[...p.slice(0,6),heel,...p.slice(8,-1)];
+  m.slab(entry,pier28Apron,entryRoof,wall);
+  m.slab(entry,entryRoof,entryRoof+.045,'#a7a798');
+  const eave=pier28Height(11.74);
+  m.slab([p[5],p[6],p[7],heel],pier28Apron,eave,wall);
+  // The plateau shifts from U 0..10 m to -3..7 m in the survey frame.
+  // Fractions follow the actual oblique footprint at both ends.
+  const heights=[11.74,12.22,13.82,14.01,13.82,12.22,11.74];
+  function section(a:Point,b:Point,centerFraction:number){
+    const shoulder=5.6*.06/Math.hypot(b[0]-a[0],b[1]-a[1]);
+    return [0,-shoulder,-shoulder,0,shoulder,shoulder,1].map((offset,i)=>{
+      const [x,z]=blend(a,b,i===0||i===6?offset:centerFraction+offset);
+      return [x,pier28Height(heights[i]),z];
+    });
+  }
+  const start=section(p[5],heel,.535),end=section(p[6],p[7],.562);
+  const floor=(v:Point)=>[v[0],eave,v[2]];
+  for(let i=0;i<6;i++){
+    m.quads([[start[i],start[i+1],end[i+1],end[i]]],
+      i===1||i===4?'#a6b7ae':'#a7a798');
+    if(i!==1&&i!==4)
+      m.quads([[end[i],end[i+1],floor(end[i+1]),floor(end[i])]],wall);
+  }
+}
+
+function pier24AnnexRoof(b:Building,m:Model,wall:string,oldRoof:number){
+  const [ox,oz]=b.p[0], ux=.9684538922, uz=.2491928144;
+  const ring=openRing(b.p), height=(z:number)=>.031+.06*(z-3.73);
+  const depth=(p:Point)=>((p[1]-oz)*ux-(p[0]-ox)*uz)/.06;
+  const roofAt=(t:number)=>height(11.49-(t<22.5?.063:.067)*Math.abs(t-22.5));
+  const at=(u:number,t:number)=>[ox+.06*(u*ux-t*uz),oz+.06*(u*uz+t*ux)];
+  const ridge=22.5;
+  const expanded=ring.flatMap((a,i)=>{
+    const c=ring[(i+1)%ring.length],da=depth(a)-ridge,dc=depth(c)-ridge;
+    return da*dc<0?[a,a.map((x,j)=>x+(c[j]-x)*da/(da-dc))]:[a];
+  });
+  const underside=new THREE.ShapeGeometry(new THREE.Shape(ring.map(([x,z])=>new THREE.Vector2(x,z))));
+  m.mesh(underside.rotateX(Math.PI/2),wall,0,.06,0);
+  skin(m,expanded,expanded,.06,oldRoof,[wall]);
+  for(const side of [-1,1]){
+    const half=expanded.filter(v=>side*(depth(v)-ridge)>=-1e-6);
+    const triangles=THREE.ShapeUtils.triangulateShape(half.map(([x,z])=>new THREE.Vector2(x,-z)),[]);
+    const vertices=triangles.flatMap(ids=>ids.flatMap(i=>[half[i][0],roofAt(depth(half[i])),half[i][1]]));
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    geometry.computeVertexNormals();
+    m.mesh(geometry,'#9f9e86');
+  }
+  // A narrow backing retains the existing facade/sign positions pending
+  // measured elevations. Keep it distinct from the surveyed roof planes.
+  const inner=scaleRing(expanded,.989);
+  const lip=(v:Point)=>[v[0],oldRoof,v[1]];
+  const inside=(v:Point)=>[v[0],roofAt(depth(v)),v[1]];
+  for(let i=0;i<expanded.length;i++){
+    const j=(i+1)%expanded.length;
+    m.quads([[lip(expanded[i]),lip(inner[i]),lip(inner[j]),lip(expanded[j])],
+      [lip(inner[i]),inside(inner[i]),inside(inner[j]),lip(inner[j])]],wall);
+  }
+  const cross=[18.6,ridge,27.2], elevations=[13.07,13.32,13.00];
+  const section=(u:number)=>cross.map((t,i)=>{
+    const [x,z]=at(u,t);return [x,height(elevations[i]),z];
+  });
+  const south=section(6),north=section(59);
+  const base=(v:Point)=>[v[0],roofAt(depth([v[0],v[2]])),v[2]];
+  for(let i=0;i<2;i++){
+    m.quads([[south[i],south[i+1],north[i+1],north[i]]],'#9f9e86');
+    m.quads([[south[i],base(south[i]),base(south[i+1]),south[i+1]],
+      [north[i+1],base(north[i+1]),base(north[i]),north[i]]],wall);
+  }
+  m.quads([[south[0],north[0],base(north[0]),base(south[0])],
+    [north[2],south[2],base(south[2]),base(north[2])]],wall);
+
+  // City 2024 apparent housing outlines (U/T metres) and median 2023
+  // B23 stored Z inside each housing. Omit the surrounding bent runs.
+  const housings=[
+    [11.55,14.25,30.20,31.90,12.500],
+    [17.75,20.50,30.10,31.85,12.345],
+    [23.90,26.65,30.05,31.75,12.345],
+    [30.05,32.75,29.95,31.65,12.125],
+    [36.20,38.90,29.85,31.55,12.520],
+    [42.35,45.05,29.75,31.45,12.110],
+    [48.50,51.20,29.70,31.35,12.100],
+  ];
+  const panels:Point[][]=[];
+  for(const [southU,northU,landT,bayT,storedTop] of housings){
+    const plan=[[southU,landT],[southU,bayT],[northU,bayT],[northU,landT]];
+    const tops=plan.map(([u,t])=>{
+      const [x,z]=at(u,t);
+      return [x,height(storedTop),z];
+    });
+    const feet=tops.map(([x,,z],i)=>[x,roofAt(plan[i][1]),z]);
+    panels.push(tops);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      panels.push([tops[j],tops[i],feet[i],feet[j]]);
+    }
+  }
+  m.quads(panels,'#bdbbab');
+}
+
+function pier26Annex(b:Building,m:Model){
+  const [ox,oz]=b.p[0], dx=.9055703566, dz=.4241960976;
+  const at=(u:number,t:number)=>[ox+.06*(dx*u-dz*t),oz+.06*(dz*u+dx*t)];
+  const depth=([x,z]:Point)=>((z-oz)*dx-(x-ox)*dz)/.06;
+  const height=(stored:number)=>.031+.06*(stored-3.77);
+  const outline=openRing(b.p);
+  const canopy=height(8.135), wall='#c8c2ad', metal='#919c91';
+  // Preserve the generic lower footprint; the private sill is unresolved.
+  m.slab(outline,0,canopy-.012,wall);
+
+
+  function clip(ring:Point[],t:number,side:number){
+    const result:Point[]=[];
+    for(let i=0;i<ring.length;i++){
+      const a=ring[i],c=ring[(i+1)%ring.length];
+      const da=side*(depth(a)-t),dc=side*(depth(c)-t);
+      if(da>=0)result.push(a);
+      if(da*dc<0)result.push(a.map((value,j)=>value+(c[j]-value)*da/(da-dc)));
+    }
+    return result;
+  }
+  function pitched(ring:Point[],base:number,ridge:number,rise:(t:number)=>number,color:string){
+    skin(m,ring,ring,base,ring.map(v=>rise(depth(v))),[color]);
+    for(const half of [clip(ring,ridge,-1),clip(ring,ridge,1)]){
+      const faces=THREE.ShapeUtils.triangulateShape(half.map(([x,z])=>new THREE.Vector2(x,-z)),[]);
+      const positions=faces.flatMap(face=>face.flatMap(index=>{
+        const v=half[index];return [v[0],rise(depth(v)),v[1]];
+      }));
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      geo.computeVertexNormals();
+      m.mesh(geo,metal);
+    }
+  }
+  // Include the ridge vertex on each end wall as well as the two roof planes.
+  function withRidge(ring:Point[],ridge:number){
+    return ring.flatMap((a,i)=>{
+      const c=ring[(i+1)%ring.length],da=depth(a)-ridge,dc=depth(c)-ridge;
+      return da*dc<0?[a,a.map((x,j)=>x+(c[j]-x)*da/(da-dc))]:[a];
+    });
+  }
+  const front=clip(outline,1.6,-1);
+  m.slab(front.map(v=>Math.abs(depth(v))<.001?[v[0]+.06*dz,v[1]-.06*dx]:v),canopy-.012,canopy,metal);
+  pier26AnnexFront(m,outline[0],outline.at(-1)!,canopy);
+  const shed=clip(outline,1.6,1);
+  pitched(withRidge(shed,22),canopy-.012,22,t=>height(11.30-.063*Math.abs(t-22)),wall);
+  const monitor=[at(12,17.4),at(12,26.15),at(55.25,26.15),at(55.25,17.4)];
+  pitched(withRidge(monitor,22),height(10.98),22,t=>height(13.17-.067*Math.abs(t-22)),'#aab3a7');
+}
+
 function pierShed(b:Building,m:Model) {
   const pier=b.id===186071977?24:b.id===104599978?26:28;
-  const faces=edges(b.p), [cx,cz]=center(openRing(b.p));
+  const faces=edges(b.p);
   const front=pier===24?frontFace(faces,false):pier===26?streetFront(b.p[1],b.p[2]):streetFront(b.p[8],b.p[0]);
   const bay=pier===24?frontFace(faces,true):faces.reduce((a,c)=>a.z>c.z?a:c);
   const roof=b.h-(pier===24?.025:.17), wall=pier===24?'#c5c2ac':'#cfc9b3', metal='#839186';
-  m.slab(b.p,.06,roof,wall);
-  m.slab(scaleRing(b.p,1.014),roof,roof+.045,pier===24?'#9f9e86':'#a7a798');
+  if(pier===24) pier24AnnexRoof(b,m,wall,roof);
+  else if(pier===26) pier26Roof(b.p,m,roof,wall);
+  else pier28Roof(b.p,m,roof,wall);
   const walls=pier===24?faces:[front,...faces.filter(e=>e.z>front.z+.55)];
   for(const e of walls){
     if(e.w<.33)continue;
@@ -390,7 +465,8 @@ function pierShed(b:Building,m:Model) {
       m.box(w,roof+.031,.105,0,roof/2,.025,wall,f);
       m.mesh(new THREE.ExtrudeGeometry(parapet,{depth:.12,bevelEnabled:false,curveSegments:12}),stone,0,roof,.014,f);
       m.sign(`PIER ${pier}`,.112,0,roof+.032,.139,'#57685f',f,w*.53);
-      const arches=[[-w*.31,w*.17,roof*.64],[0,w*.29,roof*.82],[w*.31,w*.17,roof*.64]];
+      // Provisional spacing, nominal five-bay arrangement from Port nomination.
+      const arches=pier===26?[-.39,-.205,0,.205,.39].map(x=>[x*w,w*(x===0?.235:.133),roof*(x===0?.82:.64)]):[[-w*.31,w*.17,roof*.64],[0,w*.29,roof*.82],[w*.31,w*.17,roof*.64]];
       arches.forEach(([x,aw,ah])=>{
         const foot=.063, straight=ah-aw/2;
         const opening=new THREE.Shape();
@@ -405,11 +481,12 @@ function pierShed(b:Building,m:Model) {
           m.box(.05,straight,.05,x+dir*(aw/2+.012),foot+straight/2,.107,stone,f);
           m.box(.091,.037,.073,x+dir*(aw/2+.012),foot+straight,.113,stone,f);
         }
-        for(const dx of [-aw*.24,0,aw*.24])m.box(.011,ah*.97,.012,x+dx,foot+ah*.485,.111,metal,f);
+        for(const dx of (pier===26&&x===arches[0][0]?[]:[-aw*.24,0,aw*.24]))m.box(.011,ah*.97,.012,x+dx,foot+ah*.485,.111,metal,f);
         m.box(aw,.014,.024,x,foot+straight,.117,metal,f);
       });
       for(const x of [-w*.463,w*.463])m.box(.06,roof+.045,.055,x,roof*.5,.102,stone,f);
     }else{
+      const wallTop=pier===26&&e!==bay?pier26Height(14.92):pier===28&&e.z>b.p[5][1]?pier28Height(11.74):roof;
       const bays=Math.max(1,Math.round(e.w/(pier===24?.52:.72))), spacing=e.w/bays;
       for(let i=0;i<bays;i++){
         const x=-e.w/2+(i+.5)*spacing;
@@ -417,28 +494,17 @@ function pierShed(b:Building,m:Model) {
           m.box(spacing*.70,roof*.61,.032,x,roof*.31+.04,.026,'#888f82',f);
           for(let j=0;j<8;j++)m.box(spacing*.67,.008,.009,x,(.105+j*.059)*(roof/.95),.046,'#a5aa98',f);
         }else{
-          const height=roof*(pier===24?.43:.237), y=roof*(pier===24?.56:.74), width=spacing*.76;
+          const height=wallTop*(pier===24?.43:.237), y=wallTop*(pier===24?.56:.74), width=spacing*.76;
           m.box(width,height,.025,x,y,.015,glass,f);
           for(const dx of [-width*.25,0,width*.25])m.box(.013,height,.019,x+dx,y,.031,metal,f);
           m.box(width+.028,.022,.036,x,y-height/2,.024,stone,f);
         }
-        m.box(.048,roof-.025,.047,x-spacing/2+.036,roof/2,.018,stone,f);
+        m.box(.048,wallTop-.025,.047,x-spacing/2+.036,wallTop/2,.018,stone,f);
       }
       if(e===front||e===bay){
         if(pier===24)m.box(.71,.118,.025,0,roof+.024,.031,stone,f);
         m.sign(`PIER ${pier}`,pier===24?.089:.079,0,pier===24?roof-.015:roof-.105,.055,shadow,f,e.w*.56);
       }
-    }
-  }
-  if(pier!==24){
-    const e=faces.reduce((a,q)=>a.w>q.w?a:q);
-    for(let d=-e.w*.39;d<e.w*.39;d+=.66){
-      const x=cx+e.nz*d,z=cz-e.nx*d;
-      if(!contains(b.p,x,z))continue;
-      const monitor=m.box(.27,.14,.63,x,roof+.098,z,'#a6b7ae');
-      monitor.rotation.y=Math.atan2(e.nz,-e.nx);
-      const lip=m.box(.34,.026,.65,x,roof+.174,z,metal);
-      lip.rotation.y=monitor.rotation.y;
     }
   }
 }
@@ -490,7 +556,9 @@ function cruiseShelter(b:Building,m:Model){
 
 const buildingModels=new Map<number,(building:Building,model:Model)=>void>([
   [1181064591,cruiseShelter],[1181064592,cruiseShelter],[1181064594,cruiseShelter],
-  [104600008,diner],[124659443,diner],
+  [104600008,(b,m)=>hiDive(b.p,m)],[124659443,(b,m)=>redsJavaHouse(b.p,m)],
+  [104599977,pier26Annex],
+  [91913151,(_building,m)=>{m.mesh(pier23RestaurantShell(),'#ffffff').name='Pier 23 Restaurant';}],
   [186071977,pierShed],[104599978,pierShed],[104599994,pierShed],
   [939499092,mira],[445566153,fremont],
   [421816061,infinity],[421816062,infinity],

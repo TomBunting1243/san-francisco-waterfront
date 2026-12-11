@@ -175,7 +175,103 @@ export function addRinconRestaurant(b:Building,root:THREE.Group,windows:Window[]
       for(let j=1;j<5;j++)box(len-.014,.003,.005,0,floor+j*height/5,.018,'#a87759',g);
     }
   }
+  // Waterbar About gallery (gallery credit to Hardy Wilson, individual photos unsigned).
+  // 19729Waterbar_About_19 and 6128Waterbar_1378 show seven split windows,
+  // paired brick piers and three distinct uplight washes on the bay elevation.
+  // Fit the continuous window rhythm to the chord of OSM edges 3 and 4.
+  // The intermediate node departs by <.007 scene units. The roof keeps it.
+  function waterbarBay(){
+    const {g,len}=face(outline[3],outline[5]);
+    g.name='Waterbar promenade windows';
+    const pier=.084,pitch=(len-pier)/7,clear=pitch-pier;
+    const head=grade+6*m-.025,sill=floor+.022,rail=.35;
+    const iron='#403e3c',reveal='#844d3c';
+    // Close the recess behind the lower panes. Set the three existing
+    // window reflections behind the table silhouettes.
+    box(len,.034,.176,0,sill-.017,-.068,'#b8aba0',g);
+    box(len,.012,.171,0,head-.004,-.071,'#745744',g);
+    box(len,.026,.034,0,head+.011,.021,'#b59773',g);
+    box(len+.008,.006,.060,0,head+.025,.012,metal,g);
+    box(len,head-sill,.012,0,(head+sill)/2,-.156,'#38494c',g);
+    for(const side of [-1,1])box(.025,head-sill,.168,side*(len-.025)/2,(head+sill)/2,-.069,reveal,g);
+
+    // Bake the warm wash into the exposed brick only. The center joint and
+    // inner returns stay dark. No dynamic lights or new ground light field.
+    const brick=new THREE.BoxGeometry(.038,head-grade,.056);
+    const washed=new THREE.BoxGeometry(.038,head-grade,.056,1,5,1),pos=washed.attributes.position;
+    const light=new Uint8Array(pos.count*3);
+    for(let k=0;k<pos.count;k++){
+      if(washed.attributes.normal.getZ(k)<.9)continue;
+      const h=pos.getY(k)+(head-grade)/2;
+      const gain=.78/(1+(h/.095)**2);
+      light.set([255*gain,147*gain,48*gain],3*k);
+    }
+    washed.setAttribute('signLight',new THREE.BufferAttribute(light,3,true));
+    const globe=new THREE.IcosahedronGeometry(1,0);
+    const toWorld=new THREE.Matrix4().makeRotationY(angle+g.rotation.y)
+      .setPosition(g.position.clone().applyQuaternion(site.quaternion).add(site.position));
+    const top=new THREE.CylinderGeometry(.032,.032,.004,10);
+    for(let i=0;i<=7;i++){
+      const post=(i-3.5)*pitch,lit=i===1||i===3||i===7;
+      box(pier-.004,head-grade,.061,post,(head+grade)/2,-.015,reveal,g);
+      for(const side of [-1,1]){
+        const rib=part(lit?washed:brick,side<0?'#aa654d':'#b16b50',g);
+        rib.position.set(post+side*.023,(head+grade)/2,.002);
+        rib.name='Waterbar brick pier';
+      }
+      if(lit){
+        box(.031,.005,.017,post,grade+.0025,.042,iron,g);
+        const lens=box(.024,.0015,.011,post,grade+.0055,.042,'#ebcb8b',g);
+        lens.name='Waterbar grazer';lens.userData.signLight=[.96,.70,.32];
+      }
+      if(i===7)break;
+      const x=post+pitch/2;
+      const transom=box(clear,head-rail,.01,x,(head+rail)/2,.001,i%2?'#628187':'#55757d',g);
+      transom.name='Dining room glass';
+      transom.userData.signLight=[.073,.059,.046];
+      if(i%2===0)transom.userData.ferryWalkPool={radius:.64,strength:.52};
+      for(const y of [rail,.38,.41])
+        box(clear,y===rail?.012:.005,.019,x,y,.008,iron,g).name='Waterbar transom bar';
+      box(.008,head-sill,.023,x,(head+sill)/2,.009,iron,g).name='Waterbar central mullion';
+      box(clear,.006,.034,x,sill+.003,.001,iron,g);
+      for(const side of [-1,1])box(.006,head-sill,.026,x+side*(clear/2-.003),(head+sill)/2,.002,iron,g);
+      const back=box(pitch-.003,head-sill,.006,x,(head+sill)/2,-.147,i%2?'#455a5c':'#506469',g);
+      back.name='Waterbar dining backdrop';
+      back.userData.signLight=i%2?[.16,.092,.055]:[.096,.076,.069];
+      if(i%2===1){
+        const point=new THREE.Vector3(x-clear*.24,.262,-.141).applyMatrix4(toWorld);
+        windows.push({...point,ry:angle+g.rotation.y,w:clear*.39,h:.122});
+      }
+      // About 05, 10, 11 and 17 show teal seats, round tables and colored
+      // glass over the bar. Furniture spacing and pendant positions are inferred.
+      if(i===1){
+        box(clear,.056,.054,x,sill+.028,-.089,timber,g);
+        box(clear+.004,.006,.065,x,sill+.059,-.089,'#dec3a3',g).userData.signLight=[.34,.21,.10];
+        for(const [dx,y,r] of [[-.057,.295,.011],[-.037,.267,.014],[-.016,.314,.01],[.007,.279,.012],[.032,.254,.01],[.053,.305,.015]]){
+          const z=dx<0?-.078:-.099;
+          box(.0014,head-y,.0014,x+dx,(head+y)/2,z,iron,g);
+          const bead=part(globe,r>.011?'#da8b47':'#d6b474',g);
+          bead.position.set(x+dx,y,z);bead.scale.setScalar(r);
+          bead.name='Waterbar pendant';bead.userData.signLight=r>.011?[.95,.39,.09]:[.84,.64,.28];
+        }
+      }else{
+        const z=i%2?-.087:-.069;
+        const table=part(top,'#b88056',g);
+        table.position.set(x,sill+.044,z);table.name='Waterbar table';
+        table.userData.signLight=[.29,.14,.06];
+        box(.009,.042,.009,x,sill+.021,z,iron,g);
+        for(const side of [-1,1]){
+          const cx=x+side*.047;
+          box(.029,.006,.032,cx,sill+.026,z,'#326268',g);
+          box(.006,.029,.032,cx+side*.012,sill+.043,z,'#3a7779',g).userData.signLight=[.018,.052,.052];
+          for(const leg of [-1,1])box(.005,.023,.024,cx+leg*.011,sill+.0115,z,timber,g);
+        }
+      }
+    }
+  }
   for(let i=0;i<outline.length;i++){
+    if(!epic&&i===3){waterbarBay();continue;}
+    if(!epic&&i===4)continue;
     const a=outline[i],b=outline[(i+1)%outline.length];
     const axis=epic?1:0,cut=epic?-.15:-.445;
     if((a[axis]-cut)*(b[axis]-cut)<0){

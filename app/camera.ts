@@ -93,35 +93,93 @@ function boundPromenade(x:number,z:number){
   return {x:u,z:mainZ};
 }
 
-const pierMinX=26.91,pierMaxX=27.66;
+const pierEntryZ=-.115,pierExitZ=-.24;
+// Center-connected slices of the modeled Pier 7 guard, with .025 clearance
+// and a .20 maximum side grade across its concave shoulders. Store the
+// fitted stations here so the opening camera does not load the city map.
+const pierFocusSlices = [
+  [.02,27.104786,27.466258],
+  [5.450518,27.106702,27.465301],
+  [5.461710,27.104464,27.465299],
+  [6.16,26.964806,27.604957],
+  [6.17,26.966703,27.605139],
+  [6.880014,27.108706,27.463136],
+  [6.884154,27.108702,27.462308],
+  [13.580224,27.101678,27.453286],
+  [13.592368,27.099249,27.453270],
+  [14.45,26.927722,27.624796],
+] as const;
+function pierFocusX(x:number,z:number){
+  for(let i=1;i<pierFocusSlices.length;i++){
+    const [end,left,right]=pierFocusSlices[i];
+    if(z>end)continue;
+    const [start,prevLeft,prevRight]=pierFocusSlices[i-1];
+    const t=Math.max(0,(z-start)/(end-start));
+    return clampTo(x,prevLeft+t*(left-prevLeft),prevRight+t*(right-prevRight));
+  }
+  const [,left,right]=pierFocusSlices[pierFocusSlices.length-1];
+  return clampTo(x,left,right);
+}
 function boundPier(x:number,z:number){
-  return {x:clampTo(x,pierMinX,pierMaxX),z:clampTo(z,-.94,14.45)};
+  return {x:pierFocusX(x,z),z:clampTo(z,-.94,14.45)};
 }
 export function boundWaterfrontFocus(x:number,z:number){
   const main=boundPromenade(x,z),pier=boundPier(x,z);
   return Math.hypot(x-main.x,z-main.z)<=Math.hypot(x-pier.x,z-pier.z)?main:pier;
 }
 
-export function moveWaterfrontFocus(x:number,z:number,yaw:number,forward:number,strafe:number,dt:number){
+// A replacement focus has no travel history. Recognize points on the fitted
+// stem and legacy lateral head positions when initializing the branch.
+export function initialPierFocus(x:number,z:number){
+  return z>=pierEntryZ && z<=14.45 && (pierFocusX(x,z)===x ||
+    (z>boundPromenade(x,z).z && x>=26.91 && x<=27.66));
+}
+
+export function moveWaterfrontFocus(x:number,z:number,yaw:number,forward:number,strafe:number,dt:number,onPier:boolean){
   const distance=5.2*dt/Math.max(1,Math.hypot(forward,strafe));
   const dx=distance*(strafe*Math.cos(yaw)-forward*Math.sin(yaw));
   const dz=-distance*(forward*Math.cos(yaw)+strafe*Math.sin(yaw));
   const limit=Math.hypot(dx,dz);
-  // Crossing the mouth alongshore stays on the promenade. To enter,
-  // turn toward the bay while over the deck. Once aboard, allow the return.
-  const onDeck=x>=pierMinX && x<=pierMaxX;
-  const usePier=onDeck && (z>boundPromenade(x,z).z || dz>Math.abs(dx));
-  const constrain=usePier?boundWaterfrontFocus:boundPromenade;
-  const fit=(t:number)=>constrain(x+dx*t,z+dz*t);
+  let usePier=onPier;
+  if(!onPier && z+dz>=pierEntryZ && dz>Math.abs(dx)){
+    if(z>pierEntryZ){
+      // Alongshore travel can reach the aligned mouth before the turn.
+      usePier=z<=14.45 && pierFocusX(x,z)===x;
+    }else{
+      const crossingX=x+dx*(pierEntryZ-z)/dz;
+      usePier=crossingX>=27.065 && crossingX<=27.42;
+    }
+  }
+  const fit=(t:number)=>{
+    if(!usePier)return boundPromenade(x+dx*t,z+dz*t);
+    const end=boundPier(x+dx*t,z+dz*t);
+    // A 120 ms turn can cut across the inside rail even with both ends
+    // on timber. Project each crossed shoulder back to the endpoint, using
+    // .023 of the fitted .025 inset and retaining .002 at the rail.
+    for(const [station,left,right] of pierFocusSlices){
+      if(station<=Math.min(z,end.z)||station>=Math.max(z,end.z))continue;
+      const scale=(end.z-z)/(station-z);
+      end.x=clampTo(end.x,x+(left-.023-x)*scale,x+(right+.023-x)*scale);
+    }
+    return end;
+  };
+  const finish=(point:{x:number;z:number})=>({...point,onPier:onPier ? point.z>pierExitZ : usePier && point.z>=pierEntryZ});
   const next=fit(1);
-  if(Math.hypot(next.x-x,next.z-z)<=limit+1e-9)return next;
+  if(Math.hypot(next.x-x,next.z-z)<=limit+1e-9)return finish(next);
   // Following a diagonal boundary must not make a step faster than free travel.
   let lo=0,hi=1;
   for(let i=0;i<20;i++){
     const mid=(lo+hi)/2,point=fit(mid);
     if(Math.hypot(point.x-x,point.z-z)<=limit)lo=mid;else hi=mid;
   }
-  return fit(lo);
+  const point=fit(lo);
+  // An old outer-head focus can start outside the fitted lane. Recover
+  // over multiple frames if its sideways correction exceeds one step.
+  if(lo===0){
+    const gap=Math.hypot(point.x-x,point.z-z);
+    if(gap>limit)return finish({x:x+(point.x-x)*limit/gap,z:z+(point.z-z)*limit/gap});
+  }
+  return finish(point);
 }
 
 // The point is the centre of the street dial, at the outside of its bronze bezel.

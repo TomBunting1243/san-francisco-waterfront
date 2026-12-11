@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import survey from '../public/data/sightline-streets.json' with {type:'json'};
+import {createLandscape} from '../app/landscape.ts';
 import {addSurveyBlocks} from '../app/survey-blocks.ts';
 import {northWaterfrontGrade} from '../app/north-quay-grade.ts';
 
@@ -87,4 +88,47 @@ test('paint triangles follow the same grade as the asphalt and hit the photograp
     assert.equal(hits.length,1,'surface count at '+[u,v]);
     assert.equal(rgb.fromBufferAttribute(c,hits[0].face.a).getHexString(),colors[kind]??'899692','ortho pick '+[u,v]);
   }
+});
+
+const asphalt='899692',paint='d6d0b9';
+// Picks on the City orthophoto, including the two interrupted bars and the
+// independent cross-Embarcadero ladder and island throat.
+const controls=[
+  [196,22,paint],[246,22,paint],[317,22,paint],
+  [257,15,paint],[258,28,paint],[277,21,paint],[280,35,paint],
+  [201,22,asphalt],[251,22,asphalt],[322,22,asphalt],
+  [256,22,asphalt],[279,31,asphalt],
+  [328,14,'cac6b3'],[169,89,'e3dfcb'],[185,212,'e3dfcb'],
+];
+
+function checkPaint(meshes){
+  const ray=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+  const pigment=new T.Color();
+  const color=hit=>pigment.fromBufferAttribute(hit.object.geometry.attributes.color,hit.face.a).getHexString();
+  for(const [u,v,expected] of controls){
+    ray.ray.origin.set(80+u/112,1,-11+(660+v-.2*u)/112);
+    const [hit,...below]=ray.intersectObjects(meshes,false);
+    assert.ok(hit,'surface at '+[u,v]);
+    assert.equal(color(hit),expected,'first surface at '+[u,v]);
+    if(expected===paint){
+      const street=below.find(face=>color(face)===asphalt);
+      assert.ok(street&&Math.abs(hit.point.y-street.point.y-.003)<.00005,'asphalt directly beneath paint at '+[u,v]);
+    }
+  }
+}
+
+test('the Chestnut–Sansome longitudinal ladder fills the exposed stripe controls',()=>{
+  const group=new T.Group();
+  addSurveyBlocks(geometry=>{
+    const mesh=new T.Mesh(geometry);
+    group.add(mesh);
+    return mesh;
+  });
+  checkPaint([group.getObjectByName('Northern Embarcadero street and pier approaches')]);
+});
+
+test('the packed ladder preserves gaps, curb and independent crosswalk paint',()=>{
+  const {architectureChunks}=createLandscape();
+  const bounds=new T.Box3(new T.Vector3(81,0,-6),new T.Vector3(83,1,-3));
+  checkPaint(architectureChunks.filter(mesh=>mesh.geometry.boundingBox.intersectsBox(bounds)));
 });

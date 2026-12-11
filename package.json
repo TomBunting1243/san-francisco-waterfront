@@ -12,8 +12,8 @@
     "preview": "vite preview",
     "poster": "node --experimental-strip-types scripts/render-city-poster.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "check": "npm run typecheck && npm test"
+    "test": "node --experimental-strip-types --test --test-concurrency=2 tests/*.test.mjs",
+    "check": "npm run typecheck && node scripts/catalog-city-references.mjs --check && npm test"
   },
   "dependencies": {
     "react": "19.2.6",

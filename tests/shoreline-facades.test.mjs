@@ -5,6 +5,7 @@ import {FontLoader} from 'three/addons/loaders/FontLoader.js';
 import fontData from '../app/harbor-font.json' with {type:'json'};
 import {createRememberedWaterfront} from '../app/remembered-waterfront.ts';
 import {mappedBuildings} from '../app/sf-map.ts';
+import {bakeRigidChunk} from '../app/city-blocks.ts';
 import {hasShorelineFacade,shorelineFacade} from '../app/shoreline-facades.ts';
 import {architectureProfile} from '../app/reference-architecture.ts';
 
@@ -143,15 +144,30 @@ test('the Hills coffee crown and paired waterfront offices keep distinct night e
   assert.equal(crown.windows.length,8);
   for(const face of crown.root.children.filter(o=>o.isGroup)){
     const glass=face.getObjectsByProperty('name','Recessed sash glazing');
-    assert.equal(glass.length,2);
+    assert.equal(glass.length,4);
     assert.ok(glass.every(sash=>sash.userData.signLight));
     const returns=face.children.filter(m=>m.userData.signLight&&!glass.includes(m));
-    assert.equal(returns.length,22);
+    assert.equal(returns.length,44);
     for(const m of returns){
       m.geometry.computeBoundingBox();
       assert.ok(m.geometry.boundingBox.min.y>tower.h-.18,'illuminated return lies within the crown');
     }
-    assert.ok(!face.getObjectByName('Punched masonry facade').userData.signLight);
+    const wall=face.getObjectByName('Punched masonry facade');
+    assert.ok(!wall.userData.signLight);
+    const geo=bakeRigidChunk('Hills crown',[wall],new THREE.MeshStandardMaterial()).geometry;
+    const light=geo.getAttribute('signLight'),{position,normal}=wall.geometry.attributes;
+    let warm=0;
+    for(let j=0;j<position.count;j++){
+      const r=light.getX(j),green=light.getY(j),blue=light.getZ(j);
+      if(Math.abs(normal.getZ(j))>.01||position.getY(j)<2.59||position.getY(j)>2.88){
+        assert.equal(r+green+blue,0,'flat brick, eaves and lower slots remain dark');
+      }else{
+        assert.ok(r>green&&green>blue);
+        assert.ok(position.getZ(j)<.01?r>.6:r<.13,'return brightens toward the inner edge');
+        warm++;
+      }
+    }
+    assert.ok(warm>100);
   }
   const facade=shorelineFacade(plant,neighbors,'#a7806a');
   const offices=facade.windows.filter(p=>p.nightMinimum);
@@ -170,4 +186,70 @@ test('the Hills coffee crown and paired waterfront offices keep distinct night e
   const palomino=shorelineFacade(hillsBuildings.find(b=>b.id===-345),neighbors,'#aaa');
   assert.ok(palomino.windows.every(p=>p.nightMinimum===undefined));
   palomino.root.traverse(m=>assert.equal(m.userData.signLight,undefined));
+});
+
+test('the Hills tower has four narrow recessed arches above two dark slots on each face',()=>{
+  const tower=mappedBuildings.find(b=>b.id===944986473);
+  const {root}=shorelineFacade(tower,[...hillsBuildings,tower],'#a7806a');
+  root.updateMatrixWorld(true);
+  for(let i=0;i<4;i++){
+    const face=root.children.find(o=>o.isGroup&&Math.abs(o.position.x-(tower.p[i][0]+tower.p[i+1][0])/2)<1e-5);
+    const w=Math.hypot(tower.p[i][0]-tower.p[i+1][0],tower.p[i][1]-tower.p[i+1][1]);
+    const first=(x,y)=>rayFrom(face,x*w,y).intersectObject(face)[0];
+    for(const x of [-.225,-.075,.075,.225]){
+      for(const y of [2.63,2.77,2.845]){
+        const hit=first(x,y);
+        assert.equal(hit.object.name,'Recessed sash glazing');
+        assert.ok(Math.abs(hit.distance-1.038)<.00001);
+      }
+      assert.equal(first(x,2.48).object.name,Math.abs(x)>.2?'Hills tower shaft slot':'Punched masonry facade');
+    }
+    for(const x of [-.3,-.15,0,.15,.3])assert.equal(first(x,2.73).object.name,'Punched masonry facade');
+  }
+});
+
+test('four pitched Hills roof planes close above the shaft and carry a central mast',()=>{
+  const tower=mappedBuildings.find(b=>b.id===944986473);
+  const {root}=shorelineFacade(tower,[...hillsBuildings,tower],'#a7806a');
+  root.updateMatrixWorld(true);
+  const down=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,5,z),new THREE.Vector3(0,-1,0)).intersectObject(root)[0];
+  const [cx,cz]=[-44.411,-6.821];
+  for(let i=0;i<4;i++){
+    const [x,z]=tower.p[i], [u,v]=tower.p[i+1];
+    for(const f of [.2,.5,.9]){
+      const hit=down(cx+f*((x+u)/2-cx),cz+f*((z+v)/2-cz));
+      assert.equal(hit.object.name,'Hills tower tiled hip');
+      assert.ok(Math.abs(hit.point.y-(3+.24*(1-f)))<.008);
+      assert.ok(hit.face.normal.y>.8&&hit.face.normal.y<.97);
+    }
+  }
+  const cap=down(cx,cz);
+  assert.ok(Math.abs(cap.point.y-3.798)<.005);
+});
+
+test('paired night panels stay behind the four openings and the masonry between them',()=>{
+  const tower=mappedBuildings.find(b=>b.id===944986473);
+  const {root,windows}=shorelineFacade(tower,[...hillsBuildings,tower],'#a7806a');
+  const panel=new THREE.PlaneGeometry(1,1);
+  for(const p of windows){
+    const glass=new THREE.Mesh(panel);
+    glass.name='Night light panel';
+    glass.position.set(p.x,p.y,p.z);
+    glass.scale.set(p.w,p.h,1);glass.rotation.y=p.ry;
+    root.add(glass);
+  }
+  root.updateMatrixWorld(true);
+  for(const face of root.children.filter(o=>o.isGroup)){
+    const wall=face.getObjectByName('Punched masonry facade');
+    wall.geometry.computeBoundingBox();
+    const w=wall.geometry.boundingBox.getSize(new THREE.Vector3()).x;
+    for(const x of [-.225,-.075,.075,.225]){
+      const first=rayFrom(face,w*x,2.72).intersectObject(root)[0];
+      assert.equal(first.object.name,'Night light panel');
+      assert.ok(Math.abs(first.distance-1.037)<.00001);
+    }
+    for(const x of [-.15,0,.15]){
+      assert.equal(rayFrom(face,x*w,2.72).intersectObject(root)[0].object,wall);
+    }
+  }
 });

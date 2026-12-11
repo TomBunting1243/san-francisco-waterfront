@@ -607,7 +607,7 @@ test('waterfront signs face the appropriate façades at the mapped sites',async(
   const {harborBuilding,smallHarborBuildings}=await import('../app/harbor-architecture.ts');
   const font=new FontLoader().parse(fontData);
   const position=new THREE.Vector3(),normal=new THREE.Vector3();
-  assert.deepEqual(smallHarborBuildings.map(b=>b.id).sort((a,b)=>a-b),[104600008,124659443,1181064591,1181064592,1181064594]);
+  assert.deepEqual(smallHarborBuildings.map(b=>b.id).sort((a,b)=>a-b),[91913151,104600008,124659443,1181064591,1181064592,1181064594]);
   for(const [id,label] of [[104600008,'HI DIVE'],[124659443,"RED'S JAVA HOUSE"],[186071977,'PIER 24'],[104599978,'PIER 26'],[104599994,'PIER 28']]){
     const b=sfMap.buildings.find(b=>b.id===id);
     const {root}=harborBuilding(b,font);

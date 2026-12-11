@@ -1,5 +1,8 @@
 import {artistRackGround,upperPlazaY} from './plaza-levels.ts';
 import * as THREE from 'three';
+import {addMarketExchange,exchangePitch} from './market-exchange.ts';
+import {marketFigure} from './market-figures.ts';
+import {marketDrape,marketFly} from './market-fabric.ts';
 import {ferryHallFloor} from './ferry-portico-access.ts';
 import {ferryTreeWalkHeight} from './ferry-tree-walks.ts';
 
@@ -85,37 +88,53 @@ export function createFerryMarket(){
   const root=new THREE.Group();root.name='Ferry Plaza farmers market and Market Street artists';
   const paint=new THREE.MeshStandardMaterial({roughness:.92});
   const pyramid=new THREE.ConeGeometry(Math.SQRT1_2,1,4,1,false,Math.PI/4);
-  function batch(name:string,geometry:THREE.BufferGeometry,capacity:number){
-    const mesh=new THREE.InstancedMesh(geometry,paint,capacity);
+  function batch(name:string,geometry:THREE.BufferGeometry,capacity:number,material=paint){
+    const mesh=new THREE.InstancedMesh(geometry,material,capacity);
     mesh.name=name;mesh.count=0;mesh.visible=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     root.add(mesh);return mesh;
   }
   const boxes=batch('Market furniture, frames and clothing',new THREE.BoxGeometry(),2400);
   const roofs=batch('Raised and folded market canvas',pyramid,sites.length);
   const rounds=batch('Market people, produce and trolley wheels',new THREE.IcosahedronGeometry(.5,0),1200);
+  const fabric=new THREE.MeshStandardMaterial({roughness:.96,vertexColors:true,side:THREE.DoubleSide});
+  const pitches=sites.filter(s=>s.section==='front').length;
+  const flies=batch('Front market canvas and folding frame',marketFly(),pitches,fabric);
+  const drapes=batch('Front market counter cloth',marketDrape(),pitches,fabric);
   rounds.geometry.computeBoundingBox();
   const wheelRadius=.019*rounds.geometry.boundingBox!.max.y;
-  const batches=[boxes,roofs,rounds],dummy=new THREE.Object3D(),colors=new Map<string,THREE.Color>();
+  const batches=[boxes,roofs,rounds,flies,drapes],dummy=new THREE.Object3D(),colors=new Map<string,THREE.Color>();
   let lastSample=NaN,lastState='',revision=0;
   let activity={front:0,rear:0,artist:0};
-  function update(epoch:number,still=false){
+  let poseExchange:((seconds:number)=>void)|undefined,lastSeconds=0;
+  function update(epoch:number,still=false,seconds=0){
+    // Civil time controls attendance. Actor time also runs with a fixed
+    // daylight selection and stops on pause or reduced motion.
+    function animate(){
+      if(poseExchange&&!still&&seconds!==lastSeconds){
+        poseExchange(seconds);lastSeconds=seconds;revision++;
+      }
+      return revision;
+    }
     // Quiet scenes hold a tableau; periodic time checks still catch trading
     // boundaries. Stable schedules reuse the same instance buffers.
     const quantum=still?300000:1000,sample=Math.floor(epoch/quantum)*quantum;
-    if(sample===lastSample)return revision;
+    if(sample===lastSample)return animate();
     lastSample=sample;
     const schedule=ferryMarketSchedule(new Date(sample));
     const key=[schedule.front,schedule.rear,schedule.artist].join(',');
-    if(key===lastState)return revision;
+    if(key===lastState)return animate();
     lastState=key;activity=schedule;revision++;
+    poseExchange=undefined;
+    if(schedule.front<1)lastSeconds=0;
+    else if(!still)lastSeconds=seconds;
     for(const mesh of batches)mesh.count=0;
     for(const [i,site] of sites.entries()){
       const artist=site.section==='artist',printCounter=site.art==='prints';
       const phase=clamp((schedule[site.section]-(i%5)*.018)/(1-(i%5)*.018));
       if(phase<=0)continue;
-      function shape(mesh:THREE.InstancedMesh,x:number,y:number,z:number,w:number,h:number,d:number,color:string,rz=0,rx=0){
+      function shape(mesh:THREE.InstancedMesh,x:number,y:number,z:number,w:number,h:number,d:number,color:string,rz=0,rx=0,ry=0){
         dummy.position.set(site.x+(site.turn?z:x),site.floor+y,site.z+(site.turn?-x:z));
-        dummy.scale.set(w,h,d);dummy.rotation.set(rx,site.turn?Math.PI/2:0,rz,'YXZ');
+        dummy.scale.set(w,h,d);dummy.rotation.set(rx,site.turn?Math.PI/2:ry,rz,'YXZ');
         dummy.updateMatrix();mesh.setMatrixAt(mesh.count,dummy.matrix);
         let tint=colors.get(color);if(!tint)colors.set(color,tint=new THREE.Color(color));
         mesh.setColorAt(mesh.count++,tint);
@@ -181,11 +200,18 @@ export function createFerryMarket(){
           }else shape(boxes,x+side*.016,ground+.058,z-.003,.008,.034,.009,coat,side*.18);
         }
       }
+      // Only the existing stationary pair at the middle-entrance produce
+      // pitch steps in. During packing they retrace the approach to the cart.
+      const fruitStand=front&&site.stall==='produce';
+      const whiteTent=fruitStand||(front&&site.stall==='flowers');
+      const exchange=fruitStand&&site.x===exchangePitch&&phase>=.88;
+      const staffed=whiteTent&&!exchange&&phase>=.88;
       const counterShift=printCounter ? .05 : 0;
       if(printCounter&&phase>.87){
         person(.030,-.003+counterShift,'#536c70',-1);
         person(0,-.104+counterShift,'#a96550',1);
-      }else person(workerX,workerZ,coats[i%4]);
+      }else if(staffed)marketFigure({boxes,rounds,shape,rise},i,workerX,workerZ,fruitStand?'produce':'flowers',loadingZ);
+      else if(!exchange)person(workerX,workerZ,coats[i%4]);
       const lift=range(phase,.23,.58),spread=range(phase,.33,.62);
       const frame=.035+.095*lift;
       const openSpan=artist?(printCounter ? .18 : .156):.19;
@@ -207,11 +233,19 @@ export function createFerryMarket(){
         for(const dx of [-1,1])for(const dz of [-1,1]){
           const x=dx*width*.47,z=dz*depth*.47;
           support(x,z,frame);
+          if(whiteTent&&phase>=.88){
+            const foot=contact(x,z,.005,.004);
+            shape(boxes,x,foot+.0008,z,.010,.0016,.008,'#767e76');
+            shape(boxes,x,foot+.006,z,.0055,.010,.0055,'#abaea3');
+            shape(boxes,x,frame-.064,z,.0044,.004,.0044,'#92978d');
+          }
         }
         const height=.022+(artist ? .012 : .032)*spread;
-        shape(roofs,0,frame+height/2,0,width,height,depth,cloth);
-        for(const dz of [-1,1])shape(boxes,0,frame-.007,dz*depth*.49,width,.014,.002,cloth);
-        for(const dx of [-1,1])shape(boxes,dx*width*.49,frame-.007,0,.002,.014,depth,cloth);
+        shape(whiteTent?flies:roofs,0,frame+height/2,0,width,height,depth,cloth);
+        if(!whiteTent){
+          for(const dz of [-1,1])shape(boxes,0,frame-.007,dz*depth*.49,width,.014,.002,cloth);
+          for(const dx of [-1,1])shape(boxes,dx*width*.49,frame-.007,0,.002,.014,depth,cloth);
+        }
       }
       const unfold=range(phase,.36,.65),tableY=.025+.027*unfold;
       if(phase>.22){
@@ -227,9 +261,15 @@ export function createFerryMarket(){
       if(site.section==='front'&&displayed){
         const cover=site.stall==='info'||site.stall==='tasting'?cloth:tablecloth[i%4];
         const tableWidth=width*.87;
-        shape(boxes,0,tableY+.0045,-.031,tableWidth,.002,.056,cover);
-        shape(boxes,0,tableY-.018,-.058,tableWidth,.041,.002,cover);
-        for(const x of [-1,1])shape(boxes,x*tableWidth*.49,tableY-.018,-.031,.002,.041,.056,cover);
+        if(whiteTent){
+          shape(drapes,0,tableY+.0055,-.031,tableWidth,.048,.056,cover);
+          // A spring clip joins the laminated card to the post.
+          shape(boxes,-width*.47,.106,-span*.475,.005,.006,.006,'#837660');
+        }else{
+          shape(boxes,0,tableY+.0045,-.031,tableWidth,.002,.056,cover);
+          shape(boxes,0,tableY-.018,-.058,tableWidth,.041,.002,cover);
+          for(const x of [-1,1])shape(boxes,x*tableWidth*.49,tableY-.018,-.031,.002,.041,.056,cover);
+        }
         // Laminated seller cards hang on the posts. The program desks set out
         // market maps and recipes. No lettering or photo textures are needed.
         shape(boxes,-width*.47,.091,-span*.475,.025,.032,.002,'#e7d7ad');
@@ -360,17 +400,64 @@ export function createFerryMarket(){
             for(const side of [-1,1])shape(boxes,x+side*binWidth*.47,y+.0115,z,.003,.010,binDepth,'#b99970');
             shape(boxes,x,y+.0095,z-binDepth/2,binWidth,.006,.003,'#bd9a6a');
           }
+          if(fruitStand){
+            // Corner battens over the slatted front and one clipped card
+            // per outside bin. Keep the center clear for both pairs of hands.
+            for(const side of [-1,1])
+              shape(boxes,x+side*.029,y+.005,z-.0235,.004,.021,.002,'#ad8c64');
+            if(k!==1&&carried===1){
+              const tagX=x+((i+2*k)%5-2)*.005;
+              shape(boxes,tagX,y+.012,z-.024,.018,.009,.0015,'#e8ddbf',0,-.17);
+              shape(boxes,tagX,y+.014,z-.0254,.012,.0015,.0008,'#9c9b78',0,-.17);
+              shape(boxes,tagX,y+.009,z-.0245,.004,.005,.0025,'#736e59');
+            }
+          }
+          if(exchange&&k===1){
+            // Seat the fruit on the back row of the settled center bin.
+            // Both icosahedra have a horizontal ridge at their Y extremum.
+            const rest=new THREE.Vector3(x,y+.012+(.016+.014)*rounds.geometry.boundingBox!.max.y,z+.006);
+            const approach=phase<1?{progress:range(phase,.88,.98),sellerX:workerX,sellerZ:loadingZ}:undefined;
+            const pose=addMarketExchange(boxes,rounds,{x:site.x,y:site.floor,z:site.z},rest,lastSeconds,approach);
+            if(phase===1)poseExchange=pose;
+          }
           const distant=site.section==='rear';
-          for(let j=0;j<(distant?3:6);j++)
-            shape(rounds,x+(j%3-1)*binWidth*.27,y+.012,z+(distant?(j%2-.5)*.007:j<3?-.006:.006),
-              binWidth*(distant?.36:.29),site.stall ? .016 : .009,distant?.021:.013,produce[(i+k)%4]);
+          for(let j=0;j<(distant?3:6);j++){
+            const tone=(i+k)%4;
+            if(fruitStand){
+              // Offset each row by a stable fraction of its spacing. The
+              // middle rear fruit remains the exact exchange support.
+              const key=(i*5+k*3+j*7)%11,center=k===1&&j===4;
+              // Rest each extra piece across two equal-height ridges,
+              // alternating the side of the pair along the row.
+              const side=(i+k*3)%4<2?-1:1;
+              const pair=k!==1&&(j===4||j===4+side);
+              const dx=(j%3-1)*.017+(center||pair?0:(key%3-1)*.0013);
+              const dz=(j<3?-.006:.006)+(center||pair?0:(key%5-2)*.0006);
+              const h=center ? .016 : pair ? .014 : .013+(key%5)*.00145;
+              const color=center||key%3?produce[tone]:['#c07048','#91a05b','#d8ac68','#b67a56'][tone];
+              const seat=y+.012+(h-.016)*rounds.geometry.boundingBox!.max.y;
+              shape(rounds,x+dx,seat,z+dz,center||pair ? .01856 : .015+(key%4)*.0014,h,.013,color);
+              if(pair&&j===4&&carried===1){
+                const top=seat+(h+.013)*rounds.geometry.boundingBox!.max.y;
+                const topX=x+side*.0085;
+                shape(rounds,topX,top,z+dz,.016,.013,.014,produce[tone]);
+                if((i+k)%3!==1)shape(rounds,topX+side*.003,top+.0058,z+dz,.012,.003,.006,'#75804e',side*.25);
+              }
+            }else shape(rounds,x+(j%3-1)*binWidth*.27,y+.012,z+(distant?(j%2-.5)*.007:j<3?-.006:.006),
+              binWidth*(distant?.36:.29),site.stall ? .016 : .009,distant?.021:.013,produce[tone]);
+          }
         }
       }
-      if(phase>.87&&i%3===0)person(-.030,-.115,coats[(i+2)%4]);
+      if(!exchange&&phase>.87&&i%3===0){
+        if(staffed)marketFigure({boxes,rounds,shape,rise},i,-.030,-.115,'shopper');
+        else person(-.030,-.115,coats[(i+2)%4]);
+      }
     }
     for(const mesh of batches){
       mesh.visible=mesh.count>0;
       if(mesh.visible){
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
         mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor!.needsUpdate=true;mesh.computeBoundingSphere();
       }
     }

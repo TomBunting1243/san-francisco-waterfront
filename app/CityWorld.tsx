@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { landmarks, type Landmark } from './landmarks';
 import {harborConditionsAt,refreshHarborTide} from './harbor-conditions';
 import { harborWash, directSunVisibility, harborSunDirection, pacificLighting } from './lighting';
@@ -15,12 +15,14 @@ import { streetcarPose } from './streets';
 import {ambientStreetcarCall,washingtonDoorOpening} from './washington-call';
 import {setVesselLightingPhase} from './vessel-lighting';
 import {setVehiclePaintLight} from './street-vehicles';
+import {attachWalkPad} from './walk-pad';
+import type {WalkPoint,WalkGround} from './waterfront-walk';
 import type { RideMode } from './driver-rides';
 import {createRideClock,type Ride} from './ride-playback';
 import {updateTreeBatches} from './tree-batches';
 import {cinematicOrbit} from './cinematic-camera';
 import type {CinematicOpening} from './cinematic-player';
-import { clockArrivalFrame,clockArrivalFraming,openingCamera, openingLens, openingYaw, orbitOffset, dampCameraAxis, moveWaterfrontFocus } from './camera';
+import { clockArrivalFrame,clockArrivalFraming,openingCamera, openingLens, openingYaw, orbitOffset, dampCameraAxis, initialPierFocus, moveWaterfrontFocus } from './camera';
 import { harborStars, starVisibility } from './sky';
 import {updateFremontHallPassenger} from './fremont-hall-passenger';
 import {updateFremontPassenger} from './fremont-plaza-passengers';
@@ -42,7 +44,7 @@ const seatMaxZoom=4;
 const clampSeatLens=(zoom:number)=>Math.min(seatMaxZoom,Math.max(1,zoom));
 const clampTilt=(angle:number)=>Math.min(.72,Math.max(-.095,angle));
 
-export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[], overlay, fallback, conditions, ride=null, onRideEnd, cinematic }: { onVisit?: (landmark: Landmark) => void; variant?: 'harbor'|'street'|'plaza'; passerbyLines?: readonly string[]; overlay?: ReactNode; fallback?: ReactNode; conditions?: CityConditions; ride?:Ride|null; onRideEnd?:()=>void;cinematic?:CinematicOpening }) {
+export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[], overlay, fallback, conditions, walking=false, ride=null, onRideEnd, cinematic }: { onVisit?: (landmark: Landmark) => void; variant?: 'harbor'|'street'|'plaza'; passerbyLines?: readonly string[]; overlay?: ReactNode; fallback?: ReactNode; conditions?: CityConditions; walking?:boolean; ride?:Ride|null; onRideEnd?:()=>void;cinematic?:CinematicOpening }) {
   const streetView=variant!=='harbor',enableRides=!!onRideEnd;
   const mount = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
@@ -63,10 +65,12 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
   const changeZoom=(amount:number)=>setZoom(value=>clampZoom(value*Math.exp(amount)));
   const [status, setStatus] = useState<'loading' | 'ready' | 'fallback'>('loading');
   const [loadStage,setLoadStage]=useState(0);
-  const [renderedRide,setRenderedRide]=useState<RideMode|null>(null);
+  const [renderedRide,setRenderedRide]=useState<RideMode|'walk'|null>(null);
+  const [walkBoundary,setWalkBoundary]=useState(false);
   const [rideError,setRideError]=useState('');
-  const [passengerLens,setPassengerLens]=useState({mode:ride?.mode,zoom:1});
-  if(passengerLens.mode!==ride?.mode)setPassengerLens({mode:ride?.mode,zoom:1});
+  const headMode=walking?'walk':ride?.mode;
+  const [passengerLens,setPassengerLens]=useState({mode:headMode,zoom:1});
+  if(passengerLens.mode!==headMode)setPassengerLens({mode:headMode,zoom:1});
   const changeSeatZoom=(amount:number)=>setPassengerLens(previous=>({...previous,zoom:clampSeatLens(previous.zoom*Math.exp(amount))}));
   const seatLook=useRef({yaw:0,pitch:0});
   const settings = useRef({ paused, zoom, seatZoom:1, tilt: 0, yaw: openingCamera.yaw });
@@ -75,15 +79,25 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
   const resetTravel=useRef(()=>{});
   const reviewHomeYaw=useRef<number|null>(null);
   const wake = useRef<()=>void>(()=>{});
+  const padMotion=useRef({forward:0,strafe:0});
+  const bindWalkPad=useCallback((pad:HTMLDivElement|null)=>{
+    if(pad)return attachWalkPad(pad,(forward,strafe)=>{
+      padMotion.current={forward,strafe};
+      wake.current();
+    });
+  },[]);
   const reducedMotion = useRef(false);
+  const walkRef=useRef(walking);
   const rideRef=useRef(ride),endRideRef=useRef(onRideEnd);
   const applyRide=useRef<(ride:Ride|null)=>void>(()=>{});
   useEffect(()=>{
     applyRide.current(ride);
+    walkRef.current=walking;
+    if(walking)mount.current?.focus({preventScroll:true});
     rideRef.current=ride;
     endRideRef.current=onRideEnd;
     wake.current();
-  },[ride,onRideEnd]);
+  },[ride,onRideEnd,walking]);
   const minutes=conditions?.minutes, weather=conditions?.weather;
   const conditionsRef=useRef<CityConditions>({minutes,weather});
   const applyConditions=useRef<()=>void>(()=>{});
@@ -115,7 +129,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       if(disposed)return;
       let renderer: InstanceType<typeof THREE.WebGLRenderer>;
       try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: streetView ? 'default' : 'high-performance' }); }
-      catch { if(rideRef.current)endRideRef.current?.();setStatus('fallback');return; }
+      catch { if(rideRef.current||walkRef.current)endRideRef.current?.();setStatus('fallback');return; }
       teardown=()=>{renderer.dispose();renderer.domElement.remove();};
       // Overlap the municipal survey download with the staged waterfront bake.
       // The first waterfront frame never waits for this optional module.
@@ -145,6 +159,10 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       let previousPlatformTime=NaN;
       let rideClock:ReturnType<typeof createRideClock>|undefined;
       let rideMode:RideMode|null=null,rideSeconds=0,rideEnded=false,actorSeconds=0;
+      let walkingNow=false,atWalkBoundary=false,presentedWalk=false;
+      let walkPosition:WalkPoint|undefined,walkGround:WalkGround|undefined;
+      let walkModule:typeof import('./waterfront-walk')|undefined,loadingWalk=false;
+      const firstPerson=()=>!!rideRef.current||walkRef.current;
       scene.add(camera);
       const ambient = new THREE.HemisphereLight('#d5e5f2','#99a6b5',2.1); scene.add(ambient);
       const sun = new THREE.DirectionalLight('#fff0d2',3.2); sun.position.set(-30,55,28); sun.castShadow=true;
@@ -222,24 +240,27 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       const clockCapture=/^city-clock/.test((window as Window & {cityPosterCapture?:string}).cityPosterCapture??'');
       const startYaw=openingYaw(host.clientWidth,host.clientHeight);settings.current.yaw=startYaw;
       const target = new THREE.Vector3(...openingCamera.target);
+      let onPier=initialPierFocus(target.x,target.z);
       let shotTime=-1,shotWidth=0,shotHeight=0;
       let shotOrbit:ReturnType<typeof cinematicOrbit>|undefined;
       const clearKeys=()=>{travelKeys.current.clear();tapKeys.current.clear();};
       resetTravel.current=()=>{
         clearKeys();cinematic?.skipToEnd();updateShot();
-        target.fromArray(shotOrbit?.target??openingCamera.target);requestFrame();
+        target.fromArray(shotOrbit?.target??openingCamera.target);
+        onPier=initialPierFocus(target.x,target.z);requestFrame();
       };
       const releaseKey=(event:KeyboardEvent)=>{travelKeys.current.delete(event.key.toLowerCase());};
       window.addEventListener('keyup',releaseKey);window.addEventListener('blur',clearKeys);
       const cameraAxes={yaw:{value:startYaw,velocity:0},tilt:{value:0,velocity:0},zoom:{value:1,velocity:0}};
       function updateShot(){
-        if(!cinematic)return;
+        if(!cinematic || rideRef.current)return;
         const t=cinematic.progress();
         if(t===shotTime&&width===shotWidth&&height===shotHeight)return;
         shotTime=t;shotWidth=width;shotHeight=height;
         const next=cinematicOrbit(cinematic.shot,t,width,height);
         const previous=shotOrbit?.target??openingCamera.target;
         target.x+=next.target[0]-previous[0];target.y+=next.target[1]-previous[1];target.z+=next.target[2]-previous[2];
+        if(next.target[0]!==previous[0] || next.target[2]!==previous[2])onPier=initialPierFocus(target.x,target.z);
         const delta=next.yaw-(shotOrbit?.yaw??startYaw);
         settings.current.yaw+=delta;cameraAxes.yaw.value+=delta;
         reviewHomeYaw.current=next.yaw;shotOrbit=next;
@@ -268,6 +289,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       const coastalHorizon=new THREE.Color(),stratusHorizon=new THREE.Color();
       const weatherTarget=new THREE.Vector4(0,0,0,465),weatherNow=weatherTarget.clone();
       const windTarget=new THREE.Vector2(.188,.982);
+      const flagFrustum=new THREE.Frustum(),flagProjection=new THREE.Matrix4();
       const flagDownwind=new THREE.Vector2(-windTarget.x,-windTarget.y);
       let flagHeading=Math.atan2(flagDownwind.y,flagDownwind.x),targetFlagHeading=flagHeading;
       let flagWindKph=16,targetFlagWindKph=16,flagPhase=0,cloudClock=0;
@@ -351,7 +373,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         selectedFerry.current=i;
         let label='';
         if(i>=0){
-          const p=ferryPose(elapsed,i,ferryClock);
+          const p=ferryPose(actorSeconds,i,ferryClock,elapsed);
           label=routeLabel(i,p);
           setFocus(null);
         }
@@ -417,8 +439,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       let pair:{distance:number;midY:number;zoom:number;tilt:number;intent:'pending'|'lens'|'tilt'}|null=null;
       function beginPair(a:Contact,b:Contact){
         pair={distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)),midY:(a.clientY+b.clientY)/2,
-          zoom:rideRef.current?settings.current.seatZoom:settings.current.zoom,tilt:cameraAxes.tilt.value,intent:'pending'};
-        wasPinch=true;pointer.down=false;
+          zoom:firstPerson()?settings.current.seatZoom:settings.current.zoom,tilt:cameraAxes.tilt.value,intent:'pending'};
+        wasPinch=true;pointer.down=false;setFocus(null);
       }
       function movePair(a:Contact,b:Contact){
         if(!pair)return;
@@ -426,11 +448,11 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const spread=Math.abs(distance-pair.distance),travel=(a.clientY+b.clientY)/2-pair.midY;
         if(pair.intent==='pending'){
           if(spread>=4 && spread>=Math.abs(travel)*.7)pair.intent='lens';
-          else if(!rideRef.current&&Math.abs(travel)>=10 && Math.abs(travel)>spread*1.7)pair.intent='tilt';
+          else if(!firstPerson()&&Math.abs(travel)>=10 && Math.abs(travel)>spread*1.7)pair.intent='tilt';
         }
         if(pair.intent==='lens'){
           const lens=pair.zoom*distance/pair.distance;
-          if(rideRef.current)setPassengerLens(previous=>({...previous,zoom:clampSeatLens(lens)}));
+          if(firstPerson())setPassengerLens(previous=>({...previous,zoom:clampSeatLens(lens)}));
           else setZoom(clampZoom(lens));
         }
         if(pair.intent==='tilt')settings.current.tilt=clampTilt(pair.tilt+travel/height);
@@ -440,7 +462,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       const raycaster=new THREE.Raycaster(), mouse=new THREE.Vector2();
       function pick(e:PointerEvent){const rect=host.getBoundingClientRect();mouse.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);raycaster.setFromCamera(mouse,camera);return raycaster.intersectObjects(world.hitTargets)[0]?.object.userData.landmark as Landmark|undefined;}
       function zoomHere(){
-        if(rideRef.current){seatLook.current.yaw=0;seatLook.current.pitch=0;requestFrame();return;}
+        if(firstPerson()){seatLook.current.yaw=walkRef.current&&walkModule?walkModule.walkEntryYaw:0;seatLook.current.pitch=0;requestFrame();return;}
         if(streetView)return;
         conversation=null;setSpeech(null);setZoom(value=>clampZoom(value*1.65));setFocus(null);wake.current();
       }
@@ -458,8 +480,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       const resizeObserver=new ResizeObserver(resize); resizeObserver.observe(host); resize();
       const onDown=(e:PointerEvent)=>{
         if(streetView||e.button!==0)return;
-        if(rideRef.current){
-          if(!e.isPrimary){lookDrag=null;return;}
+        if(firstPerson()){
+          if(!e.isPrimary&&!walkRef.current){lookDrag=null;return;}
           lookDrag={id:e.pointerId,x:e.clientX,y:e.clientY,...seatLook.current};
           host.setPointerCapture(e.pointerId);host.focus({preventScroll:true});
           return;
@@ -475,7 +497,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       };
       const onMove=(e:PointerEvent)=>{
         if(streetView)return;
-        if(rideRef.current){
+        if(firstPerson()){
           if(lookDrag?.id===e.pointerId){
             const scale=Math.PI/Math.max(320,Math.min(width,height));
             seatLook.current.yaw=lookDrag.yaw+(e.clientX-lookDrag.x)*scale;
@@ -500,35 +522,37 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
       // One finger scrolls the page vertically. A two-finger gesture locks to a lens
       // change or a vertical tilt so incidental drift during a pinch cannot re-aim it.
       const onTouchStart=(e:TouchEvent)=>{
-        if(streetView||e.touches.length!==2)return;
+        const contacts=walkRef.current?e.targetTouches:e.touches;
+        if(streetView||contacts.length!==2)return;
         lookDrag=null;
-        nativeTouchPair=true;e.preventDefault();beginPair(e.touches[0],e.touches[1]);
+        nativeTouchPair=true;e.preventDefault();beginPair(contacts[0],contacts[1]);
       };
       const onTouchMove=(e:TouchEvent)=>{
-        if(!nativeTouchPair||e.touches.length!==2)return;
-        e.preventDefault();movePair(e.touches[0],e.touches[1]);
+        const contacts=walkRef.current?e.targetTouches:e.touches;
+        if(!nativeTouchPair||contacts.length!==2)return;
+        e.preventDefault();movePair(contacts[0],contacts[1]);
       };
-      const onTouchEnd=(e:TouchEvent)=>{if(e.touches.length<2){nativeTouchPair=false;pair=null;}};
+      const onTouchEnd=(e:TouchEvent)=>{if((walkRef.current?e.targetTouches:e.touches).length<2){nativeTouchPair=false;pair=null;}};
       host.addEventListener('touchstart',onTouchStart,{passive:false});host.addEventListener('touchmove',onTouchMove,{passive:false});
       host.addEventListener('touchend',onTouchEnd);host.addEventListener('touchcancel',onTouchEnd);
       const onWheel=(e:WheelEvent)=>{
-        if(streetView||(!rideRef.current&&!e.ctrlKey))return;
+        if(streetView||(!firstPerson()&&!e.ctrlKey))return;
         e.preventDefault();lastInput=performance.now();
         const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
         const factor=Math.exp(-delta*(e.ctrlKey ? .008 : .002));
-        if(rideRef.current)setPassengerLens(previous=>({...previous,zoom:clampSeatLens(previous.zoom*factor)}));
+        if(firstPerson())setPassengerLens(previous=>({...previous,zoom:clampSeatLens(previous.zoom*factor)}));
         else setZoom(value=>clampZoom(value*factor));
       };
       host.addEventListener('wheel',onWheel,{passive:false});
       const onLeave=()=>{hoveredPerson=-1;};
       const onCancel=(e:PointerEvent)=>{if(lookDrag?.id===e.pointerId)lookDrag=null;touches.delete(e.pointerId);pointer.down=false;};
       const onUp=(e:PointerEvent)=>{
-        if(rideRef.current){if(lookDrag?.id===e.pointerId)lookDrag=null;return;}
+        if(firstPerson()){if(lookDrag?.id===e.pointerId)lookDrag=null;return;}
         lastInput=performance.now();touches.delete(e.pointerId);
         if(wasPinch){if(touches.size===0){wasPinch=false;pair=null;}pointer.down=false;return;}
         if(pointer.down&&Math.hypot(e.clientX-pointer.startX,e.clientY-pointer.startY)<7){
           const person=pickPerson(e,true);
-          if(person>=0){identifyFerry(-1);say(person);}
+          if(person>=0){identifyFerry(-1);setFocus(null);say(person);}
           else{
             const key=pick(e); // Also sets the ray from this pointer event.
             const hit=raycaster.intersectObjects(world.ferries,true)[0];
@@ -539,13 +563,16 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
                 ferry=world.ferries.findIndex(boat=>boat===hit.object.parent);
             }
             identifyFerry(ferry>=0&&selectedFerry.current===ferry?-1:ferry);
-            if(ferry<0&&key){setFocus(prev=>prev===key?null:key);visitRef.current?.(key);}
+            if(ferry<0){
+              setFocus(prev=>key&&key!==prev?key:null);
+              if(key)visitRef.current?.(key);
+            }
           }
-        }
+        }else if(pointer.down)setFocus(null);
         pointer.down=false;
       };
       host.addEventListener('pointerdown',onDown);host.addEventListener('pointermove',onMove);host.addEventListener('pointerup',onUp);host.addEventListener('pointercancel',onCancel);host.addEventListener('pointerleave',onLeave);
-      const onLost=(e:Event)=>{e.preventDefault();rendering=false;if(rideRef.current)endRideRef.current?.();setStatus('fallback');}; renderer.domElement.addEventListener('webglcontextlost',onLost);
+      const onLost=(e:Event)=>{e.preventDefault();rendering=false;if(firstPerson())endRideRef.current?.();setStatus('fallback');}; renderer.domElement.addEventListener('webglcontextlost',onLost);
       applyRide.current=next=>{
         if(rideClock)rideClock.sample(performance.now(),visible&&next&&next.mode===presentedRide&&!next.paused?next.rate:0);
       };
@@ -597,14 +624,35 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           if(result===gl.WAIT_FAILED){lastVisual='';}
           presentedRide=mode;setRenderedRide(mode);
         }
-        const modeChanged=mode!==rideMode;
+        const walking=presented&&walkRef.current&&!mode;
+        if(walking&&!walkGround){
+          if(!loadingWalk){
+            loadingWalk=true;
+            import('./waterfront-walk').then(async module=>{
+              const ground=await module.readWalkGround();
+              if(disposed)return;
+              walkModule=module;walkGround=ground;requestFrame();
+            }).catch(()=>{
+              if(disposed)return;
+              loadingWalk=false;
+              if(walkRef.current){
+                setRideError('The walking map couldn’t load. Select Walk to try again.');
+                endRideRef.current?.();
+              }
+            });
+          }
+          return;
+        }
+        const modeChanged=mode!==rideMode||walking!==walkingNow;
         if(modeChanged){
           rideMode=mode;
           if(mode&&customEpoch===undefined)expressEpochSeconds=Date.now()/1000+expressWallOffset-actorSeconds;
+          walkingNow=walking;presentedWalk=false;atWalkBoundary=false;setWalkBoundary(false);
+          walkPosition=walking?walkModule!.startWalk(walkGround!):undefined;
           if(mode&&rides&&!interiors){
             interiors=rides[1].createRideInteriors();scene.add(interiors.root);
           }
-          seatLook.current.yaw=0;seatLook.current.pitch=0;lookDrag=null;
+          seatLook.current.yaw=walking?walkModule!.walkEntryYaw:0;seatLook.current.pitch=0;lookDrag=null;
           if(!mode){presentedRide=null;setRenderedRide(null);streetIllumination.setCabLamp(lampPosition,lampAim,0);}
           interiors?.show(mode==='bridge'?'sedan':mode==='streetcar'?'tram':null);
           world.tram.visible=mode!=='streetcar';
@@ -614,8 +662,9 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           lastVisual='';lastMotion=-1;
         }
         if(cinematic)updateShot();
+        const hasWalkInput=walking&&(padMotion.current.forward!==0||padMotion.current.strafe!==0);
         const usingKeys=travelKeys.current.size>0||tapKeys.current.size>0;
-        const movingCamera=ride?(!ride.paused||usingKeys||lookDrag!==null):usingKeys||pointer.down||touches.size>0||now-lastInput<1200||Math.abs(cameraAxes.yaw.value-settings.current.yaw)>.0005||Math.abs(cameraAxes.tilt.value-settings.current.tilt)>.0005||Math.abs(cameraAxes.zoom.value-settings.current.zoom)>.0005;
+        const movingCamera=hasWalkInput|| (ride?(!ride.paused||usingKeys||lookDrag!==null):usingKeys||pointer.down||touches.size>0||now-lastInput<1200||Math.abs(cameraAxes.yaw.value-settings.current.yaw)>.0005||Math.abs(cameraAxes.tilt.value-settings.current.tilt)>.0005||Math.abs(cameraAxes.zoom.value-settings.current.zoom)>.0005);
         // A stationary visitor can watch the waterfront at 30 fps. Give gestures
         // up to 60 fps, including on displays that refresh at 120 or 144 Hz.
         const interval=1000/(movingCamera&&!economy&&!streetView?60:30);
@@ -647,17 +696,25 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         }else if(!still)actorSeconds+=dt;
         const driver=mode&&rides?rides[0].driverPose(mode,rideSeconds):null;
         if(!still)elapsed+=dt;
-        if(usingKeys){
+        if(usingKeys||hasWalkInput){
           const key=(...names:string[])=>Number(names.some(k=>travelKeys.current.has(k)||tapKeys.current.has(k)));
           const turn=key('e')-key('q');
           const keyDt=tapKeys.current.size?Math.max(dt,.09):dt;
           if(mode){
             seatLook.current.yaw+=(key('arrowleft','q')-key('arrowright','e'))*1.55*keyDt;
             seatLook.current.pitch=clampHeadPitch(seatLook.current.pitch+(key('arrowup')-key('arrowdown'))*1.15*keyDt);
+          }else if(walkPosition){
+            seatLook.current.yaw-=turn*1.55*keyDt;
+            const forward=Math.sign(key('w','arrowup')-key('s','arrowdown')+padMotion.current.forward);
+            const strafe=Math.sign(key('d','arrowright')-key('a','arrowleft')+padMotion.current.strafe);
+            const next=walkModule!.moveWalk(walkGround!,walkPosition,seatLook.current.yaw,forward,strafe,keyDt);
+            const blocked=(forward!==0||strafe!==0)&&next.x===walkPosition.x&&next.z===walkPosition.z;
+            if(blocked!==atWalkBoundary){atWalkBoundary=blocked;setWalkBoundary(blocked);}
+            walkPosition=next;
           }else{
             config.yaw+=turn*1.22*keyDt;
-            const next=moveWaterfrontFocus(target.x,target.z,cameraAxes.yaw.value,key('w','arrowup')-key('s','arrowdown'),key('d','arrowright')-key('a','arrowleft'),keyDt);
-            target.x=next.x;target.z=next.z;
+            const next=moveWaterfrontFocus(target.x,target.z,cameraAxes.yaw.value,key('w','arrowup')-key('s','arrowdown'),key('d','arrowright')-key('a','arrowleft'),keyDt,onPier);
+            target.x=next.x;target.z=next.z;onPier=next.onPier;
           }
           lastInput=now;tapKeys.current.clear();
         }
@@ -677,6 +734,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           lampPosition.applyQuaternion(camera.quaternion).add(camera.position);
           rides[1].placePassenger(camera,tram?'tram':'sedan');
           camera.rotateY(seatLook.current.yaw);camera.rotateX(seatLook.current.pitch);
+        }else if(walkPosition){
+          focalLength=walkModule!.positionWalkCamera(camera,walkPosition,seatLook.current.yaw,seatLook.current.pitch,config.seatZoom);
         }else{
           yaw=dampCameraAxis(cameraAxes.yaw,config.yaw,dt,pointer.down?9:4.5,reducedMotion.current);
           magnification=dampCameraAxis(cameraAxes.zoom,config.zoom,dt,4,reducedMotion.current);
@@ -692,15 +751,15 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         }
         let progress=1;
         if(!arrivalComplete){
-          if(rideRef.current||still||reducedMotion.current)finishClockArrival();
+          if(firstPerson()||still||reducedMotion.current)finishClockArrival();
           beginClockArrival(now);
           progress=clockCapture?0:arrivalProgress(now);
           arrivalComplete=progress===1;
         }
         const arrival=progress<1?clockArrivalFrame(clockFraming,progress):null;
         if(arrival)focalLength*=arrival.gain;
-        const near=driver ? .013 : .35;
-        const shiftX=driver?0:arrival?.shiftX??shotOrbit?.shiftX??0,shiftY=driver?0:arrival?.shiftY??shotOrbit?.shiftY??0;
+        const near=walking ? .01 : driver ? .013 : .35;
+        const shiftX=driver||walking?0:arrival?.shiftX??shotOrbit?.shiftX??0,shiftY=driver||walking?0:arrival?.shiftY??shotOrbit?.shiftY??0;
         if(focalLength!==appliedFocalLength||camera.near!==near||shiftX!==appliedShiftX||shiftY!==appliedShiftY){
           appliedShiftX=shiftX;appliedShiftY=shiftY;
           camera.near=near;camera.setFocalLength(focalLength);
@@ -711,9 +770,16 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         let neighborhoodsReady=true;
         if(neighborhoods){
           camera.updateMatrixWorld();
-          neighborhoodsReady=mode?neighborhoods.prepareRideView(camera,7):neighborhoods.prepareOrbitView(camera,movingCamera?2:5);
+          neighborhoodsReady=mode?neighborhoods.prepareRideView(camera,7):neighborhoods.prepareOrbitView(camera,walking?7:movingCamera?2:5);
           if(!mode&&!neighborhoodsReady)scheduleSurvey();
         }else if(mode){neighborhoodsReady=surveyUnavailable;}
+        if(walking&&(!neighborhoods||!neighborhoodsReady)){
+          if(surveyUnavailable){
+            setRideError('The neighborhood map couldn’t load. Reload to walk the waterfront.');
+            endRideRef.current?.();
+          }else requestFrame();
+          return;
+        }
         if(mode&&!neighborhoodsReady&&presentedRide!==mode){requestFrame();return;}
         stars.position.copy(camera.position);
         const lightChanged=lastLightingCheck===0;
@@ -732,7 +798,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
             paystationSunday=new Date(harbor.clock.date+'T00:00:00Z').getUTCDay()===0;
             expressEpochSeconds=civilSeconds-actorSeconds;
             // Timetable playback advances one service minute per six seconds of scene time.
-            ferryClock.minutes-=elapsed/6;serviceSelection=selection.minutes;serviceInitialized=true;
+            ferryClock.minutes-=actorSeconds/6;serviceSelection=selection.minutes;serviceInitialized=true;
             lastMotion=-1;
           }
           if(tideOffset!==harbor.tideOffset){
@@ -754,6 +820,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         }
         const lightEase=still||reducedMotion.current||lightChanged||!presented?1:1-Math.exp(-dt*4.2);
         duskAmount=THREE.MathUtils.lerp(duskAmount,lighting.night,lightEase);
+        world.setCrossroadsHour(lighting.hours);
         world.setFacadeClock(lighting.hours,lighting.minutes,duskAmount,lighting.litShare);
         if(mode)streetIllumination.setCabLamp(lampPosition,lampAim,2.1*Math.max(duskAmount,Math.min(.36,fog*.4+rain*.22)));
         interiors?.setNight(duskAmount);
@@ -808,9 +875,10 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         if(shadows&&!streetView){
           // Fixed extents avoid shadow crawl during orbit. A closer investigation can use all
           // shadow texels around the chosen address, without updating the map every frame.
-          const span=driver?18:config.zoom>=10?9:config.zoom>=4?23:59;
-          const sx=driver?Math.round(driver.eye.x/6)*6:span===59?-9:Math.round(target.x);
-          const sz=driver?Math.round(driver.eye.z/6)*6:span===59?-7:Math.round(target.z);
+          const span=driver||walking?18:config.zoom>=10?9:config.zoom>=4?23:59;
+          const eye=driver?.eye??walkPosition;
+          const sx=eye?Math.round(eye.x/6)*6:span===59?-9:Math.round(target.x);
+          const sz=eye?Math.round(eye.z/6)*6:span===59?-7:Math.round(target.z);
           const region=span+','+sx+','+sz;
           if(region!==shadowRegion){
             shadowRegion=region;sun.target.position.set(sx,0,sz);
@@ -835,7 +903,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         stars.material.opacity=starVisibility(duskAmount,cloud,fog);stars.visible=!streetView&&stars.material.opacity>.001;
         setFerryClockTime(world.clockHands,lighting.hours,lighting.minutes);
         const civilEpoch=customEpoch??Date.now();
-        const marketRevision=variant==='street'?0:world.ferryMarket.update(civilEpoch,still||reducedMotion.current);
+        const marketRevision=variant==='street'?0:world.ferryMarket.update(civilEpoch,still||reducedMotion.current,actorSeconds);
         const attendanceChanged=marketAttendance.update(world.ferryMarket.activity);
         const loading=!streetView&&loadingCallAllowed(roadSeconds,civilEpoch/1000+expressWallOffset,customEpoch!==undefined);
         const loadingChanged=loading!==previousLoading;previousLoading=loading;
@@ -869,7 +937,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         const coachAge=world.transit?.fremontCoachAge;
         streetIllumination.update(roadSeconds,duskAmount,true,world.rainOnStone.value,coachAge);
         const viewerChanged=camera.position.x!==figureViewX||camera.position.z!==figureViewZ;
-        const pyxisPose=world.ferries.length&&(motionChanged||viewerChanged)?ferryPose(elapsed,0,ferryClock):null;
+        const pyxisPose=world.ferries.length&&(motionChanged||viewerChanged)?ferryPose(actorSeconds,0,ferryClock,elapsed):null;
         if(motionChanged||viewerChanged||attendanceChanged||howardChanged||courtyardChanged||loadingChanged||visitorHourChanged||shelterChanged){
           figureViewX=camera.position.x;figureViewZ=camera.position.z;
           world.people.setViewer(figureViewX,figureViewZ);
@@ -893,7 +961,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
             if(marketAttendance.absent.has(person)){world.people.hide(person);return;}
             world.people.update(person,p.x,p.z,elapsed*.20,i%2?1:-1,p.y,hoveredPerson===person?1:(i%7===0&&elapsed%18<3?.7:0),true);
           });
-          if(pyxisPose)world.updateFerryPassengers(world.people,world.walkerCount+world.residentPositions.length,elapsed,pyxisPose,hoveredPerson);
+          if(pyxisPose)world.updateFerryPassengers(world.people,world.walkerCount+world.residentPositions.length,actorSeconds,pyxisPose,hoveredPerson);
           updatePier14Visitors(world.people,world.seatStart,world.pier14Visitors,elapsed,hoveredPerson);
           if(courtyardSlot>=0)updateCourtyardVisitor(world.people,courtyardSlot,roadSeconds,courtyardOpen,hoveredPerson===courtyardSlot?1:0);
           if(world.fremontPassengerSlot>=0)updateFremontPassenger(world.people,world.fremontPassengerSlot,expressEpochSeconds+roadSeconds,figureViewX,figureViewZ,hoveredPerson);
@@ -921,7 +989,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         if(world.fireboat){const fireboatPose=world.fireboat.update(elapsed,tideOffset);host.dataset.fireboat=fireboatPose.phase;}
         world.sailboats.forEach((boat,i)=>{const p=sailingPose(elapsed,i,tideOffset);boat.position.set(p.x,p.y,p.z);boat.rotation.set(p.heel,p.heading,0,'YXZ');});
         world.ferries.forEach((boat,i)=>{
-          const pose=i===0&&pyxisPose?pyxisPose:ferryPose(elapsed,i,ferryClock);
+          const pose=i===0&&pyxisPose?pyxisPose:ferryPose(actorSeconds,i,ferryClock,elapsed);
           setVesselLightingPhase(boat,pose.phase);
           if(i===0)world.updatePyxisBoardingDoor(boat,pose.brow);
           if(i===selectedFerry.current){
@@ -931,7 +999,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           world.boardingBrows.update(i,pose);
           world.ferryWakes.value[i]=pose.wake;
           boat.position.set(pose.x,pose.y,pose.z);
-          boat.rotation.set(0,pose.heading,Math.sin(elapsed*1.2+i)*.007*(1-pose.brow));
+          boat.rotation.set(0,pose.heading,Math.sin(actorSeconds*1.2+i)*.007*(1-pose.brow));
         });
         world.updateBridgeTraffic(roadSeconds);
         world.skaters?.update(roadSeconds);
@@ -963,7 +1031,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
           previousPlatformTime=platformTime;
         }
         camera.updateMatrixWorld();
-        if(!ride&&!still&&!reducedMotion.current&&!streetView&&!conversation&&!pointer.down&&linesRef.current.length){
+        if(!walking&&!ride&&!still&&!reducedMotion.current&&!streetView&&!conversation&&!pointer.down&&linesRef.current.length){
           if(hoveredPerson>=0&&hoveredSince>0&&now-hoveredSince>850){
             hoveredSince=0;
             if(seen(personScreen(hoveredPerson)))say(hoveredPerson);
@@ -988,8 +1056,8 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         world.ferries.forEach((boat,i)=>world.hullShadows[i].set(boat.position.x,boat.position.z,Math.cos(boat.rotation.y),-Math.sin(boat.rotation.y)));
         world.sailboats.forEach((boat,i)=>world.hullShadows[i+world.ferries.length].set(boat.position.x,boat.position.z,Math.cos(boat.rotation.y),-Math.sin(boat.rotation.y)));
         precipitation.update(camera,width,height,rain,windTarget,chopTarget,duskAmount,still||reducedMotion.current?0:frameMs/1000,snowfall?'snow':'rain',quality);
-        const visual=[mode,rideSeconds,neighborhoods?.children.length??0,seatLook.current.yaw,seatLook.current.pitch,marketRevision,snowfall,rain.toFixed(3),width,height,target.x.toFixed(4),target.y.toFixed(4),target.z.toFixed(4),yaw.toFixed(4),tilt.toFixed(4),focalLength.toFixed(4),duskAmount.toFixed(4),lighting.hours,lighting.minutes,(scene.background as InstanceType<typeof THREE.Color>).getHexString()].join(',');
-        const exploring=Math.hypot(target.x-(shotOrbit?.target[0]??0),target.z-(shotOrbit?.target[2]??0))>.03||Math.abs(magnification-1)>.07||Math.abs(Math.sin((yaw-(shotOrbit?.yaw??startYaw))/2))>.06||Math.abs(tilt)>.06;
+        const visual=[walkPosition?.x,walkPosition?.y,walkPosition?.z,mode,rideSeconds,neighborhoods?.children.length??0,seatLook.current.yaw,seatLook.current.pitch,marketRevision,snowfall,rain.toFixed(3),width,height,target.x.toFixed(4),target.y.toFixed(4),target.z.toFixed(4),yaw.toFixed(4),tilt.toFixed(4),focalLength.toFixed(4),duskAmount.toFixed(4),lighting.hours,lighting.minutes,(scene.background as InstanceType<typeof THREE.Color>).getHexString()].join(',');
+        const exploring=walking||Math.hypot(target.x-(shotOrbit?.target[0]??0),target.z-(shotOrbit?.target[2]??0))>.03||Math.abs(magnification-1)>.07||Math.abs(Math.sin((yaw-(shotOrbit?.yaw??startYaw))/2))>.06||Math.abs(tilt)>.06;
         if(host.parentElement?.dataset.exploring!==String(exploring)&&host.parentElement)host.parentElement.dataset.exploring=String(exploring);
         const motionState=still?'paused':'playing';if(host.dataset.motion!==motionState)host.dataset.motion=motionState;
         const changed=visual!==lastVisual;
@@ -1003,14 +1071,21 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
             const wet=snowfall?0:rain;
             if(!still&&!reducedMotion.current)flagPhase+=dt*ferryFlagFlutterRate(flagWindKph,wet);
             updateFerryFlag(world.ferryFlag,flagPhase,flagDownwind,flagWindKph,wet);
+            if(world.marinaFlags.length){
+              flagFrustum.setFromProjectionMatrix(flagProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse),camera.coordinateSystem,camera.reversedDepth);
+              for(const flag of world.marinaFlags){
+                if(flagFrustum.intersectsObject(flag))updateFerryFlag(flag,flagPhase,flagDownwind,flagWindKph,wet);
+              }
+            }
           }
           const treeDetailChanged=updateTreeBatches(world.treeBatches,camera,height);
           // Rigid architecture casts the depth map. Moving hull shadows travel with the water shader.
           const shadowSun=lighting.azimuth.toFixed(2)+','+lighting.altitude.toFixed(2);
           if(shadows&&(lastShadowSun!==shadowSun||treeDetailChanged)){renderer.shadowMap.needsUpdate=true;lastShadowSun=shadowSun;}
           renderer.info.reset();
-          if(print)print.render(scene,camera,magnification,!!driver,quality,target,ambient.groundColor);
+          if(print)print.render(scene,camera,magnification,!!driver||walking,quality,target,ambient.groundColor);
           else renderer.render(scene,camera);
+          if(walking&&!presentedWalk){presentedWalk=true;setRenderedRide('walk');}
           if(neighborhoods&&neighborhoodsReady&&!mode)firstSurveyDrawn=true;
           renderedFrames++;cinematic?.drawn(shotTime,(!!neighborhoods&&neighborhoodsReady)||surveyUnavailable);if(!presented){presented=true;setStatus('ready');if(!streetView)loadNeighborhoods();}const triangles=String(renderer.info.render.triangles);if(host.dataset.triangles!==triangles)host.dataset.triangles=triangles;}lastVisual=visual;
         // A fence confirms the GPU finished the first cab image without blocking input.
@@ -1035,7 +1110,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         world.root.traverse(o=>{if(o instanceof THREE.BatchedMesh){geometries.delete(o.geometry);o.dispose();}});
         if(rideFence)gl.deleteSync(rideFence);interiors?.dispose();culled?.dispose();print?.dispose();streetIllumination.dispose();precipitation.dispose();sky?.dome.geometry.dispose();sky?.dome.material.dispose();stars.geometry.dispose();stars.material.dispose();geometries.forEach(g=>g.dispose());mats.forEach(m=>m.dispose());sun.shadow.dispose();renderer.dispose();renderer.domElement.remove();
       };
-    }).catch(error=>{if(!disposed){console.error('Waterfront renderer could not start',error);if(rideRef.current)endRideRef.current?.();setStatus('fallback');}});
+    }).catch(error=>{if(!disposed){console.error('Waterfront renderer could not start',error);if(rideRef.current||walkRef.current)endRideRef.current?.();setStatus('fallback');}});
     return()=>{disposed=true;teardown();motionQuery.removeEventListener('change',onMotion);};
   },[streetView,variant,enableRides,cinematic]);
   useEffect(()=>{if(status==='fallback')cinematic?.unavailable();},[status,cinematic]);
@@ -1043,7 +1118,7 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
   if(streetView)return <div className="contact-street-world">
     <div className="world-scene" ref={mount} aria-hidden="true"/>
   </div>;
-  return <section className="world" aria-label={ride?'Passenger view. Drag or use arrow keys to look around. Pinch, scroll or use plus and minus to zoom. Double-click or press Home to face forward. Escape returns to the waterfront.':"Explore the Embarcadero. Drag to orbit. W A S D or arrow keys move along the waterfront. Q and E turn. Double-click, pinch or use plus and minus to zoom. Slide two fingers together to tilt. Escape returns to the Ferry Building. F identifies a visible ferry and its gate. Enter speaks to a passerby."} data-view={ride?.mode??'waterfront'} tabIndex={0}
+  return <section className="world" aria-label={walking?'Walking the Embarcadero. W A S D or arrow keys walk. Drag to look around. Q and E turn. Escape returns to the waterfront.':ride?'Passenger view. Drag or use arrow keys to look around. Pinch, scroll or use plus and minus to zoom. Double-click or press Home to face forward. Escape returns to the waterfront.':"Explore the Embarcadero. Drag to orbit. W A S D or arrow keys move along the waterfront. Q and E turn. Double-click, pinch or use plus and minus to zoom. Slide two fingers together to tilt. Escape returns to the Ferry Building. F identifies a visible ferry and its gate. Enter speaks to a passerby."} data-view={headMode??'waterfront'} tabIndex={0}
     onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)||e.relatedTarget!==mount.current){travelKeys.current.clear();tapKeys.current.clear();}}}
     onKeyDown={e=>{
       if(ride){
@@ -1057,15 +1132,22 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
         else return;
         e.preventDefault();wake.current();return;
       }
-      if((e.target!==e.currentTarget&&e.target!==mount.current)||e.metaKey||e.ctrlKey||e.altKey)return;
+      const sceneInput=e.target===e.currentTarget||e.target===mount.current;
+      const walkingControl=walking&&e.target instanceof HTMLElement&&e.target.closest('.world-tools,.standalone-ride-toolbar');
+      if((!sceneInput&&!walkingControl)||e.metaKey||e.ctrlKey||e.altKey)return;
       const key=e.key.toLowerCase();
       if(['w','a','s','d','q','e','arrowleft','arrowright','arrowup','arrowdown'].includes(key)){
-        if(!e.repeat){travelKeys.current.add(key);tapKeys.current.add(key);}
-      }else if(key==='+'||key==='=')changeZoom(.25);
-      else if(key==='-')changeZoom(-.25);
-      else if(key==='escape')reset();
+        if(!e.repeat){
+          // The landmark label belongs to the tapped view, not the next block.
+          if(focus)setFocus(null);
+          travelKeys.current.add(key);tapKeys.current.add(key);
+        }
+      }else if(key==='+'||key==='=')(walking?changeSeatZoom:changeZoom)(.25);
+      else if(key==='-')(walking?changeSeatZoom:changeZoom)(-.25);
+      else if(walking&&key==='home'){seatLook.current.yaw=-Math.PI/2;seatLook.current.pitch=0;}
+      else if(key==='escape'){if(walking)onRideEnd?.();else reset();}
       else if(key==='f')cycleFerry.current();
-      else if(key==='enter')speak.current();
+      else if(key==='enter'&&sceneInput)speak.current();
       else return;
       e.preventDefault();wake.current();
     }}>
@@ -1073,12 +1155,16 @@ export default function CityWorld({ onVisit, variant='harbor', passerbyLines=[],
     {ride&&status==='ready'&&<div className="ride-boarding" data-ready={renderedRide===ride.mode} aria-hidden={renderedRide===ride.mode} role="status">
       <div><strong>{ride.mode==='bridge'?'Bay Bridge drive':'F-line streetcar'}</strong><span>Drag to look around</span></div>
     </div>}
+    {walking&&status==='ready'&&renderedRide!=='walk'&&<div className="ride-boarding" data-ready="false" role="status"><div><strong>Loading walking map</strong></div></div>}
+    {walking&&status==='ready'&&renderedRide==='walk'&&<div className="world-walk-pad" ref={bindWalkPad} role="group" aria-label="Drag to walk along the waterfront"><span aria-hidden="true"/></div>}
+    {walking&&walkBoundary&&<div className="world-place" role="status">Edge of the walking area</div>}
     {overlay}{(ferryLabel||focus||rideError)&&<div className="world-place" role="status">{ferryLabel||(focus&&landmarks[focus].label)||rideError}</div>}
     {speech&&<div className="passerby-bubble" ref={bubble} role="status" key={speech.serial}><span>{speech.text}</span></div>}
     {status==='loading'&&<WaterfrontLoading stage={loadStage}/>}
     {status==='fallback'&&fallback}
     {ride&&renderedRide===ride.mode&&<PassengerZoom zoom={passengerLens.zoom} min={1} max={seatMaxZoom} changeZoom={changeSeatZoom}/>}
-    {status==='ready'&&!ride&&<SceneControls paused={paused} toggleMotion={toggleMotion} zoom={zoom} changeZoom={changeZoom} reset={reset}/>}
+    {status==='ready'&&walking&&<PassengerZoom label="Walking zoom" zoom={passengerLens.zoom} min={1} max={seatMaxZoom} changeZoom={changeSeatZoom}/>}
+    {status==='ready'&&!walking&&!ride&&<SceneControls paused={paused} toggleMotion={toggleMotion} zoom={zoom} changeZoom={changeZoom} reset={reset}/>}
 
   </section>;
 }

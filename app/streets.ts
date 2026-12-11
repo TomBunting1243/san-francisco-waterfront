@@ -4,6 +4,7 @@ import {northQuayStations,northWaterfrontGrade} from './north-quay-grade.ts';
 import extensions from '../public/data/sightline-streets.json' with {type:'json'};
 export {northWaterfrontGrade};
 import tracks from '../public/data/embarcadero-tracks.json' with {type:'json'};
+import portal from '../public/data/folsom-portal.json' with {type:'json'};
 const segments=map.roads.filter(r=>r.name==='The Embarcadero').flatMap(r=>r.p.slice(1).map((b,i)=>({a:r.p[i],b}))).filter(s=>Math.abs(s.b[0]-s.a[0])>.01);
 // A station bucket retains the source order, including overlapping road
 // segments at junctions. Both travel directions share the same lookup.
@@ -142,6 +143,43 @@ export function collectorContact(pivot:THREE.Vector3,length:number,socketDepth:n
 
 type TrackBox=(w:number,h:number,d:number,x:number,y:number,z:number,color:string)=>THREE.Mesh;
 type TrackPole=(a:THREE.Vector3,b:THREE.Vector3,r:number,color:string)=>THREE.Mesh;
+// The flat shared approach uses 0.0005 scene units of square-end overlap
+// on each span. Fit every bend where the outside edge would leave a wedge,
+// including gaps shorter than a single simulation step. Leave the turnout,
+// the continuing F line and all graded segments on their original ends.
+const fittedJoinTurns=new Map<number[],number>();
+export const folsomSwitchIndices=portal.sections[0][0].map(([x,z],road)=>{
+  const line=trackCenterlines[road];
+  const joint=line.findIndex(p=>Math.hypot(p[0]-x,p[1]-z)<.0001);
+  if(joint<1)throw new RangeError('Missing Folsom turnout');
+  return joint;
+});
+for(const [road,joint] of folsomSwitchIndices.entries()){
+  const line=trackCenterlines[road];
+  for(let i=1;i<joint;i++){
+    const [a,p,b]=line.slice(i-1,i+2);
+    const dx=p[0]-a[0],dz=p[1]-a[1],ex=b[0]-p[0],ez=b[1]-p[1];
+    // Signed tan(turn/2) at the intersection of the two parallel offsets.
+    const turn=(dx*ez-dz*ex)/(Math.hypot(dx,dz)*Math.hypot(ex,ez)+dx*ex+dz*ez);
+    if(Math.abs(turn)*(streetcarTrack.gauge/2+streetcarTrack.railHead)>.0005)fittedJoinTurns.set(p,turn);
+  }
+}
+
+function fitRailEnds(rail:THREE.Mesh,length:number,offset:number,start?:number,end?:number){
+  if(start===undefined&&end===undefined)return;
+  const positions=rail.geometry?.getAttribute('position');
+  if(!positions)return;
+  for(let j=0;j<positions.count;j++){
+    const forward=positions.getZ(j)>0,turn=forward?end:start;
+    if(turn===undefined)continue;
+    // Local +X points against the builder's offset normal. Fit each head
+    // edge separately and retain the square-end overlap at every other end.
+    const along=(offset-positions.getX(j))*turn;
+    positions.setZ(j,forward?length/2-along:-length/2+along);
+  }
+  rail.geometry.computeVertexNormals();
+}
+
 export function buildStreetcarTrack(box:TrackBox,pole:TrackPole){
   const {gauge,railHead,wireRise}=streetcarTrack;
   for(let line=0;line<gradedTracks.length;line++){
@@ -154,6 +192,7 @@ export function buildStreetcarTrack(box:TrackBox,pole:TrackPole){
       for(const sign of [-1,1]){
         const offset=sign*(gauge+railHead)/2;
         const rail=box(railHead,.009,Math.hypot(len,y1-y0)+(x>-10&&a< -5?.004:.001),(a+x)/2+offset*nx,(y0+y1)/2-.0045,(b+z)/2+offset*nz,'#909991');
+        fitRailEnds(rail,len,offset,fittedJoinTurns.get(track[i-1]),fittedJoinTurns.get(track[i]));
         rail.name='Running rail';rail.rotation.order='YXZ';rail.rotation.y=Math.atan2(dx,dz);rail.rotation.x=-Math.atan2(y1-y0,len);
       }
       pole(new THREE.Vector3(a,y0+wireRise,b),new THREE.Vector3(x,wireY,z),contactRadius,'#53645e').name='Contact wire';

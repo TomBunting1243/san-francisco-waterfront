@@ -1,5 +1,6 @@
 // Run from either checkout. Only read the city's approved export surface.
 import fs from 'node:fs';
+import {inflateSync} from 'node:zlib';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const here=name=>path.join(root,name);
 const output='references/README.md';
-const notes=['references/WATERFRONT-REFERENCE-AUDIT.md','references/ANGLER-FRONTAGE.md','references/RESEARCH-SOURCES.md'];
+const notes=['references/WATERFRONT-REFERENCE-AUDIT.md','references/ANGLER-FRONTAGE.md','references/RESEARCH-SOURCES.md','references/N-JUDAH.md','references/WATERFRONT-FIELD-NOTES.md'];
 const num=n=>n.toLocaleString('en-US');
 const order=(a,b)=>a<b?-1:a>b?1:0;
 const label=s=>s.replaceAll('|','／').replace(/[\[\]]/g,'').trim();
@@ -99,6 +100,9 @@ function packedUrban(d){
   return {buildings,roads};
 }
 const units={
+ 'n-judah-route':'west:westbound points east:eastbound points kingApproach:approach points kingReturn:return points',
+ 'n-judah-surface':'paths:surface paths grade:grade samples headRings:rail-head rings bedRings:track-bed rings',
+ 'crossroads-approaches':'triangles:approach triangles eastRemainder:east sidewalk pieces',
  'ferry-tree-walks':'sites:Public Works tree sites panels:fitted sidewalk panels',
  'bay-shore-cut':'points:mesh points', 'bierman-ground':'cm:elevation samples',
  'california-sidewalk':'ramps:curb ramps', 'california-terminal':'nodes:track nodes stops:stop records',
@@ -129,6 +133,28 @@ const units={
  'approach-soma':'buildings:building features roads:road features ramps:ramp features',
 };
 function measures(key,d){
+  if(key==='brannan-finish'){
+    const layers=Object.values(d.layers);
+    const surfaces=layers.reduce((n,indices)=>{
+      assert.equal(indices.length%3,0,'three indices per Brannan surface triangle');
+      return n+indices.length/3;
+    },0);
+    return num(d.vertices.length)+' mesh vertices, '+num(surfaces)+' surface triangles across '+num(layers.length)+' layers, '+num(d.rim.length)+' deck edge segments';
+  }
+  if(key==='embarcadero-walk'){
+    assert.equal(d.format,1,'unknown Walk atlas format');
+    const bytes=inflateSync(Buffer.from(d.data,'base64'));
+    let offset=0,spans=0;
+    for(let row=0;row<d.count;row++){
+      const count=bytes.readUInt16LE(offset);
+      spans+=count;
+      offset+=2+count*8;
+    }
+    assert.equal(offset,d.faceOffset,'Walk altitude spans must end at the first triangle');
+    const faceBytes=bytes.length-offset;
+    assert.ok(faceBytes>0&&faceBytes%36===0,'nine float coordinates per Walk triangle');
+    return num(d.count)+' grid rows, '+num(spans)+' altitude spans, '+num(faceBytes/36)+' pavement triangles';
+  }
   if(key==='abc-sidewalk'){
     const groups=Object.values(d.faces);
     const triangles=groups.reduce((count,indices)=>{
@@ -207,6 +233,7 @@ const text=[
  '## Start here','',
  '- [Waterfront reference audit](WATERFRONT-REFERENCE-AUDIT.md) — landmark-by-landmark evidence, survey methods and reconstruction limits.',
  '- [Angler storefront record](ANGLER-FRONTAGE.md) — the architectural elevation, operator photographs and finished sidewalk.',
+ '- [Waterfront field notes](WATERFRONT-FIELD-NOTES.md) — street views, historic details and the limits of the survey, from the ballpark north.',
  '- [Additional field and archive sources](RESEARCH-SOURCES.md) — retained research citations, measured survey input and gaps.',
  '- [Ride photograph attributions](RESEARCH-SOURCES.md#ride-photograph-attributions) — individual KartaView and Wikimedia Commons views, capture dates, creators and licenses.',
  '- [Exact survey downloads](SURVEY-ASSETS.csv) — public LiDAR octree IDs, orthophoto tile coordinates, original imagery requests and architectural photographs with their measured sizes.',

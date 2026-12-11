@@ -5,6 +5,7 @@ import { bayReliefElevation, bayReliefGround, bayReliefPosition, bayReliefStages
 import { reliefCover } from '../app/relief-cover.ts';
 import survey from '../public/data/bay-relief.json' with {type:'json'};
 import woodland from '../public/data/yerba-buena-woodland.json' with {type:'json'};
+import {placePassenger} from '../app/ride-interior.ts';
 import {driverPose} from '../app/driver-rides.ts';
 import { bridgeLayout, bridgePoint } from '../app/bridge-layout.ts';
 import { waterSurface } from '../app/water-surface.ts';
@@ -100,6 +101,32 @@ test('hill footpaths meet the paved carriageways without sharing their colored r
     assert.ok(hits.length);
     const colors=hits.map(h=>new THREE.Color().fromBufferAttribute(h.object.geometry.attributes.color,h.face.a).getHexString());
     assert.deepEqual([...new Set(colors)],['838c88']);
+  }
+});
+
+test('Pier 27 exposes the plaza pavement across the measured Mareas crossing',()=>{
+  const start = new THREE.Vector2(...bayReliefPosition(-122.402083,37.804543));
+  const end = new THREE.Vector2(...bayReliefPosition(-122.401996,37.804714));
+  const along = end.sub(start).normalize(), across = new THREE.Vector2(-along.y,along.x);
+  const ray = new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+  const paths = 'Mapped hill streets and park paths';
+  for(const station of [6.04,6.08,8.6,11.18,11.23]){
+    const outside = station < 6.057395 || station > 11.209395;
+    for(const offset of [-.5,-.4,0,.4,.5]){
+      const p = start.clone().addScaledVector(along,.06*station).addScaledVector(across,.06*offset);
+      ray.ray.origin.set(p.x,4,p.y);
+      const hits = ray.intersectObject(relief.root,true);
+      const producers = hits.map(h=>h.object.name || h.object.parent.name);
+      const raised = outside && Math.abs(offset)<.055/.06/2;
+      assert.equal(producers[0],raised ? paths : 'city elevation',`station ${station}, offset ${offset}`);
+      if(raised){
+        assert.equal(producers[1],'city elevation');
+        assert.ok(Math.abs((hits[0].point.y-hits[1].point.y)/.06-.25)<.01);
+      }else{
+        assert.ok(!producers.includes(paths));
+        assert.ok(Math.abs(hits[0].point.y-bayReliefGround(p.x,p.y))<.0003);
+      }
+    }
   }
 });
 
@@ -353,4 +380,74 @@ test('central crown geometry clears the mapped service road and culls on the for
       assert.equal(frustum.intersectsObject(mesh),false);
     }
   }
+});
+
+test('Sutro stands on three terrain-fitted feet and narrows before the projecting crown',()=>{
+  const tower=relief.root.getObjectByName('Sutro Tower');
+  assert.ok(tower?.isMesh);
+  const ft=.3048*.06,datum=waterSurface.level+834*ft;
+  const [x,z]=bayReliefPosition(-122.4528435,37.7552357);
+  const north=new THREE.Vector3(.04836012986,0,.03552029735).normalize();
+  const east=new THREE.Vector3(-north.z,0,north.x);
+  const point=(e,n,h)=>new THREE.Vector3(x,datum+h*ft,z).addScaledVector(east,e*ft).addScaledVector(north,n*ft);
+  const box=new THREE.Box3().setFromObject(tower);
+  assert.ok(Math.abs(box.max.y-(waterSurface.level+1811*ft))<.00002);
+  // The angular separation of the two east legs is fixed by the plan's north arrow.
+  const cast=(p,dir,reach)=>new THREE.Raycaster(p,dir,0,reach*ft).intersectObject(tower).length>0;
+  for(const [e,n] of [[-150/Math.sqrt(3),0],[75/Math.sqrt(3),75],[75/Math.sqrt(3),-75]]){
+    const p=point(e,n,0);
+    p.y=bayReliefGround(p.x,p.z)+ft;
+    assert.ok(cast(p.addScaledVector(east,12*ft),east.clone().negate(),24),'leg meets hillside');
+  }
+  for(const [h,span] of [[180,119],[375,86.56],[550,60],[650,79.51],[754,100],[930,100]]){
+    const west=east.clone().negate();
+    const hits=n=>cast(point(130,n,h),west,260);
+    for(const side of [-1,1]){
+      assert.ok(hits(side*span/2),'both east legs at '+h);
+      assert.equal(hits(side*(span/2+(h===754?54:8))),false,'outside steel at '+h);
+    }
+  }
+  assert.ok(cast(point(130,94,754),east.clone().negate(),260),'50 ft arm projects beyond north leg');
+  assert.equal(cast(point(130,30,900),east.clone().negate(),260),false,'sky between masts');
+  assert.equal(cast(point(130,-17,480),east.clone().negate(),260),false,'open waist');
+});
+
+test('Sutro is a bounded opaque regional draw under the same marine haze as the cranes',()=>{
+  const tower=relief.root.getObjectByName('Sutro Tower');
+  assert.ok(tower?.isMesh);
+  const {geometry,material}=tower;
+  assert.equal(tower.children.length,0);
+  assert.equal(geometry.groups.length,0);
+  assert.equal(material.depthTest&&material.depthWrite&&tower.frustumCulled,true);
+  assert.equal(material.transparent,false);
+  assert.equal(material.emissive.getHex(),0);
+  assert.equal(material.customProgramCacheKey(),'bay-relief-105-false');
+  const bytes=Object.values(geometry.attributes).reduce((sum,a)=>sum+a.array.byteLength,geometry.index.array.byteLength);
+  assert.ok(bytes<=32768 && geometry.index.count/3<=840);
+  const shader={uniforms:{},vertexShader:THREE.ShaderLib.standard.vertexShader,fragmentShader:THREE.ShaderLib.standard.fragmentShader};
+  material.onBeforeCompile(shader,{});
+  relief.update(0,1,.54,undefined,90);
+  assert.equal(shader.uniforms.reliefNight.value,1);
+  assert.ok(shader.uniforms.reliefVisibilityFalloff.value>0);
+  relief.update(0,0,.74,undefined,465);
+  assert.equal(shader.uniforms.reliefVisibilityFalloff.value,0);
+});
+
+test('the bridge passenger sees Sutro above the ridge while Telegraph Hill can mask it',()=>{
+  const tower=relief.root.getObjectByName('Sutro Tower');
+  const north=new THREE.Vector3(.04836012986,0,.03552029735).normalize();
+  const crown=tower.position.clone().addScaledVector(new THREE.Vector3(-north.z,0,north.x),50/Math.sqrt(3)*.3048*.06);
+  crown.y+=754*.3048*.06;
+  const {eye,look}=driverPose('bridge',72);
+  const camera=new THREE.PerspectiveCamera(52,16/9,.013,1800);
+  camera.position.copy(eye);camera.lookAt(look.x,look.y,look.z);
+  placePassenger(camera,'sedan');camera.updateMatrixWorld();
+  const ndc=crown.clone().project(camera);
+  assert.ok(ndc.x>.25&&ndc.x<.3&&ndc.y>0&&ndc.y<.2&&ndc.z<1);
+  const first=p=>new THREE.Raycaster(p,crown.clone().sub(p).normalize()).intersectObject(relief.root,true)[0];
+  assert.equal(first(camera.position).object,tower);
+  // Orbit focus at x=80, z=-1.9, pointed inland at the crest at minimum tilt.
+  const hill=first(new THREE.Vector3(82.53581834,1.04427589,7.42526735));
+  assert.equal(hill.object.parent.name,'city elevation');
+  assert.ok(hill.distance<30);
 });

@@ -49,3 +49,25 @@ test('the entire Pier 33 front stays within one streamed tile and its facade bud
   },quad(){triangles+=2;},triangle(){triangles++;}});
   assert.ok(triangles<2450&&vertices<5800);
 });
+
+test('the bayward shed follows the surveyed field and the eight upper-return groups',()=>{
+  const city=createUrbanContext(),camera=new T.PerspectiveCamera(52,1,.013,145);
+  camera.position.set(100,10,0);camera.lookAt(100,0,0);camera.updateMatrixWorld(true);
+  assert.ok(city.prepareOrbitView(camera,Infinity));
+  const length=Math.hypot(7.34,10.97),dx=7.34/length,dz=10.97/length;
+  function roof(station,across,metres){
+    const x=95.83+station*dx+across*dz,z=-4.70+station*dz-across*dx;
+    const ray=new T.Raycaster(new T.Vector3(x,3,z),new T.Vector3(0,-1,0));
+    const hit=ray.intersectObjects(city.children)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-(pier33Floor+(metres-3.61)*.06))<.004);
+    return hit.object;
+  }
+  const field=roof(2.65,.10,12.45);
+  roof(2.65,.915,13.04);roof(2.65,1.7,12.48);
+  for(const [station,crest] of [[1.825,15.67],[3.485,15.65],[5.135,15.64],[6.785,15.63],
+    [8.43,15.59],[10.08,15.62],[11.725,15.61],[13.38,15.63]]){
+    assert.equal(roof(station,.915,crest),field);
+    roof(station,.68,crest-.15);
+    roof(station-.39,.915,13.04);
+  }
+});

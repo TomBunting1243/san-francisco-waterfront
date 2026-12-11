@@ -1,15 +1,24 @@
 import * as THREE from 'three';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
 import {TextGeometry} from 'three/addons/geometries/TextGeometry.js';
+import {createSecondStreetGate,secondGatePlans} from './second-street-gate.ts';
 import raw from '../public/data/south-beach.json' with {type:'json'};
 import {footprintGeometry,center} from './sf-map.ts';
+import {addBrannanFinish,brannanRimHeight,brannanSoffitDepth} from './brannan-finish.ts';
+import {javaHouseOutline,javaHouseWay} from './java-house.ts';
 import {markTidalPart} from './tidal-berths.ts';
 import {harborDatum,waterHeight,waterSurface,waterWaveHeight} from './water-surface.ts';
+import {createMarinaCourtyard} from './marina-courtyard.ts';
+import {createMarinaResidentialTower,type Pane} from './marina-residential-towers.ts';
+import {createTownsEnd} from './marina-towns-end.ts';
+import {createMarinaApron} from './marina-apron.ts';
+import {createMarinaArcade} from './marina-arcade.ts';
+import {createMarinaPodiumBays} from './marina-podium-bays.ts';
+import {createMarinaTennisDeck} from './marina-tennis-deck.ts';
 
 export const southBeach=raw;
 type Point=number[];
 type XYZ=[number,number,number];
-type Pane={x:number;y:number;z:number;ry:number;w:number;h:number};
 
 function openRing(p:Point[]){
   return p[0][0]===p.at(-1)![0]&&p[0][1]===p.at(-1)![1]?p.slice(0,-1):p;
@@ -314,18 +323,26 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
   }
 
   const wharf=group('Brannan Street Wharf',0,0,0);
-  const wharfTop=harborDatum.ferryApron,wharfSoffit=wharfTop-harborDatum.pierSlabThickness;
-  slab(southBeach.features.wharf,wharfSoffit,harborDatum.pierSlabThickness,'#cbbfa9',wharf);
-  slab(shrink(southBeach.features.wharf,.66),.096,.011,'#869565',wharf);
+  addBrannanFinish(wharf);
   for(const e of outline(southBeach.features.wharf)){
     if(e.w>.7&&e.nz>.16){
       const g=face(e,wharf);
+      function finishAt(t:number){
+        return brannanRimHeight(e.x+t*Math.cos(g.rotation.y),e.z-t*Math.sin(g.rotation.y));
+      }
       for(let t=-e.w/2+.30;t<e.w/2;t+=.64){
-        const toe=waterSurface.level-.34;
+        const toe=waterSurface.level-.34,wharfSoffit=finishAt(t)-brannanSoffitDepth;
         box(.09,wharfSoffit-toe,.1,t,(wharfSoffit+toe)/2,-.07,'#819083',g);
         box(.07,.10,.127,t,waterSurface.level,-.054,steel,g);
       }
-      guardRail([[-e.w/2+.08,-.087],[e.w/2-.08,-.087]],.19,g);
+      const width=e.w-.16,count=Math.ceil(width/.31);
+      for(let i=0;i<=count;i++){
+        const t=-width/2+i*width/count,base=finishAt(t);
+        box(.014,.091,.014,t,base+.0455,-.087,steel,g);
+        if(i===count)continue;
+        const next=t+width/count;
+        for(const offset of [.047,.091])line([t,base+offset,-.087],[next,finishAt(next)+offset,-.087],.012,.012,steel,g);
+      }
     }
   }
   const park=group('South Beach Park',0,0,0);
@@ -355,7 +372,7 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
       if(e===access){
         const span=Math.min(e.w,2.4), w=Math.min(.61,span*.39);
         box(span,.101,.08,0,h+.087,.049,trim,wall);
-        sign(name==='South Beach Harbor building'?'SOUTH BEACH HARBOR':name.toUpperCase(),.083,h+.043,.096,span*.74,shadow,wall);
+        sign(name.toUpperCase(),.083,h+.043,.096,span*.74,shadow,wall);
         door(w,h*.67,0,.06,wall);
         for(const x of [-span*.34,span*.34]){
           door(w*.49,h*.52,x,.065,wall);
@@ -376,7 +393,35 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
   pierShed('Pier 38',southBeach.features.pier38,.67);
   pierShed('Pier 40',southBeach.features.pier40,.52);
   pierShed('Pier 48',southBeach.features.pier48,.43);
-  pierShed('South Beach Harbor building',southBeach.features.harborOffice,.39);
+  // South Beach Yacht Club. B23 roof plane in the long-axis/cross-shore
+  // frame of way 149167938. Nine forecourt controls tie Z 3.64 m to Y -.04.
+  const clubhouse=group('South Beach Harbor building',0,0,0);
+  const forecourt=-.04, skin=.012;
+  function clubhouseShell(isRoof:boolean){
+    const ring=openRing(southBeach.features.harborOffice).map(([x,z])=>{
+      const dx=x+101.332665,dz=z+37.905399;
+      const along=(-.842630*dx-.538493*dz)/.06;
+      const cross=(-.538493*dx+.842630*dz)/.06;
+      // High rim ranges from 7.13 to 7.50 m at the sampled cuts.
+      // Lower wall returns sit roughly two metres inside that rim.
+      const u=cross>0 ? 7.31+.0084*along-(isRoof?0:2) : cross;
+      return [-101.332665+.06*(-.842630*along-.538493*u),
+        -37.905399+.06*(-.538493*along+.842630*u)];
+    });
+    const geometry=footprintGeometry(ring,1);
+    const positions=geometry.getAttribute('position');
+    for(let i=0;i<positions.count;i++){
+      const dx=positions.getX(i)+101.332665,dz=positions.getZ(i)+37.905399;
+      const along=-.842630*dx-.538493*dz,cross=-.538493*dx+.842630*dz;
+      const top=forecourt+.06*(11.780860-3.64)-.001682*along+.167730*cross;
+      const upper=positions.getY(i)>.5;
+      positions.setY(i,isRoof ? top-(upper?0:skin) : upper?top-skin:forecourt);
+    }
+    geometry.computeVertexNormals();
+    mesh(geometry,isRoof?'#778782':'#66736d',0,0,0,clubhouse);
+  }
+  clubhouseShell(false);
+  clubhouseShell(true);
 
   const harbor=group('South Beach Marina',0,0,0);
   const walkHeight=waterSurface.level+harborDatum.marinaFreeboard;
@@ -439,34 +484,118 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
   }
   const updateMarina=addMarinaFleet(harbor,moorings,waterTime);
 
+  function historicJavaHouse(parent:THREE.Group){
+    const house=group('Historic Java House · Pier 40½',0,0,0,parent);
+    // Retain the district shell attachment at zero. Close the underside into
+    // the flat reclaimed bank (Y -.04), within the restaurant outline only.
+    slab(javaHouseOutline,-.045,.045,'#aca99c',house);
+    const roof=3.23*.06; // 2010 median roof scale above local grade.
+    const siding='#e5e1d4',blue='#236499',glass='#45575a';
+    slab(javaHouseOutline,0,roof-.009,siding,house);
+    slab(javaHouseOutline,roof-.009,.009,'#b8b7ae',house);
+
+    // Exterior viewer's left-to-right order in the two November 2007 photos.
+    const edges=outline(javaHouseOutline);
+    for(const index of [2,3]){
+      const e=edges[index],wall=face(e,house),west=index===3;
+      wall.name=west?'West serving window and mural':'South seating entrance';
+      box(e.w,.009,.003,0,.0045,.001,blue,wall);
+      box(e.w,.032,.005,0,roof-.021,.003,siding,wall);
+      const letters=sign('Java House',.022,roof-.031,.006,e.w*.85,blue,wall);
+      letters.scale.z=.13;
+      const opening=(fraction:number,width:number,bottom:number,top:number,pane:string)=>{
+        const x=e.w*fraction,w=e.w*width,y=(bottom+top)/2;
+        box(w,top-bottom,.003,x,y,.0025,blue,wall);
+        box(w-.009,top-bottom-.009,.002,x,y,.005,pane,wall);
+      };
+      opening(-.244,west?.28:.43,.055,.146,glass);
+      const entry=west?-.043:.145;
+      opening(entry,.12,.010,.130,'#263d49');
+      if(west){
+        // Frame only; the photograph does not license a mural texture.
+        opening(.322,.29,.052,.137,siding);
+      }else{
+        const awning=box(e.w*.43,.006,.039,e.w*.22,.149,.020,blue,wall);
+        awning.rotation.x=.17;
+      }
+    }
+  }
+
   const blocks=group('South Beach building fronts',0,0,0);
+  const apartmentPaint=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87});
+  blocks.add(createMarinaPodiumBays(apartmentPaint),createMarinaCourtyard(apartmentPaint));
+  const windowShadeOffsets:{after:number;delta:number}[]=[];
   for(const b of southBeach.buildings){
+    if(b.id===javaHouseWay){
+      historicJavaHouse(blocks);
+      // The generic shell supplied eight panes before the authored frontages.
+      windowShadeOffsets.push({after:windows.length,delta:8});
+      continue;
+    }
+    const firstWindow=windows.length;
+    const tower=createMarinaResidentialTower(b.id,b.p,clip,apartmentPaint,windows);
+    if(tower){
+      blocks.add(tower);
+      // Each former tower shell had 90 windows. Keep the following glass shades
+      // tied to their original order even when the new bay count differs.
+      windowShadeOffsets.push({after:windows.length,delta:90-(windows.length-firstWindow)});
+      continue;
+    }
     const old=b.material.includes('brick')||/Townsend|Heublein|Wharfside|Arc Light|Delancey/.test(b.name)||
       (b.kind==='warehouse'||b.kind==='industrial');
     const palette=old?['#a7735e','#ae8067','#bb8b73','#bd9273']:['#a9ae9c','#c2b39f','#8c9e9e','#bcbba7','#d0baa0'];
     const body=palette[b.id%palette.length], eaves=old?'#d2ac88':'#c9c6b0',roof=old?'#9c8c78':'#a7ada2';
-    slab(b.p,0,b.h,body,blocks);
-    if(b.h>.46)slab(shrink(b.p,1.012),b.h-.021,.041,eaves,blocks);
-    if(b.h>.85&&b.p.length<12&&b.id%2===0)slab(shrink(b.p,.42),b.h+.021,.10,roof,blocks);
+    const entrance=b.id===288647983;
+    const podium=entrance||b.id===288648572;
+    const facadeColor=podium?'#d9cbc2':body;
+    const belt='#a47870',arcadeY=.192;
+    // Building 4 has an east-west sightline beneath its gabled roof. The
+    // B23 opening passes between two distinct lines of low vertical returns.
+    const across:Point=[-.80595,-.59199];
+    if(entrance){
+      blocks.add(createMarinaArcade(apartmentPaint,font,windows),
+        createMarinaApron(apartmentPaint),createTownsEnd(apartmentPaint,font));
+      slab(clip(b.p,across,87.8448,false),0,arcadeY,belt,blocks);
+      slab(clip(b.p,across,88.00056,true),0,arcadeY,belt,blocks);
+      slab(b.p,arcadeY,b.h-arcadeY,facadeColor,blocks);
+    }else if(podium){
+      slab(b.p,0,arcadeY,belt,blocks);
+      slab(b.p,arcadeY,b.h-arcadeY,facadeColor,blocks);
+    }else slab(b.p,0,b.h,body,blocks);
+    if(b.h>.46)slab(shrink(b.p,1.012),b.h-.021,.041,podium?facadeColor:eaves,blocks);
+    if(b.id===1107148546)blocks.add(createMarinaTennisDeck(b.h+.020,apartmentPaint));
+    else if(b.h>.85&&b.p.length<12&&b.id%2===0)slab(shrink(b.p,.42),b.h+.021,.10,roof,blocks);
     for(const e of outline(b.p)){
       if(e.w<.39||b.h<.28)continue;
+      // The two Building 4 street fronts now supply their own three rows of
+      // occupied rooms. Keep the courtyard and end walls on the generic pass.
+      if(entrance&&(e.nx<-.95||e.nz>.95))continue;
+      const spanAcross=e.w*Math.abs(e.nz*across[0]-e.nx*across[1])*.5;
+      const at=e.x*across[0]+e.z*across[1];
+      const overOpening=entrance&&at+spanAcross>87.8448&&at-spanAcross<88.00056;
       const g=face(e,blocks), bays=Math.max(1,Math.round(e.w/(old?.41:.48))), spacing=e.w/bays;
       const levels=Math.max(1,Math.round(b.h/(old?.236:.245))), step=b.h/levels;
       for(let f=0;f<levels;f++){
         const y=(f+.61)*step;
+        if(overOpening&&y-step*.32<arcadeY)continue;
         for(let j=0;j<bays;j++){
           const x=((j+.5)/bays-.5)*e.w;
           glazing(g,x,y,spacing*(old?.55:.72),step*(old?.61:.60));
           if(old)box(spacing*.66,.018,.054,x,y-step*.36,.024,eaves,g);
         }
       }
-      for(const y of [.074,b.h-.055])box(e.w,.031,.069,0,y,.017,eaves,g);
+      for(const y of [.074,b.h-.055]){
+        if(overOpening&&y<arcadeY)continue;
+        box(e.w,.031,.069,0,y,.017,podium?(y<arcadeY?belt:facadeColor):eaves,g);
+      }
     }
   }
 
   const stadium=group('Oracle Park',0,0,0);
   const field=southBeach.features.field, envelope=southBeach.features.stadium;
-  slab(envelope,-.025,.086,'#bba990',stadium).name='Mapped stadium foundation';
+  const gate=secondGatePlans(envelope);
+  stadium.add(createSecondStreetGate());
+  slab(gate.foundation,-.025,.086,'#bba990',stadium).name='Mapped stadium foundation';
   slab(field,.061,.019,'#b28c64',stadium).name='Warning track';
   const grass=shrink(field,.961);
   slab(grass,.081,.008,'#7c995f',stadium).name='Oracle Park playing field';
@@ -493,7 +622,11 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
     line([home[0],.108,home[1]],[x,.108,z],.014,.004,'#e5d7af',stadium);
     line([x,.085,z],[x,.98,z],.015,.015,'#d5b56c',stadium);
   }
-  for(const e of outline(envelope)){
+  const shell=envelope.slice();
+  shell[gate.entry]=gate.start;
+  shell[gate.entry+1]=gate.end;
+  for(const [index,e] of outline(shell).entries()){
+    if(index===gate.entry)continue;
     if(e.w<.21)continue;
     const g=face(e,stadium), openField=e.z>-48.28&&e.nx<.22||e.nz>.79&&e.z>-48.2;
     const h=openField?(e.nx<-.46?.49:.20):e.z>-50.5?.83:1.09;
@@ -653,5 +786,5 @@ export function createSouthBeach(font:Font,waterTime={value:0}){
     line([.114,.571,-.016],[.151,.654,-.026],.013,.013,bronze,statue);
   }
   addThirdStreetBridge();
-  return {root,windows,updateMarina};
+  return {root,windows,windowShadeOffsets,updateMarina};
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {commonsBroadway} from './commons-broadway.ts';
 import {staticBoxes} from './static-boxes.ts';
 import {facadeExposure} from './facade-exposure.ts';
 import {center} from './sf-map.ts';
@@ -39,8 +40,10 @@ export function neighborhoodDetail(buildings:Building[]){
       const face=new THREE.Group();face.position.set(mx,0,mz);face.rotation.y=Math.atan2(nx,nz);root.add(face);face.updateWorldMatrix(true,false);
       const exposed=facadeExposure(face,b.p,peers,[.035,.065,.12],(n,y)=>y>=(n.minH||0)-.005&&y<n.h+.01);
       faces.push({face,len,nx,nz,exposed});
+      const broadway=b.id===941869555&&Math.abs(mx-30.5555)<.001&&Math.abs(mz+4.968)<.001;
+      if(broadway)face.add(commonsBroadway(len,b.h));
       const band=(y:number,h:number,d:number,c:string)=>{const count=Math.ceil(len/.17);let start=-1;for(let i=0;i<=count;i++){const open=i<count&&exposed(-len/2+(i+.5)*len/count,y);if(open&&start<0)start=i;if(!open&&start>=0){box((i-start)*len/count,h,d,-len/2+(start+i)*len/count/2,y,.037,c,face);start=-1;}}};
-      band(b.h+.01,.025,.10,commons?cap:'#d7d5c3');
+      if(!broadway)band(b.h+.01,.025,.10,commons?cap:'#d7d5c3');
       if(b.h-base<.1)continue;
       const floors=commons?2:3,step=(b.h-base-.055)/floors,bays=Math.max(1,Math.round(len/(commons?.40:.37))),spacing=len/bays;
       for(let i=0;i<bays;i++){
@@ -48,8 +51,11 @@ export function neighborhoodDetail(buildings:Building[]){
         for(let floor=0;floor<floors;floor++){
           const y=base+.025+(floor+.5)*step,h=step*(commons?.72:.68);
           if(![-w/2,0,w/2].every(dx=>exposed(x+dx,y)))continue;
+          const p=face.localToWorld(new THREE.Vector3(x,y,.065));
+          // Keep the same global room indices and lighting seeds past the replacement.
+          windows.push({x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w:broadway?0:w,h:broadway?0:h});
+          if(broadway)continue;
           box(w+.035,h+.035,.035,x,y,.043,metal,face);
-          const p=face.localToWorld(new THREE.Vector3(x,y,.065));windows.push({x:p.x,y:p.y,z:p.z,ry:face.rotation.y,w,h});
           for(const dx of [-w*.24,w*.24])box(.012,h,.024,x+dx,y,.086,commons?metal:'#c3c5b6',face);
           if(commons){
             // Recessed podium arcade; upper bays have the photographed dark shallow canopies.
@@ -58,6 +64,7 @@ export function neighborhoodDetail(buildings:Building[]){
           }else box(w+.035,.024,.10,x,y-h/2-.013,.069,'#d8d4c1',face);
         }
       }
+      if(broadway)continue;
       if(commons){
         for(let y=base+.06;y<b.h-.035;y+=.075)band(y,.006,.013,'#ac7964');
         if(base>0&&len>.65){

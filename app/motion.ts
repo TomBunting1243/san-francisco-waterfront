@@ -1,10 +1,11 @@
 import {waterHeight} from './water-surface.ts';
 import {servicePose,type FerryServiceClock} from './ferry-service.ts';
 export {ferryFleet,ferryCycle} from './ferry-service.ts';
-export function ferryPose(elapsed:number,index:number,clock?:FerryServiceClock){
-  const p=servicePose(elapsed,index,clock);
+// Passenger playback can advance the schedule faster than the water shader.
+export function ferryPose(serviceSeconds:number,index:number,clock?:FerryServiceClock,waveSeconds=serviceSeconds){
+  const p=servicePose(serviceSeconds,index,clock);
   const tideOffset=clock?.tideOffset??0;
-  return {...p,tideOffset,y:waterHeight(p.x,p.z,elapsed,tideOffset)};
+  return {...p,tideOffset,y:waterHeight(p.x,p.z,waveSeconds,tideOffset)};
 }
 export function birdPose(elapsed:number,index:number){
   const t=elapsed*(.085+(index%3)*.01)+index*1.7;

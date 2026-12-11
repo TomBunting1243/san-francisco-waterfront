@@ -1,5 +1,5 @@
 {
- "source": "San Francisco Public Works Street Tree Inventory, matched to OSM within 3.17 metres; closest pair retained per public tree ID. Heights not recorded.",
+ "source": "San Francisco Public Works Street Tree Inventory. Nearest OSM matches within 3.17 metres, plus three Ferry Building matches from the two registered rows of curbside wells. Heights not recorded.",
  "url": "https://data.sf.gov/d/tkzw-k3nq",
  "asOf": "2026-09-30",
  "trees": {
@@ -617,6 +617,21 @@
    "sfId": 194320,
    "species": "Phoenix canariensis",
    "dbhInches": 23.0
+  },
+  "12633116640": {
+   "sfId": 135622,
+   "species": "Platanus x hispanica",
+   "dbhInches": 8.0
+  },
+  "12633116641": {
+   "sfId": 135621,
+   "species": "Platanus x hispanica",
+   "dbhInches": 7.0
+  },
+  "12633116652": {
+   "sfId": 195477,
+   "species": "Platanus x hispanica",
+   "dbhInches": 9.0
   }
  }
 }

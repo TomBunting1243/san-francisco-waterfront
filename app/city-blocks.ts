@@ -107,6 +107,7 @@ export function bakeRigidChunk(name:string,parts:PaintedMesh[],material:THREE.Me
   const positions = new Float32Array(vertices * 3);
   const normals = new Int16Array(vertices * 3);
   const colors = new Uint8Array(vertices * 3);
+  let ferryStone:Uint8Array|undefined;
   const signLights = parts.some(mesh=>mesh.userData.signLight||mesh.userData.uplight||mesh.userData.authoredWindowSpill||mesh.geometry.hasAttribute('signLight')) ? new Uint8Array(vertices * 3) : null;
   // Only freeway stations need 16 bits; district and bridge masks use one byte.
   const roadExposure=parts.some(m=>m.geometry.getAttribute('roadExposure')?.array instanceof Uint16Array)
@@ -120,6 +121,10 @@ export function bakeRigidChunk(name:string,parts:PaintedMesh[],material:THREE.Me
   let vertex = 0, face = 0;
   for (const mesh of parts) {
     const geometry = mesh.geometry, pos = geometry.attributes.position, n = geometry.attributes.normal;
+    if(mesh.userData.ferryStone){
+      ferryStone??=new Uint8Array(vertices);
+      ferryStone.fill(mesh.userData.ferryStone,vertex,vertex+pos.count);
+    }
     if(printUv)printUv.set(geometry.getAttribute(printAttribute).array,vertex*2);
     if(walkPanel)walkPanel.set(geometry.getAttribute('walkPanel').array,vertex*2);
     if(facadeGrid)facadeGrid.set(geometry.getAttribute('facadeGrid').array,vertex*4);
@@ -227,6 +232,7 @@ export function bakeRigidChunk(name:string,parts:PaintedMesh[],material:THREE.Me
   geo.setAttribute('position',new THREE.BufferAttribute(positions,3));
   geo.setAttribute('normal',new THREE.BufferAttribute(normals,3,true));
   geo.setAttribute('color',new THREE.BufferAttribute(colors,3,true));
+  if(ferryStone)geo.setAttribute('ferryStone',new THREE.BufferAttribute(ferryStone,1,true));
   if(facadeGrid)geo.setAttribute('facadeGrid',new THREE.BufferAttribute(facadeGrid,4));
   if(printUv)geo.setAttribute('uv',new THREE.BufferAttribute(printUv,2));
   if(roadExposure)geo.setAttribute('roadExposure',new THREE.BufferAttribute(roadExposure,1));

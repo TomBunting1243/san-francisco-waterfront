@@ -8,8 +8,8 @@ function ZoomButtons({zoom,min,max,changeZoom}:ZoomProps){
     <button onClick={()=>changeZoom(.35)} disabled={zoom>=max} aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
   </>;
 }
-export function PassengerZoom(props:ZoomProps){
-  return <div className="world-tools"><div className="world-controls" role="group" aria-label="Passenger zoom"><ZoomButtons {...props}/></div></div>;
+export function PassengerZoom({label='Passenger zoom',...props}:ZoomProps&{label?:string}){
+  return <div className="world-tools"><div className="world-controls" role="group" aria-label={label}><ZoomButtons {...props}/></div></div>;
 }
 export default function SceneControls({paused,toggleMotion,zoom,changeZoom,reset}:Props) {
   return <div className="world-tools"><div className="world-controls" role="group" aria-label="Waterfront controls">

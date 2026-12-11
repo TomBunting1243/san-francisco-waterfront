@@ -9,12 +9,12 @@ import {routes,routeWidth} from '../app/waterfront-routes.ts';
 const at=iso=>new Date(iso);
 function scene(market,iso,still=false){
   const rev=market.update(+at(iso),still);
-  const [boxes,roofs,people]=market.root.children;
+  const [boxes,roofs,people,flies]=market.root.children;
   const matrix=new THREE.Matrix4();
   function transforms(mesh){
     return Array.from({length:mesh.count},(_,i)=>{mesh.getMatrixAt(i,matrix);return matrix.elements.slice();});
   }
-  return {rev,boxes:transforms(boxes),roofs:transforms(roofs),people:transforms(people)};
+  return {rev,boxes:transforms(boxes),roofs:[...transforms(roofs),...transforms(flies)],people:transforms(people)};
 }
 const section=(array,where)=>array.filter(m=>where==='rear'?m[14]>1:where==='artist'?m[14]<-6:m[14]>-3&&m[14]<-1);
 const position=(matrix)=>matrix.slice(12,15);
@@ -289,6 +289,8 @@ test('the baked waterfront keeps populated farmers market batches in the opening
     camera.position.add(target);camera.lookAt(target);camera.setFocalLength(lens.focalLength);
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    const [,,,flies,drapes]=market.root.children;
+    let visibleCanopies=0;
     for(const batch of market.root.children){
       assert.ok(batch.visible&&batch.layers.test(camera.layers)&&frustum.intersectsObject(batch));
       batch.geometry.computeBoundingBox();
@@ -298,11 +300,15 @@ test('the baked waterfront keeps populated farmers market batches in the opening
         if(matrix.elements[14]<-3||matrix.elements[14]>-1)continue;
         if(frustum.intersectsBox(batch.geometry.boundingBox.clone().applyMatrix4(matrix)))frontInView++;
       }
-      assert.ok(frontInView>=8,batch.name+' front instances inside the '+w+'px opening');
+      if(batch===roofs||batch===flies)visibleCanopies+=frontInView;
+      // The old eight-canopy portrait crop contains both program desks
+      // and six white tents. Landscape includes all fifteen pitches.
+      const minimum=batch===roofs?2:batch===flies||batch===drapes?(w<h?6:13):8;
+      assert.ok(frontInView>=minimum,batch.name+' front instances inside the '+w+'px opening');
     }
+    assert.equal(visibleCanopies,w<h?8:15,'both canopy batches in the opening');
     // A surveyed plaza furnishing can cover part of a tent. Rays must still
     // actually reach each program desk's canvas through the built architecture.
-    const roofs=market.root.children[1];
     for(const x of [-2.70,1.94]){
       const exposed=[-.065,0,.065].some(dx=>{
         const aim=new THREE.Vector3(x+dx,.162,-1.86),direction=aim.sub(camera.position).normalize();
@@ -451,7 +457,7 @@ async function checkFrontMarketContacts(world){
         batch.getColorAt(i,color);const c=color.getHexString(),w=width(m.elements);
         const steel=c==='68726b'&&Math.abs(w-.003)<.00001;
         const board=c==='a18260'&&Math.abs(w-.006)<.00001;
-        if(!steel&&!board&&c!=='424945'&&c!=='465453')continue;
+        if(!steel&&!board&&c!=='424945'&&c!=='465453'&&c!=='393f41')continue;
         let gap=Infinity;
         const points=batch.geometry.attributes.position;
         for(let j=0;j<points.count;j++){
@@ -464,5 +470,76 @@ async function checkFrontMarketContacts(world){
       }
     }
   }
-  assert.deepEqual(contacts,new Set(['support','board','424945','465453']));
+  assert.deepEqual(contacts,new Set(['support','board','424945','465453','393f41']));
 }
+
+test('white pitch staff and shoppers have paired shoes, varied stances and supported market props',()=>{
+  const market=createFerryMarket(),[boxes,,rounds]=market.root.children;
+  const noon=Date.parse('2026-12-11T12:00:00-08:00');
+  market.update(noon,false,0);
+  const color=new THREE.Color();
+  function parts(mesh,hex){
+    const rows=[];
+    for(let i=0;i<mesh.count;i++){
+      mesh.getColorAt(i,color);
+      if(color.getHexString()!==hex)continue;
+      const m=new THREE.Matrix4();mesh.getMatrixAt(i,m);rows.push(m);
+    }
+    return rows;
+  }
+  const shoes=parts(boxes,'393f41');
+  assert.equal(shoes.length,32,'12 sellers and four shoppers beyond the exchange');
+  const stands=parts(boxes,'767e76').map(m=>m.elements[12]);
+  const angles=new Set();
+  for(let i=0;i<shoes.length;i+=2){
+    const a=shoes[i].elements,b=shoes[i+1].elements;
+    const spacing=Math.hypot(a[12]-b[12],a[14]-b[14]);
+    assert.ok(spacing>.016&&spacing<.023);
+    assert.ok(stands.some(x=>Math.abs(x-a[12])<.13));
+    assert.ok(Math.abs(a[12]+2.23)>.2,'exchange pitch unchanged');
+    angles.add(Math.atan2(a[8],a[10]).toFixed(2));
+  }
+  assert.ok(angles.size>=7);
+  assert.equal(parts(boxes,'87684a').length,8,'two handles at each shopper bag');
+  assert.equal(parts(boxes,'617952').length,9,'three stems in each florist bunch');
+  assert.equal(parts(boxes,'b18a60').length,3,'three tasting trays');
+  assert.equal(parts(rounds,'d0984d').length,2,'two single fruit offers');
+  assert.equal(parts(boxes,'d1b382').length,4,'four open paper bags');
+  const capacity=market.root.children.map(mesh=>mesh.instanceMatrix.count);
+  assert.deepEqual(capacity,[2400,56,1200,15,15]);
+  const state=()=>market.root.children.map(mesh=>{
+    assert.ok(mesh.count<=mesh.instanceMatrix.count);
+    return [mesh.instanceMatrix.array.slice(0,mesh.count*16),mesh.instanceColor.array.slice(0,mesh.count*3)];
+  });
+  const open=state();
+  // The last café vendor passes under the rear scissor rail while climbing
+  // the approach. Keep the same stature all the way to the loading position.
+  const hair=()=>parts(rounds,'948779').filter(m=>m.elements[12]>5&&m.elements[14]<-1.65);
+  const atCounter=hair();
+  assert.equal(atCounter.length,2);
+  market.update(noon+123*60000);
+  const onSlope=hair();
+  assert.equal(onSlope.length,2);
+  const fly=market.root.children[3],points=fly.geometry.attributes.position;
+  const pitch=parts(fly,'e8e7e2').find(m=>Math.abs(m.elements[12]-5.06)<.001);
+  const vertex=i=>new THREE.Vector3().fromBufferAttribute(points,i).applyMatrix4(pitch);
+  rounds.geometry.computeBoundingBox();
+  for(const [j,m] of onSlope.entries()){
+    assert.deepEqual(m.elements.slice(0,12),atCounter[j].elements.slice(0,12));
+    assert.ok(m.elements[13]>atCounter[j].elements[13]+.008);
+    const box=rounds.geometry.boundingBox.clone().applyMatrix4(m);
+    for(let i=0;i<points.count;i+=3){
+      assert.ok(!box.intersectsTriangle(new THREE.Triangle(vertex(i),vertex(i+1),vertex(i+2))),'head clears rear frame');
+    }
+  }
+  for(const offset of [1,2,3,4,6,10,20,30]){
+    market.update(noon-(240+offset)*60000,false,1);
+    const before=parts(boxes,'393f41');
+    state();
+    market.update(noon+(120+offset)*60000,false,9);
+    assert.deepEqual(parts(boxes,'393f41'),before);
+    if(offset>=4)assert.equal(before.length,0,'clear when carts return');
+  }
+  market.update(noon,true,0);
+  assert.deepEqual(state(),open,'quiet reopen restores the same tableau');
+});

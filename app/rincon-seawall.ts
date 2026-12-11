@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {riverValleyPodium} from './rincon-podium.ts';
 import {StreetAssembly} from './street-amenities.ts';
 import {footprintGeometry} from './sf-map.ts';
 
@@ -37,5 +38,6 @@ export function rinconSeawall(){
   }
   const rail=panel.bake('Rincon concrete seawall railing');
   rail.rotation.y=yaw;rail.position.set(x0,top,z0);root.add(rail);
+  root.add(riverValleyPodium());
   return root;
 }

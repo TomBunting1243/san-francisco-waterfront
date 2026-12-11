@@ -236,8 +236,8 @@
   .standalone-custom-panel { max-height: calc(100svh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
 
-.world:is([data-view=bridge],[data-view=streetcar]) .world-scene{touch-action:none;cursor:grab}
-.world:is([data-view=bridge],[data-view=streetcar]) .world-scene:active{cursor:grabbing!important}
+.world:is([data-view=bridge],[data-view=streetcar],[data-view=walk]) .world-scene{touch-action:none;cursor:grab}
+.world:is([data-view=bridge],[data-view=streetcar],[data-view=walk]) .world-scene:active{cursor:grabbing!important}
 .ride-boarding{
   position:absolute;inset:0;z-index:5;pointer-events:none;display:grid;place-items:center;
   background:radial-gradient(ellipse at 50% 60%,#284c53,#122b36 80%);color:#faf0d8;

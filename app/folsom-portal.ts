@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import data from '../public/data/folsom-portal.json' with {type:'json'};
-import {streetcarTrack} from './streets.ts';
+import {folsomSwitchIndices,streetcarTrack,trackCenterlines} from './streets.ts';
 import {setPackedNormals} from './packed-normals.ts';
 
 type Point=[number,number,number];
@@ -21,6 +21,9 @@ function railY(x:number){
 }
 export function addFolsomPortal(mesh:Surface){
   const pts:number[]=[],colors:number[]=[],indices:number[]=[],ink=new THREE.Color();
+  // Preserve contact faces in the mixed portal batch independently of pigment.
+  // Offsets refer to the original index buffer, before the city bake.
+  const spans:[number,number,number][]=[];
   function quad(a:Point,b:Point,c:Point,d:Point,color:string){
     const i=pts.length/3;ink.set(color);
     for(const p of [a,b,c,d]){pts.push(...p);colors.push(ink.r,ink.g,ink.b);}
@@ -31,6 +34,14 @@ export function addFolsomPortal(mesh:Surface){
     const y=railY((a[0]+b[0])/2);
     return {w,y,point:(n:number,h:number):Point=>[b[0]+n*dx/w,h,b[1]+n*dz/w]};
   }
+  // Close each branch on its own incoming tangent. The two roads start
+  // at different stations, so a line across both centers skews the joint.
+  const switches=folsomSwitchIndices.map((joint,lane)=>{
+    const road=trackCenterlines[lane];
+    const [x,z]=road[joint],dx=x-road[joint-1][0],dz=z-road[joint-1][1];
+    const len=Math.hypot(dx,dz);
+    return (n:number,y:number,along:number):Point=>[x+(along*dx-n*dz)/len,y,z+(along*dz+n*dx)/len];
+  });
   const halfGauge=(streetcarTrack.gauge+streetcarTrack.railHead)/2;
   for(const [section,pairs] of data.sections.entries()){
     for(let i=1;i<pairs.length;i++){
@@ -52,17 +63,24 @@ export function addFolsomPortal(mesh:Surface){
         }
       }
       for(const north of [false,true]){
+        const start=indices.length,p=north?a.w:0,q=north?b.w:0;
+        const edge=section===0&&i===1?switches[north?0:1]:undefined;
+        // Running boxes have .001 total overlap. The wire cylinders end
+        // at the mapped node itself. Keep the F through spans unchanged.
+        const from=(n:number,y:number,along=0)=>edge?edge(n,y,along):a.point(p+n,y);
         for(const off of [-halfGauge,halfGauge]){
           const hw=streetcarTrack.railHead/2;
-          strip(off-hw,off+hw,a.y,b.y,'#abb2ae',north);
+          quad(from(off-hw,a.y,.0005),from(off+hw,a.y,.0005),
+            b.point(q+off+hw,b.y),b.point(q+off-hw,b.y),'#abb2ae');
         }
-        // The outer surface wires continue past the switch; these two follow the incline.
+        const wireStart=indices.length;
         const wire=.0013,head=(rail:number)=>rail+THREE.MathUtils.lerp(.264,streetcarTrack.wireRise,
           THREE.MathUtils.smoothstep(rail,-.285,.056));
-        const h=head(a.y),k=head(b.y),p=north?a.w:0,q=north?b.w:0;
-        strip(-wire,wire,h,k,'#495953',north);
-        quad(a.point(p+wire,h),a.point(p,h-.002),b.point(q,k-.002),b.point(q+wire,k),'#495953');
-        quad(a.point(p,h-.002),a.point(p-wire,h),b.point(q-wire,k),b.point(q,k-.002),'#495953');
+        const h=head(a.y),k=head(b.y);
+        quad(from(-wire,h),from(wire,h),b.point(q+wire,k),b.point(q-wire,k),'#495953');
+        quad(from(wire,h),from(0,h-.002),b.point(q,k-.002),b.point(q+wire,k),'#495953');
+        quad(from(0,h-.002),from(-wire,h),b.point(q-wire,k),b.point(q,k-.002),'#495953');
+        spans.push([start,wireStart,indices.length]);
       }
       if(section===2){
         const left=-.184;
@@ -76,5 +94,6 @@ export function addFolsomPortal(mesh:Surface){
   const g=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(pts,3))
     .setAttribute('color',new THREE.Float32BufferAttribute(colors,3)).setIndex(indices);
   setPackedNormals(g);g.userData.paintVertices=true;
+  g.userData.judahTrack=spans;
   mesh(g,'#ffffff',0,0,0).name='Folsom Portal ramp and tracks';
 }

@@ -2,7 +2,7 @@
 
 ## OpenStreetMap
 
-Map data © OpenStreetMap contributors. The mapped features in public/data/sf-waterfront.json, public/data/waterfront-landscape.json, public/data/bay-relief.json, public/data/south-beach.json, public/data/embarcadero-tracks.json, the mapped components of public/data/survey-shore.json and public/data/waterfront-tree-survey.json, and public/data/approach-soma.json are derived from OpenStreetMap under ODbL 1.0. Landscape and architectural reference provenance is recorded in references/WATERFRONT-REFERENCE-AUDIT.md.
+Map data © OpenStreetMap contributors. The mapped features in public/data/sf-waterfront.json, public/data/waterfront-landscape.json, public/data/bay-relief.json, public/data/south-beach.json, public/data/embarcadero-tracks.json, public/data/n-judah-route.json, public/data/n-judah-surface.json, the mapped components of public/data/survey-shore.json and public/data/waterfront-tree-survey.json, public/data/approach-soma.json and the public paths used for public/data/embarcadero-walk.json and tests/walk-corridor.json are derived from OpenStreetMap under ODbL 1.0. Landscape and architectural reference provenance is recorded in references/WATERFRONT-REFERENCE-AUDIT.md.
 
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
@@ -20,6 +20,20 @@ Downtown roof surfaces are derived from the public USGS 2023 San Francisco 3DEP 
 Shoreline geometry comes from NOAA’s Continually Updated Shoreline Product (https://www.fisheries.noaa.gov/inport/item/60812). Street boundaries and curbs come from the SFMTA Right of Way service (https://services.sfmta.com/arcgis/rest/services/ROW/rightofway/MapServer). Footprints and median heights come from San Francisco’s building survey (https://data.sf.gov/d/ynuv-fyni). Tree species were matched to San Francisco Public Works Street Tree List (https://data.sf.gov/d/tkzw-k3nq). Field interpretation and dates are recorded in references/WATERFRONT-REFERENCE-AUDIT.md.
 
 The plaza tree wells use San Francisco’s 2024 eight-centimeter orthophotography. Additional bench locations come from OpenStreetMap contributors under ODbL 1.0. Roof colors are summarized from USDA NAIP 2022 imagery hosted by the California Department of Fish and Wildlife at https://gis.wildlife.ca.gov/images/rest/services/Base_Remote_Sensing/NAIP_2022/ImageServer .
+
+## N Judah surface study
+
+Plan traces © OpenStreetMap contributors, ODbL 1.0, relations 3435877 and 63223. Example departure offsets use SFMTA M11 trips 12135871_M11 and 12135990_M11 from the transit feed effective August 29, 2026 to January 15, 2027 (https://www.sfmta.com/reports/gtfs-transit-data). Dwells, pairing, the Sixth Street equipment movement and the Embarcadero transfer are simulation choices. The covered alignment has no verified vertical profile. Vehicle dimensions use the Siemens S200 SF data sheet (https://preview.thenewsmarket.com/Previews/SIMS/DocumentAssets/346338.pdf). Cab and door details are illustrative.
+
+The two service paths use the mapped stop nodes and through ways in plan. King Street uses mapped ways 25025892, 160312612, 427294307 and 427294308 and the four keyed crossover ways. The illustrative return uses 160312618. The portal uses 160312617 and 240059480, San Francisco 2024 orthophotography for the visible cut and USGS 2023 3DEP bed returns. Bed grade, modeled rail height and nominal contact wire are distinct. The existing short covered lip ends at a solid face. No surveyed underground rail, contact wire, vehicle clearance, boarding gap or operating reversal is implied. The final station transfer is simulated between stationary cabs. Normal service continues past Embarcadero.
+
+### SFMTA transit data notice
+
+Reproduced with permission granted by the City and County of San Francisco.  The information has been provided by means of a nonexclusive, limited, and revocable license granted by the City and County of San Francisco.
+
+The City and County of San Francisco does not guarantee the accuracy, adequacy, completeness or usefulness of any information.  The City and County of San Francisco provides this information "as is," without warranty of any kind, express or implied, including but not limited to warranties of merchantability or fitness for a particular purpose, and assumes no responsibility for anyone's use of the information.
+
+The Licensee agrees that the SFMTA and its employees, officers, directors and agents shall not be liable for damages of any kind arising from the use of Data or any application that uses the Data including but not limited to direct, indirect, incidental, punitive and consequential, and or special damages.
 
 ## Weather
 

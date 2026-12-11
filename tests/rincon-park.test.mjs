@@ -121,3 +121,62 @@ test('the Rincon seawall posts stand on the ledge and its vertical balusters lea
   }
   assert.equal(runs,8);
 });
+
+test('the river valley display faces the public walk and leaves the cantilever and bronze eye open',async()=>{
+  const {rinconSeawall}=await import('../app/rincon-seawall.ts');
+  const group=rinconSeawall();group.updateMatrixWorld(true);
+  const podium=group.getObjectByName('20,000 Years Ago · Rincon Park');
+  assert.ok(podium,'historic view podium');
+  const bounds=new THREE.Box3().setFromObject(podium,true);
+  assert.ok(Math.abs(bounds.min.y-.110)<1e-6);
+  assert.ok(bounds.max.y>.189&&bounds.max.y<.196);
+  assert.ok(Math.abs(podium.position.x+34.70334)<.001&&Math.abs(podium.position.z-.90413)<.001);
+  const front=new THREE.Vector3(0,0,1).transformDirection(podium.matrixWorld);
+  assert.ok(front.z<-.99&&front.x<-.11);
+  const ray=(x,y)=>new THREE.Raycaster(podium.localToWorld(new THREE.Vector3(x,y,1)),front.clone().negate())
+    .intersectObject(podium)[0];
+  assert.ok(ray(-1.02,.08)&&ray(-.46,.31));
+  assert.ok(!ray(.75,.31)&&!ray(-1.4,.09),'clear beneath the right span and overhanging left end');
+  assert.ok(!ray(-1.14,1.275)&&ray(-1.14,1.20),'open socket above the jaw');
+  const lower=ray(.12,.82),upper=ray(.12,1.07);
+  assert.ok(upper.distance-lower.distance>.018&&upper.distance-lower.distance<.024);
+  assert.ok(lower.face.normal.y>.75&&lower.face.normal.z>.5,'panel tilts up toward readers');
+  const color=podium.geometry.getAttribute('color'),i=lower.face.a;
+  assert.ok(color.getX(i)>.60&&color.getY(i)>.28&&color.getZ(i)<.15);
+  for(const x of [-.8,1.22]){
+    const margin=ray(x,.804);
+    assert.ok(color.getX(margin.face.a)>.6,'ochre print reaches both ends of the recess');
+  }
+  assert.ok(!podium.geometry.hasAttribute('signLight'),'the panel is printed, never self-lit');
+});
+
+test('the podium stays clear of both Rincon routes and its panel is exposed at ordinary walking height',async()=>{
+  const {rinconSeawall}=await import('../app/rincon-seawall.ts');
+  const {readWalkGround,positionWalkCamera}=await import('../app/waterfront-walk.ts');
+  const {rinconApproach,routes,routeWidth}=await import('../app/waterfront-routes.ts');
+  const group=rinconSeawall();group.updateMatrixWorld(true);
+  const podium=group.getObjectByName('20,000 Years Ago · Rincon Park');
+  assert.ok(podium);
+  const ground=await readWalkGround(),bounds=new THREE.Box3().setFromObject(podium,true);
+  for(const x of [bounds.min.x,podium.position.x,bounds.max.x])
+    for(const z of [bounds.min.z,podium.position.z,bounds.max.z])assert.equal(ground(x,z),undefined);
+  for(const [curve,width] of [[routes.rincon,routeWidth.rincon],[rinconApproach,.24]]){
+    for(const p of curve.getSpacedPoints(1024)){
+      p.y=.13;assert.ok(bounds.distanceToPoint(p)>width/2+.10);
+    }
+  }
+  const foot={x:-34.70,z:.49,y:ground(-34.70,.49)};
+  assert.ok(Number.isFinite(foot.y));
+  for(const aspect of [16/9,390/844]){
+    const camera=new THREE.PerspectiveCamera(68,aspect,.01,1800);
+    camera.setFocalLength(positionWalkCamera(camera,foot,Math.PI,-.19,1));
+    camera.updateMatrixWorld(true);
+    for(const x of [-.81,.2,1.21]){
+      const target=podium.localToWorld(new THREE.Vector3(x,.95,.025));
+      assert.ok(target.clone().project(camera).toArray().every(n=>Math.abs(n)<1));
+      const first=new THREE.Raycaster(camera.position,target.clone().sub(camera.position).normalize()).intersectObject(group)[0];
+      assert.ok(first?.object===podium);
+      assert.ok(first.face.normal.y>.7);
+    }
+  }
+});

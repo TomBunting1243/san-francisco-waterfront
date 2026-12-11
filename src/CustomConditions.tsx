@@ -6,22 +6,23 @@ import {rideRates,type Ride,type RideRate} from '../app/ride-playback';
 const rideNames={bridge:'Bay Bridge drive',streetcar:'F-line streetcar'} as const;
 const viewKeys=[
   {id:'waterfront',label:'Waterfront'},
+  {id:'walk',label:'Walk'},
   {id:'streetcar',label:'Streetcar'},
   {id:'bridge',label:'Bridge'},
 ] as const;
 
 type Props={
   value:Conditions;change:(value:Conditions)=>void;
-  ride:Ride|null;startRide:(mode:Ride['mode'])=>void;toggleRide:()=>void;changeRate:(rate:RideRate)=>void;endRide:()=>void;
+  walking:boolean;startWalk:()=>void;ride:Ride|null;startRide:(mode:Ride['mode'])=>void;toggleRide:()=>void;changeRate:(rate:RideRate)=>void;endRide:()=>void;
   customButton:RefObject<HTMLButtonElement|null>;
 };
 
-export default function CustomConditions({value,change,ride,startRide,toggleRide,changeRate,endRide,customButton}:Props){
+export default function CustomConditions({value,change,walking,startWalk,ride,startRide,toggleRide,changeRate,endRide,customButton}:Props){
   const [open,setOpen]=useState(false),[liveTime,setLiveTime]=useState(sanFranciscoTime);
   const anchor=useRef<HTMLDivElement>(null),pause=useRef<HTMLButtonElement>(null),liveSwitch=useRef<HTMLInputElement>(null),panel=useId();
-  const mode=ride?.mode;
+  const mode=walking?'walk':ride?.mode;
   useEffect(()=>{
-    if(mode)pause.current?.focus({preventScroll:true});
+    if(mode&&mode!=='walk')pause.current?.focus({preventScroll:true});
   },[mode]);
   useEffect(()=>{
     if(!open&&!mode)return;
@@ -52,18 +53,18 @@ export default function CustomConditions({value,change,ride,startRide,toggleRide
   return <div className="standalone-custom" ref={anchor} onBlur={e=>{
     if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setOpen(false);
   }}>
-    {ride&&<div className="standalone-ride-toolbar" role="group" aria-label={rideNames[ride.mode]+' controls'}>
-      <button ref={pause} type="button" onClick={toggleRide} aria-label={ride.paused?'Resume ride':'Pause ride'}>
+    {(walking||ride)&&<div className="standalone-ride-toolbar" role="group" aria-label={ride?rideNames[ride.mode]+' controls':'Walking controls'}>
+      {ride&&<button ref={pause} type="button" onClick={toggleRide} aria-label={ride.paused?'Resume ride':'Pause ride'}>
         {ride.paused?'Resume':'Pause'}
-      </button>
-      <label className="standalone-ride-speed">Speed
+      </button>}
+      {ride&&<label className="standalone-ride-speed">Speed
         <select value={ride.rate} onChange={e=>{
           const rate=rideRates.find(rate=>rate===Number(e.currentTarget.value));
           if(rate)changeRate(rate);
         }}>
           {rideRates.map(rate=><option key={rate} value={rate}>{rate}×</option>)}
         </select>
-      </label>
+      </label>}
       <button type="button" onClick={endRide} aria-label="Return to waterfront">Return</button>
     </div>}
     <button type="button" ref={customButton} className="standalone-custom-trigger" aria-expanded={open} aria-controls={panel}
@@ -75,11 +76,12 @@ export default function CustomConditions({value,change,ride,startRide,toggleRide
         <span className="standalone-field-label" id={panel+'-view'}>View</span>
         <div className="standalone-view-keys" role="group" aria-labelledby={panel+'-view'}>
           {viewKeys.map(({id,label})=><button key={id} type="button" data-view-key={id}
-            aria-pressed={id===(mode??'waterfront')} title={id==='waterfront'?label:rideNames[id]}
+            aria-pressed={id===(mode??'waterfront')} title={id==='walk'?'Walk along the waterfront':id==='waterfront'?label:rideNames[id]}
             onClick={()=>{
               setOpen(false);
               if(id===(mode??'waterfront'))customButton.current?.focus({preventScroll:true});
               else if(id==='waterfront')endRide();
+              else if(id==='walk')startWalk();
               else startRide(id);
             }}>{label}</button>)}
         </div>

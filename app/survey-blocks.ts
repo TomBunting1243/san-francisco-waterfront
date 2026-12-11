@@ -1,4 +1,6 @@
+import {baysideCourt} from './bayside-court-fit.ts';
 import {addGreenwichJoin,cutGreenwich,greenwichBar} from './greenwich-join.ts';
+import {brannanPavementRemainder} from './brannan-finish.ts';
 import {addAbcSidewalk} from './abc-sidewalk.ts';
 import {addFerryTreeWalks,trimFerryTreeWalk} from './ferry-tree-walks.ts';
 import {addEssexGround,essexBuildingLift,essexFacadeLift,essexPavingRemainder} from './essex-ground.ts';
@@ -22,6 +24,7 @@ import {addHowardPublicCourtyard} from './howard-public-courtyard.ts';
 import {addFremontMarkings} from './fremont-markings.ts';
 import {addSurveyCurbs,bealeBeds,bealeSidewalk,howardSidewalk,howardStreet,replacementPavement} from './curb-survey.ts';
 import * as THREE from 'three';
+import approaches from '../public/data/crossroads-approaches.json' with {type:'json'};
 import survey from '../public/data/survey-blocks.json' with {type:'json'};
 import extensions from '../public/data/sightline-streets.json' with {type:'json'};
 
@@ -170,6 +173,35 @@ function addSightlineStreets(mesh:Surface){
   }
   addGreenwichJoin(quay);
   market.roadClass=0;quay.roadClass=1;
+  // Two exposed ladder bars on the Battery/Lombard pedestrian axis. Corners
+  // fit the bright interiors on SF's 2024 ortho at native pixels (207,37)
+  // and (268,-27), relative to z20 tile 167765/405188.
+  for(const bar of [
+    [[74.781371,-2.790557],[75.132393,-2.852446],[75.138584,-2.817309],[74.787562,-2.755419]],
+    [[74.841123,-2.490227],[75.212116,-2.547402],[75.217460,-2.512704],[74.846466,-2.455529]],
+  ])quay.top([bar],.003,'#d6d0b9',northWaterfrontGrade);
+  // Exposed portions of the city-side longitudinal Chestnut/Sansome ladder
+  // on the 2024 City orthophoto. Keep interrupted bars and the curb edge open.
+  for(const bar of [
+    [[81.5682224,-5.19757305],[81.5994724,-5.20382305],[81.61749188,-5.12706981],[81.58624188,-5.12081981]],
+    [[81.6411468,-5.31037222],[81.6723968,-5.31662222],[81.708343,-5.14524003],[81.677093,-5.13899003]],
+    [[81.72573758,-5.34514752],[81.75698758,-5.35139752],[81.79871894,-5.16331522],[81.76746894,-5.15706522]],
+    [[81.81710986,-5.36342197],[81.84835986,-5.36967197],[81.88708269,-5.18098797],[81.85583269,-5.17473797]],
+    [[81.90658967,-5.38131793],[81.93783967,-5.38756793],[81.97927989,-5.19942741],[81.94802989,-5.19317741]],
+    [[81.99568129,-5.39913626],[82.02693129,-5.40538626],[82.06759511,-5.21709045],[82.03634511,-5.21084045]],
+    [[82.08550078,-5.41710016],[82.11675078,-5.42335016],[82.15712345,-5.23499612],[82.12587345,-5.22874612]],
+    [[82.17522321,-5.43504464],[82.20647321,-5.44129464],[82.24791343,-5.25315411],[82.21666343,-5.24690411]],
+    [[82.26383929,-5.45276786],[82.29508929,-5.45901786],[82.30401786,-5.42508929],[82.27276786,-5.41883929]],
+    [[82.28968254,-5.34186508],[82.32093254,-5.34811508],[82.33834325,-5.27124008],[82.30709325,-5.26499008]],
+    [[82.35437694,-5.47087539],[82.38562694,-5.47712539],[82.42861995,-5.28929542],[82.39736995,-5.28304542]],
+    [[82.44944196,-5.47203125],[82.48069196,-5.47828125],[82.50591518,-5.35832589],[82.47466518,-5.35207589]],
+    [[82.48511905,-5.30059524],[82.51636905,-5.30684524],[82.52083333,-5.28988095],[82.48958333,-5.28363095]],
+    [[82.53447917,-5.50689583],[82.56572917,-5.51314583],[82.60912202,-5.31646726],[82.57787202,-5.31021726]],
+    [[82.62489583,-5.52497917],[82.65614583,-5.53122917],[82.6991369,-5.33447024],[82.6678869,-5.32822024]],
+    [[82.71654762,-5.54330952],[82.74779762,-5.54955952],[82.78828869,-5.3523006],[82.75703869,-5.3460506]],
+    [[82.81063505,-5.5353413],[82.84188505,-5.5415913],[82.8789908,-5.37044102],[82.8477408,-5.36419102]],
+    [[82.92522321,-5.4421875],[82.95647321,-5.4484375],[82.96763393,-5.38816964],[82.93638393,-5.38191964]],
+  ])quay.top([bar],.003,'#d6d0b9',northWaterfrontGrade);
   const markingColors={cycle:'#739983',lane:'#e3dfcb',yellow:'#d9bb79'} as const;
   for(const key of ['cycle','lane','yellow'] as const){
     for(const plan of extensions.chestnutPaint[key])quay.top(plan,0,markingColors[key],northWaterfrontGrade);
@@ -284,17 +316,36 @@ export function addSurveyBlocks(mesh:Surface){
     }
     tile.top([inner],.061,leaf);
   }
-  addFerryTreeWalks(tileAt);
+  // Local Crossroads receivers are clipped to survey walks 68 and 69.
+  // Their inner edges meet the isolated garden at plate u=550 and u=950.
+  for(const [stone,ax,ay,az,bx,by,bz,cx,cy,cz] of approaches.triangles){
+    const tile=tileAt(ax,az);
+    const first=tile.vertices([[ax,ay,az],[bx,by,bz],[cx,cy,cz]],stone?'#ae9c87':pavement.sidewalk[1]);
+    tile.indices.push(first,first+1,first+2);
+  }
   const walkTiles=new Map<number,Tile>();
+  function walkAt(x:number){
+    const id=Math.floor(x/12);
+    let tile=walkTiles.get(id);
+    if(!tile)walkTiles.set(id,tile=new Tile());
+    return tile;
+  }
   addSurveyCurbs(mesh);addPromenadeCrossings(mesh);addTransbayCrossings(mesh);addFremontMarkings(mesh);addHowardBealeThroughPaint(mesh);
   for(const [kind,polygons] of Object.entries(survey.streets)){
     const [height,color]=pavement[kind];
-    for(const [i,polygon] of polygons.entries())for(const piece of essexPavingRemainder(kind,i)??fremontPlazaRemainder(kind,i)??fremontPavingRemainder(kind,i)??natomaPavingRemainder(kind,i)??folsomPavement[kind]?.[i]??replacementPavement(kind,i,polygon)){
+    for(const [i,polygon] of polygons.entries())for(const piece of (kind==='sidewalk'&&i===69?approaches.eastRemainder:undefined)??essexPavingRemainder(kind,i)??fremontPlazaRemainder(kind,i)??fremontPavingRemainder(kind,i)??natomaPavingRemainder(kind,i)??folsomPavement[kind]?.[i]??brannanPavementRemainder(kind,i)??replacementPavement(kind,i,polygon)){
+      if(kind==='garden'&&i===0){
+        const tile=at(piece);
+        // Partition the existing receiver at its current model elevation.
+        tile.top([...piece,baysideCourt.extent],height,color);
+        for(const plan of baysideCourt.pavers)tile.top(plan,height,'#b89c87');
+        for(const plan of baysideCourt.bands)tile.top(plan,height,'#cbc1b0');
+        for(const plan of baysideCourt.planters)tile.top(plan,height,'#806f59');
+        continue;
+      }
       if(kind==='sidewalk'&&(i===229||i===234)&&addSpearEntranceWalk(i,piece,mesh,p=>at(p).top(p,height,color)))continue;
       if(kind==='sidewalk'&&piece[0].some(([x,z])=>x>=-56&&x<=30&&z>=-8&&z<=2)){
-        const id=Math.floor(piece[0][0][0]/12);let tile=walkTiles.get(id);
-        if(!tile)walkTiles.set(id,tile=new Tile());
-        tile.top(openMedianSidewalk(piece),height,'#c4bdac');
+        walkAt(piece[0][0][0]).top(openMedianSidewalk(piece),height,'#c4bdac');
       }else{
         const tile=at(piece);
         tile.roadClass=kind==='street'?1:kind==='alley'||kind==='private'?2:0;
@@ -314,12 +365,18 @@ export function addSurveyBlocks(mesh:Surface){
       }
     }
   }
+  // Append the two sloping Ferry Building walks to their sidewalk batches.
+  // Keep their original triangles unscored, including the returns at the ends.
+  const scoredCounts=new Map(Array.from(walkTiles,([id,tile])=>[id,tile.positions.length/3]));
+  addFerryTreeWalks(walkAt);
   for(const [id,tile] of walkTiles){
-    const geometry=tile.geometry();walkPanelCoordinates(geometry);
+    const geometry=tile.geometry();walkPanelCoordinates(geometry,scoredCounts.get(id)??0);
     mesh(geometry,'#ffffff',0,0,0).name='Promenade sidewalk slabs '+id;
   }
   const masonry=['#c0b59f','#b8b5a2','#c6b39e','#abae9f'];
   for(const [i,[height,plan]] of (survey.buildings as [number,Plan][]).entries()){
+    // City 201006.0004883 is the clubhouse modeled in South Beach.
+    if(plan[0][0][0]===-102.914 && plan[0][0][1]===-38.343 && height===.50)continue;
     if(addDonCheeVent(mesh,plan[0]))continue;
     const tile=at(plan);
     const first=tile.positions.length;

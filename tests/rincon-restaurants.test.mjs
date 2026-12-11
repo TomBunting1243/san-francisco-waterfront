@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {mappedBuildings} from '../app/sf-map.ts';
 import {addRinconRestaurant} from '../app/rincon-restaurants.ts';
+import {bakeRigidChunk} from '../app/city-blocks.ts';
+import {readWalkGround,positionWalkCamera} from '../app/waterfront-walk.ts';
+import {addSurveyShore} from '../app/survey-shore.ts';
 
 const models=new Map();
 for (const id of [188401113,188401115]) {
@@ -78,4 +81,99 @@ test('Waterbar and EPIC trim receives only light from its own active glazing',()
     }
   }
   assert.ok(lit>30);
+});
+
+// Survey frame from the two bay corners of OSM 188401115, looking inland.
+const south=new THREE.Vector3(-42.388,0,-.744),north=new THREE.Vector3(-40.526,0,-.464);
+const along=north.clone().sub(south).normalize(),out=new THREE.Vector3(-along.z,0,along.x);
+const width=south.distanceTo(north),pitch=(width-.084)/7;
+const station=i=>.042+i*pitch;
+function at(i,y,depth){
+  return south.clone().addScaledVector(along,station(i)).addScaledVector(out,depth).setY(y);
+}
+function first(i,y){
+  return new THREE.Raycaster(at(i,y,.4),out.clone().negate()).intersectObject(waterbar.site)[0];
+}
+
+test('Waterbar has seven two-light bays, deep dining recesses and paired brick piers along the mapped bay face',()=>{
+  for(let i=0;i<=7;i++){
+    const left=first(i-.08,.26),right=first(i+.08,.26);
+    for(const hit of [left,right]){
+      assert.equal(hit.object.name,'Waterbar brick pier');
+      assert.ok(hit.distance>.36&&hit.distance<.38);
+    }
+    assert.ok(first(i,.26).distance>left.distance+.006,'recessed brick joint');
+    if(i===7)continue;
+    assert.equal(first(i+.5,.28).object.name,'Waterbar central mullion');
+    for(const half of [.34,.66]){
+      for(const y of [.38,.41])assert.equal(first(i+half,y).object.name,'Waterbar transom bar');
+      assert.equal(first(i+half,.395).object.name,'Dining room glass');
+      const inside=first(i+half,.234);
+      assert.equal(inside.object.name,'Waterbar dining backdrop');
+      assert.ok(Math.abs(inside.distance-.544)<.0001);
+    }
+  }
+  assert.equal(waterbar.windows.length,4,'preserve downstream instance shading order');
+});
+
+test('Waterbar brick washes survive static baking only at the three photographed piers and decay up the wall',()=>{
+  for(let i=0;i<=7;i++){
+    const pier=first(i+.08,.25).object;
+    const geo=bakeRigidChunk('pier',[pier],new THREE.MeshStandardMaterial()).geometry;
+    const light=geo.getAttribute('signLight'),pos=geo.getAttribute('position');
+    let low=0,high=0;
+    for(let j=0;j<pos.count;j++){
+      const r=light?.getX(j)??0;
+      if(pos.getY(j)<.18)low=Math.max(low,r);
+      if(pos.getY(j)>.42)high=Math.max(high,r);
+      if(r>.1)assert.ok(r>light.getY(j)&&light.getY(j)>light.getZ(j));
+    }
+    if([1,3,7].includes(i))assert.ok(low>.45&&high<low*.2,'warm falloff on pier '+i);
+    else assert.equal(low+high,0);
+  }
+});
+
+test('Waterbar grazers sit on the existing terrace, clear of the walking ribbon',async()=>{
+  const ground=await readWalkGround(),shore=new THREE.Group();
+  addSurveyShore((geo,_,x,y,z)=>{
+    const mesh=new THREE.Mesh(geo);mesh.position.set(x,y,z);shore.add(mesh);return mesh;
+  },()=>0);
+  shore.updateMatrixWorld(true);
+  const terrace=shore.getObjectsByProperty('name','Rincon Park terrace');
+  const lamps=waterbar.site.getObjectsByProperty('name','Waterbar grazer');
+  assert.equal(waterbar.site.getObjectsByProperty('isLight',true).length,0);
+  assert.equal(lamps.length,3);
+  for(const [j,lamp] of lamps.entries()){
+    const p=lamp.getWorldPosition(new THREE.Vector3());
+    assert.ok(lamp.userData.signLight[0]>.9);
+    assert.ok(p.distanceTo(at([1,3,7][j],.1155,.042))<.00001);
+    const hit=new THREE.Raycaster(p,new THREE.Vector3(0,-1,0)).intersectObjects(terrace)[0];
+    assert.ok(hit&&Math.abs(hit.point.y-.11)<.00001);
+    assert.equal(ground(p.x,p.z),undefined);
+  }
+});
+
+test('walking eyes see the suspended glass and table tops behind the Waterbar sash in both aspects',async()=>{
+  const ground=await readWalkGround();
+  const parts=waterbar.site.getObjectsByProperty('isMesh',true);
+  const baked=bakeRigidChunk('Waterbar',parts,new THREE.MeshStandardMaterial());
+  for(const [index,target,name] of [[1,at(1.5-.037/pitch,.267,-.078),'Waterbar pendant'],
+    [3,at(3.5+.018/pitch,.19,-.087),'Waterbar table']]){
+    const {x,z}=at(index+.5,.0,.55),y=ground(x,z);
+    assert.ok(y!==undefined);
+    for(const aspect of [16/9,390/844]){
+      const camera=new THREE.PerspectiveCamera(68,aspect,.01,1800);
+      camera.setFocalLength(positionWalkCamera(camera,{x,y,z},Math.atan2(out.x,out.z),0,1));
+      camera.updateMatrixWorld(true);
+      const ndc=target.clone().project(camera);
+      assert.ok(Math.abs(ndc.x)<1&&Math.abs(ndc.y)<1&&Math.abs(ndc.z)<1);
+      const ray=new THREE.Raycaster();ray.setFromCamera(ndc,camera);
+      const hit=ray.intersectObject(waterbar.site)[0];
+      assert.equal(hit.object.name,name);
+      const packed=ray.intersectObject(baked)[0];
+      assert.ok(packed.point.distanceTo(hit.point)<.00001);
+      assert.ok(baked.geometry.getAttribute('signLight').getX(packed.face.a)>.25);
+      assert.ok(hit.point.clone().sub(south).dot(out)<-.05);
+    }
+  }
 });

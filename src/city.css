@@ -78,3 +78,14 @@ html[data-clock-light=night] .world .world-poster{--clock-print:url('/city-clock
   html[data-clock-light=day] .world .world-poster{--clock-print:url('/city-clock-portrait.webp');background-image:url('/city-poster-portrait.webp')}
   html[data-clock-light=night] .world .world-poster{--clock-print:url('/city-clock-night-portrait.webp');background-image:url('/city-night-portrait.webp')}
 }
+
+.world-walk-pad{display:none}
+@media(any-pointer:coarse){
+  .world-walk-pad{
+    display:grid;place-items:center;position:absolute;z-index:6;
+    left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));
+    width:104px;aspect-ratio:1;border:1px solid #e7e5dcbf;border-radius:50%;
+    background:#26343bbf;touch-action:none;user-select:none
+  }
+  .world-walk-pad span{width:36px;aspect-ratio:1;border:1px solid #aaa99e;border-radius:50%;background:#e7e5dc;pointer-events:none}
+}

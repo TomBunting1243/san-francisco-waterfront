@@ -1,3 +1,4 @@
+import {addPier19OutboardRoof} from './pier19-outboard-roof.ts';
 import {pierOneShellPlan} from './pier-one-passage.ts';
 import {addHowardRampLanding} from './howard-waterfront-corner.ts';
 import {addWestSpanTowers} from './west-span-towers.ts';
@@ -7,6 +8,7 @@ import {addEastCutEdge,updateEastCutEdgeVisitor} from './east-cut-edge.ts';
 import {createEastCutRally} from './east-cut-rally.ts';
 import {padelScreenName} from './park-padel.ts';
 import {fireboatStation,firehouseFloat} from './fireboat-station.ts';
+import {quayWalkJoin} from './quay-walk-join.ts';
 import {northWaterfrontGrade} from './streets.ts';
 import {hillsBuildings,hillsSign} from './hills-plaza.ts';
 export {setPccFrontDoor,setPccExitDoor} from './streetcar.ts';
@@ -14,7 +16,7 @@ import {rinconGardenBorder} from './rincon-curb-edge.ts';
 import {addSteuartShelterLights,createPromenadeTransit} from './promenade-transit.ts';
 import {kioskCampaignMaterial} from './kiosk-campaigns.ts';
 import {billboardPrintMaterial} from './billboard-editions.ts';
-import {applyWalkPanelJoints} from './promenade-pavement.ts';
+import {applyWalkPanelJoints,promenadeGlaze} from './promenade-pavement.ts';
 import {ferryFleet,ferryPose} from './motion.ts';
 import {collectFerryWalkPools} from './ferry-walk-lights.ts';
 import {collectStreetGlobes,createSignalHousings} from './street-illumination.ts';
@@ -24,11 +26,14 @@ import {buildPromenadeLighting} from './promenade-lighting.ts';
 import {createCanopyMaterial} from './canopy-pigment.ts';
 import {createFerryMarket} from './ferry-market.ts';
 import {southPlazaTop} from './plaza-survey.ts';
-import {ferryClockTower} from './ferry-clock-tower.ts';
+import {ferryClockTower,instanceClockHands} from './ferry-clock-tower.ts';
+import {createMarinaFlags} from './marina-residential-towers.ts';
 import {createFerryFlag} from './ferry-flag.ts';
 export {updateFerryFlag,ferryFlagFlutterRate} from './ferry-flag.ts';
 export {setFerryClockTime} from './ferry-clock-tower.ts';
 import {downtownBuilding,applyDowntownGlazing,bindFacadeClock,createFacadeClock} from './downtown-buildings.ts';
+import {addBayStopShelter} from './bay-stop-shelter.ts';
+import {mareasGeometry} from './pier27-mareas.ts';
 import {northPierApronGeometry} from './north-pier-apron.ts';
 import {exploratoriumBuckyball} from './exploratorium-buckyball.ts';
 import {rinconSeawall} from './rincon-seawall.ts';
@@ -37,6 +42,9 @@ import {bayReliefBankHeight,bayReliefStages} from './bay-relief.ts';
 import {createSalesforceTower,createTransamericaPyramid} from './skyline-towers.ts';
 import {marketArchitecture} from './market-architecture.ts';
 import {createSouthBeach} from './south-beach.ts';
+import {createKingSidewalkRacks} from './king-sidewalk-racks.ts';
+import {createKingPaystation} from './king-paystation.ts';
+import {createSecondKingCrossing} from './second-king-crossing.ts';
 import {addHyattRegency} from './hyatt-regency.ts';
 import {addFinancialDistrictBuilding} from './financial-district.ts';
 import {backgroundFrontage} from './background-frontages.ts';
@@ -63,6 +71,7 @@ import {bicycleScale,bicycleWheelBottom,rinconGround,rinconApproach,rinconExit,r
 import {harborBuilding,smallHarborBuildings,harborPublicPiers,ferryPortal} from './harbor-architecture.ts';
 import {buildFerryTerminal,prepareFerryTerminalTide,createBoardingBrows,ferryConnections,fixedFerryApron} from './ferry-terminal.ts';
 import {ferryHall,ferryPublicRealm} from './ferry-architecture.ts';
+import {ferryMasonryWash} from './ferry-masonry.ts';
 import {laChiffonniere} from './la-chiffonniere.ts';
 import {embarcaderoPlaza,plazaStandingHeight} from './embarcadero-plaza.ts';
 import {addRinconRestaurant} from './rincon-restaurants.ts';
@@ -75,9 +84,11 @@ import {createServiceFerry,serviceFerryPaint,updatePyxisBoardingDoor} from './se
 import {ferryClockAt,vessels} from './ferry-service.ts';
 import {createDaySailer} from './sailing.ts';
 import {baySurfaceGeometry,vignetteBaySurfaceGeometry,configureBayWater,marineDistanceFog} from './bay-water.ts';
+import {crossroadsGarden} from './crossroads-cafe.ts';
 import {bakeBlockGroups,bakeRigidChunk,freezeBakedArchitecture,retireBakedMeshes} from './city-blocks.ts';
 import {bakeTreeBatches,createTreeDraw} from './tree-batches.ts';
-import {harborDatum,waterHeight,waterSurface} from './water-surface.ts';
+import {harborDatum,waterSurface} from './water-surface.ts';
+import {createSeaLion} from './sea-lion.ts';
 import {steuartHotelPlan,steuartHotelShell} from './steuart-hotel-shell.ts';
 import {addAgricultureBuilding} from './agriculture-building.ts';
 import {bicycleContacts,createWaterfrontBicycle} from './waterfront-bicycle.ts';
@@ -171,8 +182,30 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const streetFrontageGlassNames=[howardGlassName,folgerGlassName,spearLobbyGlassName,oneSteuartGlassName];
 
+function firstObjectsByName(root:THREE.Object3D,names:readonly string[]){
+  const remaining=new Set(names);
+  const matches=new Map<string,THREE.Object3D>();
+  function visit(node:THREE.Object3D){
+    if(remaining.delete(node.name))matches.set(node.name,node);
+    for(const child of node.children){
+      if(!remaining.size)break;
+      visit(child);
+    }
+  }
+  visit(root);
+  return names.map(name=>matches.get(name));
+}
+
+// Only the opt-in N Judah study supplies these. The normal city never builds
+// its guideway, alters its crossings or retains the pre-bake meshes.
+type JudahStudy = {
+  surface: THREE.Group;
+  crossing(a:number[],b:number[],width:number): THREE.BufferGeometry | undefined;
+  bind(parts:readonly THREE.Mesh[]):void;
+};
+
 /** San Francisco waterfront footprints with selectively detailed landmark models. */
-export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
+export function* landscapeStages(shouldYield:()=>boolean=()=>false,judah?:JudahStudy) {
   const root = new THREE.Group();
   const materials = new Map<string, THREE.MeshStandardMaterial>();
   const windowPositions: { x: number; y: number; z: number; ry: number; w: number; h: number; tide?:boolean }[] = [];
@@ -209,13 +242,19 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   const water = new THREE.Mesh(baySurfaceGeometry(), waterMaterial);
   water.rotation.x = -Math.PI / 2; water.position.y = waterSurface.level; water.receiveShadow = true; root.add(water);
   addSurveyShore(mesh,bayReliefBankHeight);
+  addBayStopShelter(mesh);
+  mesh(quayWalkJoin(),'#bbb8ac',0,0,0).name='Northern promenade pavement join';
+  const mareas=mareasGeometry();
+  mesh(mareas.steel,'#ffffff',0,0,0).name='Mareas at Pier 27';
   mesh(northPierApronGeometry(),'#aaa59a',0,0,0).name='Pier 17 to Greenwich approach paving';
   if(shouldYield())yield 1;
   function linePath(points:number[][],width:number,y:number,color:string,road=false){
     for(let i=1;i<points.length;i++){
       const [ax,az]=points[i-1],[bx,bz]=points[i],length=Math.hypot(bx-ax,bz-az);
       if(length<.02)continue;
-      const m=box(width,.028,length,(ax+bx)/2,y,(az+bz)/2,color);m.rotation.y=Math.atan2(bx-ax,bz-az);
+      const crossing=road && judah?.crossing(points[i-1],points[i],width);
+      const m=mesh(crossing||new THREE.BoxGeometry(width,.028,length),color,(ax+bx)/2,y,(az+bz)/2);
+      m.rotation.y=Math.atan2(bx-ax,bz-az);
       if(road)m.userData.roadExposure=1;
     }
   }
@@ -251,6 +290,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     }
   });
   sfMap.parks.forEach(park=>{
+    if(park.name==='Brannan Street Wharf')return; // Graded plaza, promenade and Green in South Beach.
     if(park.name==='The Crossing at East Cut'){
       addEastCutCrossing(root);addEastCutEdge(root);return;
     }
@@ -258,18 +298,27 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     if(park.p.length>3&&park.name!=='Rincon Park'&&park.name!=='Embarcadero Plaza')mesh(footprintGeometry(park.p,.07),'#89a66c',0,.04,0);
   });
   sfMap.piers.filter(p=>p.closed&&p!==firehouseFloat&&p!==pierThreeFloat&&p!==fixedFerryApron&&!p.name.startsWith('Ferry Building Gate')).forEach(pier=>mesh(footprintGeometry(pier.p,harborDatum.pierSlabThickness),pier.name==='Pier 7'?'#b5a27e':'#ccd0c3',0,harborDatum.pierDeck-harborDatum.pierSlabThickness,0));
+  // Pier 3 central head only. Join the packed slab to NOAA GC11192 wharf 23753
+  // between the paired B23 sections. The corner radii and vertical edge remain open.
+  const headSurface=new THREE.BufferGeometry();
+  headSurface.setAttribute('position',new THREE.Float32BufferAttribute([
+    17.24,0,11.885263978, 17.24,0,11.983606394, 19.28,0,11.900222731, 19.28,0,11.900222731, 17.24,0,11.983606394, 19.28,0,11.967642481
+  ],3));
+  headSurface.computeVertexNormals();
+  mesh(headSurface,'#ccd0c3',0,harborDatum.pierDeck,0);
   const southernWaterfront=createSouthBeach(font,waterTime);
   root.add(southernWaterfront.root);
+  const southernWindowStart=windowPositions.length;
   windowPositions.push(...southernWaterfront.windows);
   // Pile-supported decks: visible bents below every mapped waterfront pier.
   function insidePier(x:number,z:number,ps:number[][]){let inside=false;for(let i=0,j=ps.length-1;i<ps.length;j=i++){const [ax,az]=ps[i],[bx,bz]=ps[j];if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)inside=!inside;}return inside;}
   const pierSupports:{x:number;z:number}[]=[];
-  function pile(x:number,z:number,timber=false){
+  function pile(x:number,z:number,timber=false,capAngle=0){
     if(pierSupports.some(p=>Math.hypot(p.x-x,p.z-z)<.18))return;
     pierSupports.push({x,z});
     const cap=harborDatum.pierDeck-harborDatum.pierSlabThickness,toe=waterSurface.level-.33;
     mesh(new THREE.CylinderGeometry(timber?.048:.06,timber?.062:.075,cap-toe,8),timber?'#857457':'#89998f',x,(cap+toe)/2,z);
-    box(.18,.042,.18,x,cap-.021,z,timber?'#b39a70':'#b8baaa');
+    box(.18,.042,.18,x,cap-.021,z,timber?'#b39a70':'#b8baaa').rotation.y=capAngle;
     mesh(new THREE.CylinderGeometry(.062,.072,.023,8),'#526d65',x,waterSurface.level,z);
   }
   for(const pier of sfMap.piers.filter(p=>p.closed)){
@@ -282,7 +331,10 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
       for(let i=0;i<count;i++){
         const t=(i+.5)/count,x=ax+(bx-ax)*t,z=az+(bz-az)*t,dist=Math.hypot(cx-x,cz-z)||1;
         const px=x+(cx-x)/dist*.09,pz=z+(cz-z)/dist*.09;
-        if(insidePier(px,pz,pier.p))pile(px,pz,timber);
+        // The Pier 30 front beam shares Red’s first OSM edge. An axis-aligned
+        // cap sticks through its face. Turn just this cap with the beam.
+        const redsEdge=pier.name==='Piers 30-32'&&ax===-63.514&&az===-7.093&&bx===-63.848&&bz===-7.367;
+        if(insidePier(px,pz,pier.p))pile(px,pz,timber,redsEdge?Math.atan2(bx-ax,bz-az):0);
       }
       // Deep perimeter fascia hides the paper-thin slab edge.
       const beam=box(.055,.076,len,(ax+bx)/2,harborDatum.pierDeck-.042,(az+bz)/2,timber?'#b39a70':'#b5b8aa');beam.rotation.y=Math.atan2(bx-ax,bz-az);
@@ -383,6 +435,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     }
     if((ribbed||hotel)&&!reference)
       downtownBuilding(mesh,b,h,buildingParents.has(b.id),color);
+    else if(b.id===91913152)addPier19OutboardRoof(footprintGeometry(b.p,h-minH),h-minH,minH,color,mesh);
     else if(b.id===25489458)mesh(footprintGeometry(pier17ShellPlan(b.p),h-minH),color,0,minH,0);
     else if(b.id===25489482)mesh(footprintGeometry(pierOneShellPlan(b.p),h-minH),color,0,minH,0);
     else if(b.id===25478444)mesh(footprintGeometry(pierFifteenShellPlan(b.p),h-minH),color,0,minH,0);
@@ -448,12 +501,11 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   const salesforce=createSalesforceTower(mappedBuildings.find(b=>b.name==='Salesforce Tower')!,nightInk,artClock);
   const transamerica=createTransamericaPyramid(mappedBuildings.find(b=>b.name==='Transamerica Pyramid')!);
   root.add(salesforce,transamerica.root);windowPositions.push(...transamerica.windows);
-  const hall=ferryHall(font), ferryBuilding=hall.root;
+  const hall=ferryHall(font,true), ferryBuilding=hall.root;
   root.add(ferryBuilding);
   const clockTower=ferryClockTower(font);
   clockTower.root.position.set(hall.towerX,0,hall.towerZ);
   ferryBuilding.add(clockTower.root);
-  const clockHands=clockTower.hands;
   const ferryFlag=clockTower.flag;
   // The full western crossing shares the city's map projection. W1 is the
   // shoreline transition; four suspension towers flank the central anchorage.
@@ -498,6 +550,8 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   if(shouldYield())yield 3;
   buildApproachBlocks(mesh,root);
   buildApproachBillboards(mesh,root,font);
+  // The seeded poster shuffle above must precede allocation of the dial draws.
+  const clockHands=instanceClockHands(clockTower);
   if(shouldYield())yield 3;
   // Carry the viaduct from its west-span anchorage to the rising tunnel cut.
   const leadLength=10.1,leadMiddle=bridgeEnd+leadLength/2;
@@ -635,6 +689,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   const streetcar=createStreetcar(),tram=streetcar.group;root.add(tram);
   // Rails and contact wire share the exact same centerline as the vehicle.
   buildStreetcarTrack(box,pole);
+  if(judah)root.add(judah.surface);
   addFerryMarketPlatforms(root);
   const ferryClock=ferryClockAt(new Date());
   const ferries=vessels.map((_,i)=>createServiceFerry(mesh,i));
@@ -664,14 +719,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     if(edge)waterfrontBench(x,-.01,edge.z-.18,-edge.angle);
   }
   // A swimming sea lion beside Pier 7.
-  const seaLion=new THREE.Group();seaLion.position.set(24,waterHeight(24,8,0)-.011,8);seaLion.scale.setScalar(.073);seaLion.rotation.y=-.35;root.add(seaLion);
-  const sealBody=mesh(new THREE.SphereGeometry(.42,10,7),'#786148',0,.15,0,seaLion);sealBody.scale.set(2.2,.75,.82);
-  const sealNeck=mesh(new THREE.SphereGeometry(.3,9,6),'#786148',.7,.2,0,seaLion);sealNeck.scale.set(.9,.7,.8);
-  mesh(new THREE.SphereGeometry(.30,12,9),'#98704f',.94,.3,0,seaLion);
-  mesh(new THREE.SphereGeometry(.04,5,4),dark,1.15,.27,0,seaLion);
-  for(const z of [-.17,.17])mesh(new THREE.SphereGeometry(.025,5,4),dark,1.08,.37,z,seaLion);
-  const sealFlippers:THREE.Mesh[]=[];
-  for(const side of [-1,1]){const flipper=mesh(new THREE.SphereGeometry(.2,7,5),'#786148',-.15,-.02,side*.4,seaLion);flipper.scale.set(1.5,.18,.55);flipper.rotation.y=side*.4;sealFlippers.push(flipper);}
+  const {seaLion,sealFlippers}=createSeaLion(material('#786148'),dark);root.add(seaLion);
   const walkerCount=waterfrontWalkerCount();
   const skaters=createPlazaSkaters();root.add(skaters.root);
   residentPositions.push({...loadingWait,loadingPassenger:true});
@@ -751,9 +799,23 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
   windowGeometry.setAttribute('windowGlow',new THREE.InstancedBufferAttribute(new Float32Array(windowPositions.map(windowGlow)),1));
   const windowMesh=new THREE.InstancedMesh(windowGeometry,windowMaterial,windowPositions.length);
   const dummy=new THREE.Object3D();
-  windowPositions.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.ry,0);dummy.scale.set(p.w,p.h,1);dummy.updateMatrix();windowMesh.setMatrixAt(i,dummy.matrix);windowMesh.setColorAt(i,new THREE.Color().setScalar((Math.sin(i*12.9898)*43758.5453)%1>.0?1:.72));});root.add(windowMesh);
+  let nextShadeOffset=0,shadeOffset=0;
+  windowPositions.forEach((p,i)=>{
+    const next=southernWaterfront.windowShadeOffsets[nextShadeOffset];
+    if(next&&i===southernWindowStart+next.after){shadeOffset+=next.delta;nextShadeOffset++;}
+    dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(0,p.ry,0);dummy.scale.set(p.w,p.h,1);
+    dummy.updateMatrix();windowMesh.setMatrixAt(i,dummy.matrix);
+    const shadeIndex=i+shadeOffset;
+    windowMesh.setColorAt(i,new THREE.Color().setScalar((Math.sin(shadeIndex*12.9898)*43758.5453)%1>.0?1:.72));
+  });
+  root.add(windowMesh);
   const sailboats=[createDaySailer('#aa5038'),createDaySailer('#386676')];root.add(...sailboats);
   const fireboat=createFireboat(nightInk);root.add(fireboat.root);
+  const crossroads=crossroadsGarden(.045);
+  root.add(crossroads.root);
+  // Build after the seeded street details so fixture UUIDs cannot reshuffle posters.
+  root.add(createKingSidewalkRacks(),createKingPaystation());
+  root.add(createSecondKingCrossing());
   // Merge static architecture by material. Detail increases without thousands of draw calls.
   root.updateMatrixWorld(true);
   yield 5;
@@ -777,13 +839,19 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     const open=updateFolgerVisitor(people,folgerVisitorSlot,seconds,hour,x,z,hovered);
     if(open!==previousDoor){setFolgerDoorOpen(folgerDoor,open);previousDoor=open;}
   }
-  const moving=new Set<THREE.Object3D>([...streetFrontageGlass,folgerDoor,eastCutRally.group,root.getObjectByName(eastCutNetName)!,parkEntranceGlass,ferryFlag,root.getObjectByName(transitScreenName)!,salesforce.getObjectByName('Perforated aluminum lantern')!,root.getObjectByName('Market granite and herringbone promenade')!,root.getObjectByName('Halprin brick court')!,root.getObjectByName(padelScreenName)!,root.getObjectByName(spearCanopyGlassName)!,root.getObjectByName(fremontGuardGlassName)!,root.getObjectByName(bayEGlassName)!,rememberedWaterfront.getObjectByName('Sinbad display glass')!,...sailboats,fireboat.root,coffeeLetters,water,fountainWater,windowMesh,tram,gulls,pedestrians,streetCars,skaters.root,seaLion,cycleContacts.mesh,...cyclists,...ferries,bridgeTraffic.batch,...clockHands.flatMap(h=>[h.minute,h.hour])]);
+  const [eastCutNet,transitScreen,marketPromenade,halprinCourt,padelScreen,spearCanopyGlass,fremontGuardGlass,bayEGlass]=firstObjectsByName(root,[
+    eastCutNetName,transitScreenName,'Market granite and herringbone promenade','Halprin brick court',
+    padelScreenName,spearCanopyGlassName,fremontGuardGlassName,bayEGlassName,
+  ]);
+  const moving=new Set<THREE.Object3D>([...streetFrontageGlass,folgerDoor,eastCutRally.group,eastCutNet!,parkEntranceGlass,ferryFlag,transitScreen!,salesforce.getObjectByName('Perforated aluminum lantern')!,marketPromenade!,halprinCourt!,padelScreen!,spearCanopyGlass!,fremontGuardGlass!,bayEGlass!,rememberedWaterfront.getObjectByName('Sinbad display glass')!,...sailboats,fireboat.root,coffeeLetters,water,fountainWater,windowMesh,tram,gulls,pedestrians,streetCars,skaters.root,seaLion,cycleContacts.mesh,...cyclists,...ferries,bridgeTraffic.batch,...clockHands.flatMap(h=>[h.minute,h.hour])]);
+  moving.add(crossroads.lunch);
   const staticMeshes:THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>[]=[];
   root.traverse(o=>{
     if(!(o instanceof THREE.Mesh)||o instanceof THREE.InstancedMesh)return;
     for(let parent:THREE.Object3D|null=o;parent;parent=parent.parent)if(moving.has(parent))return;
     staticMeshes.push(o);
   });
+  judah?.bind(staticMeshes);
   // A few depth units separate thin paint from pavement even at grazing angles.
   const roadPaintMaterial=architectureMaterial.clone();
   roadPaintMaterial.polygonOffset=true;roadPaintMaterial.polygonOffsetUnits=-3;
@@ -834,8 +902,13 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     if(shouldYield())yield 6;
   }
   const illuminatedArchitecture=architectureMaterial.clone();
-  for(const chunk of architectureChunks)if(chunk.geometry.hasAttribute('signLight'))chunk.material=illuminatedArchitecture;
-  root.add(...architectureChunks);
+  // The stone colors are baked. Reuse their construction material for the
+  // two marked blocks so a fresh Three UUID cannot shift later seeded artwork.
+  const masonryMaterial=hall.masonryFinish.copy(illuminatedArchitecture);
+  for(const chunk of architectureChunks)if(chunk.geometry.hasAttribute('signLight')){
+    chunk.material=chunk.geometry.hasAttribute('ferryStone')?masonryMaterial:illuminatedArchitecture;
+  }
+  root.add(...architectureChunks,mareas.resin);
   retireBakedMeshes(staticMeshes);
   // Keep each moving object intact while batching its own small components.
   const ferryPaint=serviceFerryPaint;
@@ -935,6 +1008,9 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     const washSurface=mat instanceof THREE.MeshStandardMaterial&&!mat.transparent&&!mat.map&&
       mat!==windowMaterial&&mat!==waterMaterial&&mat.roughness>.55;
     const marine=mat===waterMaterial||ferryMaterials.has(mat);
+    const lit=mat===illuminatedArchitecture||mat===masonryMaterial;
+    const stoneWash=mat===masonryMaterial?ferryMasonryWash:'';
+    const glaze=mat===walkMaterial?promenadeGlaze:'';
     const previousCompile=mat.onBeforeCompile;
     const previousCacheKey=mat.customProgramCacheKey();
     mat.onBeforeCompile=(shader,renderer)=>{
@@ -945,7 +1021,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
         shader.fragmentShader='uniform vec3 glassSky;\n'+shader.fragmentShader.replace('#include <color_fragment>',
           '#include <color_fragment>\ndiffuseColor.rgb*=glassSky;');
       }
-      if(mat===architectureMaterial||mat===facadeMaterial||mat===illuminatedArchitecture){
+      if(mat===architectureMaterial||mat===facadeMaterial||lit){
         shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
           '#include <color_fragment>\ndiffuseColor.rgb*=mix(.90,1.10,clamp(harborPosition.y/13.,0.,1.));');
       }
@@ -962,9 +1038,14 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
         #endif
         harborPosition=(modelMatrix*harborWorld).xyz;
         pigmentPosition=transformed;`);
-      if(mat===illuminatedArchitecture){
+      if(lit){
         shader.vertexShader='attribute vec3 signLight; varying vec3 nightSignLight;\n'+
           shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nnightSignLight=signLight;');
+      }
+      if(stoneWash){
+        shader.vertexShader='attribute float ferryStone; varying float stoneWeight;\n'+
+          shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nstoneWeight=ferryStone;');
+        shader.fragmentShader='varying float stoneWeight;\n'+shader.fragmentShader;
       }
       shader.fragmentShader='uniform float rainOnStone; uniform vec2 seaMistBank; uniform float nightInk; uniform sampler2D pigmentSheet; varying vec3 pigmentPosition; uniform vec3 edgeFogColor; varying vec3 harborPosition;\n'+shader.fragmentShader.replace('#include <fog_fragment>',`
         float value=dot(gl_FragColor.rgb,vec3(.24,.61,.15));
@@ -980,7 +1061,7 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
         float shade=(1.-smoothstep(.31,.72,value))*smoothstep(.065,.26,value);
         gl_FragColor.rgb*=mix(vec3(1.),vec3(.89,.96,1.07),shade*(.56+.44*sheet.r)*(1.-nightInk*.6));
         float sunlit=smoothstep(.59,.92,value)*(1.-nightInk);
-        gl_FragColor.rgb+=vec3(.022,.012,.001)*sunlit;
+        gl_FragColor.rgb+=vec3(.022,.012,.001)*sunlit;${glaze}
         // Rain darkens paving and leaves a broken reflection of the silver sky along the quay.
         if(rainOnStone>.005 && harborPosition.y>-.055 && harborPosition.y<.19){
           float upFacing=smoothstep(.89,.995,inverseTransformDirection(normal,viewMatrix).y);
@@ -992,9 +1073,10 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
           gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*.74+edgeFogColor*sheen,damp);
         }
         `:''}
+        ${stoneWash}
         ${mat===waterMaterial?'':`
         gl_FragColor.rgb*=mix(vec3(1.),vec3(.77,.85,.99),nightInk);
-         ${mat===illuminatedArchitecture?'gl_FragColor.rgb+=nightSignLight*smoothstep(.18,.95,nightInk);':''}`}
+         ${lit?'gl_FragColor.rgb+=nightSignLight*smoothstep(.18,.95,nightInk);':''}`}
         float sightline=distance(cameraPosition,harborPosition);
         ${marine?'':`float boundary=max(smoothstep(65.,102.,harborPosition.x),smoothstep(128.,198.,-harborPosition.z));
         float edgeHaze=max(boundary*smoothstep(18.,112.,sightline)*${mat===waterMaterial||mat.transparent?'1.0':'.51'},
@@ -1007,9 +1089,9 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
           gl_FragColor.rgb=mix(gl_FragColor.rgb,edgeFogColor,seaMistBank.x*below*depth*(.20+.34*bank));
         }
         ${marine?marineDistanceFog:'#include <fog_fragment>'}`);
-      if(mat===illuminatedArchitecture)shader.fragmentShader='varying vec3 nightSignLight;\n'+shader.fragmentShader;
+      if(lit)shader.fragmentShader='varying vec3 nightSignLight;\n'+shader.fragmentShader;
     };
-    mat.customProgramCacheKey=()=> `${previousCacheKey}|waterfront-wash-v5|${marine}|${washSurface}|${mat===architectureMaterial}|${mat===waterMaterial||mat.transparent}|${mat===illuminatedArchitecture?'|sign-lights':''}`;
+    mat.customProgramCacheKey=()=> `${previousCacheKey}|waterfront-wash-v5|${marine}|${washSurface}|${mat===architectureMaterial}|${mat===waterMaterial||mat.transparent}|${lit?'|sign-lights':''}${glaze?'|promenade-glaze-v1':''}${stoneWash?'|ferry-masonry-v1':''}`;
   }
   // Haloes share one transparent batch and sit at the coordinates of the promenade lamps.
   const lampGlow=new THREE.PointsMaterial({color:'#ffb45e',size:.105,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:true,opacity:0});
@@ -1044,7 +1126,10 @@ export function* landscapeStages(shouldYield:()=>boolean=()=>false) {
     boardingBrows.update(i,pose);
   });
   freezeBakedArchitecture(root,architectureChunks,moving);
-  const result={ root, cycleContacts, tidalPanes,updateTide, windowMesh, clockCenter:new THREE.Vector3(hall.towerX,2.035,hall.towerZ), seatStart, courtyardSlot, foundrySlot, poetryGardenSlot, paystationSlot, parkTowerSlot, eastCutVisitorSlot,eastCutPlayerStart,updateEastCutVisitors,folgerVisitorSlot,updateFolgerLobby,spearLoungeSlot,updateSpearLounge,folgerOfficeSlot,updateFolgerOffice, cafeVisitorSlot, cafeStaffSlot, fremontCrossingStart, fremontPassengerSlot, fremontHallSlot, arcadeVisitorSlot, updateFremontDoor, updateFerryPassengers, updatePyxisBoardingDoor, glassSky:facadeClock.glassSky,setFacadeClock:facadeClock.setFacadeClock, pier14Visitors, ferryClock, streetGlobes, boardingBrows, updateBridgeTraffic:bridgeTraffic.update, updateTraffic:convoy.update,trafficHeadlamps:convoy.headlamps, walkerCount, skaters:skaters as ReturnType<typeof createPlazaSkaters>|undefined, transit:transit as typeof transit|undefined, ferryFlag:ferryFlag as typeof ferryFlag|undefined, leafSun, treeDraw, treeBatches, ferryMarket, lampGlow, nightInk, relief, updateApproach, updateMarina:southernWaterfront.updateMarina, hullShadows, ...bayWeather, sailboats, fireboat:fireboat as ReturnType<typeof createFireboat>|undefined, architectureChunks, residentPositions, coffeeMaterial, ferryConnections, pierSupports, people, streetcarGlazing:streetcar.glazing, streetcarLamp:streetcar.lamp, seaMist, rainOnStone, bayLights, roadLightMaterial, edgeFogColor, waterMaterial, waterTime, windowMaterial, ferries, cars, tram, gulls, birds, walkers, walkerHeads, traffic, cyclists, seaLion, sealFlippers, hitTargets, clockHands, ferryBuilding };
+  const marinaFlags=createMarinaFlags();
+  root.add(...marinaFlags);
+  for(const flag of marinaFlags)flag.updateWorldMatrix(true,false);
+  const result={ root, marinaFlags, setCrossroadsHour:crossroads.setHour, cycleContacts, tidalPanes,updateTide, windowMesh, clockCenter:new THREE.Vector3(hall.towerX,2.035,hall.towerZ), seatStart, courtyardSlot, foundrySlot, poetryGardenSlot, paystationSlot, parkTowerSlot, eastCutVisitorSlot,eastCutPlayerStart,updateEastCutVisitors,folgerVisitorSlot,updateFolgerLobby,spearLoungeSlot,updateSpearLounge,folgerOfficeSlot,updateFolgerOffice, cafeVisitorSlot, cafeStaffSlot, fremontCrossingStart, fremontPassengerSlot, fremontHallSlot, arcadeVisitorSlot, updateFremontDoor, updateFerryPassengers, updatePyxisBoardingDoor, glassSky:facadeClock.glassSky,setFacadeClock:facadeClock.setFacadeClock, pier14Visitors, ferryClock, streetGlobes, boardingBrows, updateBridgeTraffic:bridgeTraffic.update, updateTraffic:convoy.update,trafficHeadlamps:convoy.headlamps, walkerCount, skaters:skaters as ReturnType<typeof createPlazaSkaters>|undefined, transit:transit as typeof transit|undefined, ferryFlag:ferryFlag as typeof ferryFlag|undefined, leafSun, treeDraw, treeBatches, ferryMarket, lampGlow, nightInk, relief, updateApproach, updateMarina:southernWaterfront.updateMarina, hullShadows, ...bayWeather, sailboats, fireboat:fireboat as ReturnType<typeof createFireboat>|undefined, architectureChunks, residentPositions, coffeeMaterial, ferryConnections, pierSupports, people, streetcarGlazing:streetcar.glazing, streetcarLamp:streetcar.lamp, seaMist, rainOnStone, bayLights, roadLightMaterial, edgeFogColor, waterMaterial, waterTime, windowMaterial, ferries, cars, tram, gulls, birds, walkers, walkerHeads, traffic, cyclists, seaLion, sealFlippers, hitTargets, clockHands, ferryBuilding };
   return result;
 }
 
@@ -1172,7 +1257,12 @@ export function createCityVignette(variant:'street'|'plaza'):ReturnType<typeof c
   // Clock hands remain live in the plaza view while sharing the source geometry.
   const clockHands=variant==='plaza'?source.clockHands.map(({minute,hour,angle})=>{
     const parent=new THREE.Group();parent.matrix.copy(minute.parent!.matrixWorld);parent.matrix.decompose(parent.position,parent.quaternion,parent.scale);root.add(parent);
-    const minuteCopy=copyMesh(minute),hourCopy=copyMesh(hour);parent.add(minuteCopy,hourCopy);return {minute:minuteCopy,hour:hourCopy,angle};
+    function copyHand(hand:typeof minute){
+      const m=new THREE.Mesh(hand.geometry,Array.isArray(hand.material)?hand.material.map(copiedMaterial):copiedMaterial(hand.material));
+      m.position.copy(hand.position);m.quaternion.copy(hand.quaternion);m.scale.copy(hand.scale);
+      m.receiveShadow=hand.receiveShadow;m.userData.sharedGeometry=true;return m;
+    }
+    const minuteCopy=copyHand(minute),hourCopy=copyHand(hour);parent.add(minuteCopy,hourCopy);return {minute:minuteCopy,hour:hourCopy,angle};
   }):[];
   const ferryFlag=variant==='plaza'&&source.ferryFlag?createFerryFlag():undefined;
   if(ferryFlag&&source.ferryFlag){
@@ -1181,11 +1271,11 @@ export function createCityVignette(variant:'street'|'plaza'):ReturnType<typeof c
   }
   const ferryMarket=variant==='plaza'?createFerryMarket():source.ferryMarket;if(variant==='plaza')root.add(ferryMarket.root);
   const transit=variant==='plaza'&&source.transit?createPromenadeTransit(copiedMaterial(source.transit.batch.material) as THREE.MeshStandardMaterial):undefined;if(transit)root.add(transit.root);
-  return {...source,root,windowMesh:windows,tidalPanes,updateTide:(offset:number,updatePane?:(i:number)=>void)=>{
+  return {...source,root,setCrossroadsHour:()=>{},windowMesh:windows,tidalPanes,updateTide:(offset:number,updatePane?:(i:number)=>void)=>{
     water.position.y=waterSurface.level+offset;updateVignetteTide(offset);
     for(const {i,y} of tidalPanes){windows.instanceMatrix.array[i*16+13]=y+offset;updatePane?.(i);}
     if(tidalPanes.length)windows.instanceMatrix.needsUpdate=true;
-  },seatStart,courtyardSlot:-1,foundrySlot:-1,poetryGardenSlot:-1,paystationSlot:-1,parkTowerSlot:-1,eastCutVisitorSlot:-1,eastCutPlayerStart:-1,updateEastCutVisitors:()=>{},folgerVisitorSlot:-1,updateFolgerLobby:()=>{},spearLoungeSlot,updateSpearLounge,folgerOfficeSlot,updateFolgerOffice,cafeVisitorSlot:-1,cafeStaffSlot:-1,fremontCrossingStart:-1,fremontPassengerSlot:-1,fremontHallSlot:-1,arcadeVisitorSlot:-1,updateFremontDoor:()=>{},streetGlobes,lampGlow,glassSky:facadeClock.glassSky,setFacadeClock:facadeClock.setFacadeClock,pier14Visitors:visitors,updateBridgeTraffic:()=>{},updateTraffic:convoy.update,trafficHeadlamps:convoy.headlamps,walkerCount,skaters,transit,ferryFlag,treeDraw,treeBatches,ferryMarket,updateApproach:()=>{},sailboats:[],fireboat:undefined,architectureChunks,residentPositions:residents,people,walkers:people.bodies,walkerHeads:people.heads,waterMaterial:water.material,waterTime,windowMaterial,tram,traffic,
+  },seatStart,courtyardSlot:-1,foundrySlot:-1,poetryGardenSlot:-1,paystationSlot:-1,parkTowerSlot:-1,eastCutVisitorSlot:-1,eastCutPlayerStart:-1,updateEastCutVisitors:()=>{},folgerVisitorSlot:-1,updateFolgerLobby:()=>{},spearLoungeSlot,updateSpearLounge,folgerOfficeSlot,updateFolgerOffice,cafeVisitorSlot:-1,cafeStaffSlot:-1,fremontCrossingStart:-1,fremontPassengerSlot:-1,fremontHallSlot:-1,arcadeVisitorSlot:-1,updateFremontDoor:()=>{},streetGlobes,lampGlow,glassSky:facadeClock.glassSky,setFacadeClock:facadeClock.setFacadeClock,pier14Visitors:visitors,updateBridgeTraffic:()=>{},updateTraffic:convoy.update,trafficHeadlamps:convoy.headlamps,walkerCount,skaters,transit,ferryFlag,marinaFlags:[],treeDraw,treeBatches,ferryMarket,updateApproach:()=>{},sailboats:[],fireboat:undefined,architectureChunks,residentPositions:residents,people,walkers:people.bodies,walkerHeads:people.heads,waterMaterial:water.material,waterTime,windowMaterial,tram,traffic,
     streetcarGlazing:copiedMaterial(source.streetcarGlazing) as THREE.MeshStandardMaterial,streetcarLamp:copiedMaterial(source.streetcarLamp) as THREE.MeshStandardMaterial,
     coffeeMaterial:copiedMaterial(source.coffeeMaterial) as THREE.MeshStandardMaterial,clockHands,ferries:[],cars:[],birds:[],cycleContacts,cyclists,hitTargets:[],
     seaLion:new THREE.Group(),sealFlippers:[]};

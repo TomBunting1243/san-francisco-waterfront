@@ -162,9 +162,85 @@ export function ferryClockTower(font:Font){
   return {root,hands,flag};
 }
 
-export function setFerryClockTime(hands:Hands[],hours:number,minutes:number){
+export function setFerryClockTime(hands:readonly {minute:THREE.Object3D;hour:THREE.Object3D}[],hours:number,minutes:number){
   for(const {minute,hour} of hands){
     minute.rotation.z=-minutes*Math.PI/30;
     hour.rotation.z=-(hours%12+minutes/60)*Math.PI/6;
   }
+}
+
+// Retain the four dial frames and each hand's own live pivot and pick address.
+// Only the two shared extrusions draw. Their untransformed positions still feed
+// the paper shader, and each face keeps its original depth from the spindle.
+function handPivots(sources:THREE.Mesh[]){
+  const probe=sources[0];
+  return sources.map(source=>{
+    const face=source.parent!;
+    const pivot=Object.assign(new THREE.Object3D().copy(source,false),{
+      geometry:probe.geometry,material:source.material,userData:source.userData,
+    });
+    pivot.castShadow=false;
+    pivot.raycast=(ray,hits)=>{
+      const first=hits.length;
+      probe.matrixWorld.copy(pivot.matrixWorld);
+      probe.raycast(ray,hits);
+      for(let i=first;i<hits.length;i++)hits[i].object=pivot;
+    };
+    face.remove(source);face.add(pivot);
+    if(source.geometry!==probe.geometry)source.geometry.dispose();
+    return pivot;
+  });
+}
+
+class ClockHandDraw extends THREE.InstancedMesh {
+  readonly pivots:ReturnType<typeof handPivots>;
+  private readonly previous:THREE.Matrix4[];
+  private readonly local=new THREE.Matrix4();
+
+  constructor(kind:string,pivots:ReturnType<typeof handPivots>){
+    super(pivots[0].geometry,pivots[0].material,pivots.length);
+    this.name='Ferry clock '+kind+' hands';
+    this.receiveShadow=true;this.matrixAutoUpdate=false;
+    this.pivots=pivots;
+    this.previous=pivots.map((p,i)=>{
+      p.parent!.updateMatrix();p.updateMatrix();
+      const m=new THREE.Matrix4().multiplyMatrices(p.parent!.matrix,p.matrix);
+      this.setMatrixAt(i,m);
+      return m;
+    });
+    // Program warm-up queries the aggregate sphere directly. Enclose the
+    // entire sweep even when the last camera saw just one face.
+    this.geometry.computeBoundingSphere();
+    const bounds=this.geometry.boundingSphere!;
+    this.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,dialY,0),
+      pivots[0].position.z+bounds.center.length()+bounds.radius);
+    this.raycast=()=>{}; // The individual pivots own picking, even offscreen.
+    this.geometry.addEventListener('dispose',()=>this.dispose());
+  }
+
+  // Three r186 asks this before WebGLObjects uploads instanceMatrix. Compact
+  // only for this view, in dial order. A fixed time and view need no uploads.
+  intersectsFrustum(frustum:THREE.Frustum){
+    if(!frustum.intersectsObject(this)){this.count=0;return false;}
+    let n=0,changed=false;
+    for(const p of this.pivots){
+      const face=p.parent;
+      if(!face?.visible||!p.visible||!frustum.intersectsObject(p))continue;
+      this.local.multiplyMatrices(face.matrix,p.matrix);
+      if(!this.previous[n].equals(this.local)){
+        this.previous[n].copy(this.local);this.setMatrixAt(n,this.local);changed=true;
+      }
+      n++;
+    }
+    if(changed)this.instanceMatrix.needsUpdate=true;
+    this.count=n;
+    return n>0;
+  }
+}
+
+export function instanceClockHands(tower:ReturnType<typeof ferryClockTower>){
+  const hour=handPivots(tower.hands.map(h=>h.hour));
+  const minute=handPivots(tower.hands.map(h=>h.minute));
+  tower.root.add(new ClockHandDraw('hour',hour),new ClockHandDraw('minute',minute));
+  return tower.hands.map(({angle},i)=>({hour:hour[i],minute:minute[i],angle}));
 }

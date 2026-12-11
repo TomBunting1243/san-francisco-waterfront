@@ -1,4 +1,4 @@
-import {ferryTreeSites,ferryTreeWalkHeight} from './ferry-tree-walks.ts';
+import {ferryTreeSites,ferryTreeWalkHeight,ferryWellSurface,ferryWellWidth} from './ferry-tree-walks.ts';
 import {medianPalmBeds} from './median-palm-sites.ts';
 import {medianBedSoilHeight} from './median-bed-surface.ts';
 import * as THREE from 'three';
@@ -8,7 +8,7 @@ import {addSteuartHotelTrees} from './steuart-hotel-trees.ts';
 import {addHowardTrees} from './howard-trees.ts';
 import {addFremontGinkgos} from './fremont-ginkgos.ts';
 import {addFoundryTrees} from './foundry-trees.ts';
-import {placedTreeWell,treeWell} from './tree-wells.ts';
+import {treeWell} from './tree-wells.ts';
 import type {Font} from 'three/addons/loaders/FontLoader.js';
 import {createGatewayClub,gatewayClubGround} from './gateway-club.ts';
 import treeSurvey from '../public/data/waterfront-tree-survey.json' with {type:'json'};
@@ -21,7 +21,7 @@ import {bayReliefGround} from './bay-relief.ts';
 import {waterfrontPlazaTrees} from './north-quay-inland.ts';
 import {northQuayPalms} from './north-quay-palms.ts';
 import {northWaterfrontGrade} from './north-quay-grade.ts';
-import {waterfrontPalm,waterfrontTree} from './waterfront-trees.ts';
+import {waterfrontPalm,waterfrontTree,PlaneStem} from './waterfront-trees.ts';
 
 type Building={id:number;p:number[][];h:number;minH?:number};
 type Area={id:number;name:string;kind:string;sport?:string|null;p:number[][]};
@@ -80,11 +80,11 @@ export function waterfrontGardens(buildings:Building[],font?:Font){
   const solidAt=gardenObstructions(buildings);
   const areaAt=(p:number[])=>plantedAreas.find(a=>contains(p,a));
   function strip(a:number[],b:number[],w:number,y:number,color:string){const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.001)return;const m=box(w,.022,len,(a[0]+b[0])/2,y,(a[1]+b[1])/2,color);m.rotation.y=Math.atan2(b[0]-a[0],b[1]-a[1]);return m;}
-  function tree(x:number,z:number,y:number,id:number,species='',heightTag:string|null=null,site:'street'|'garden'|'rincon'='garden'){
+  function tree(x:number,z:number,y:number,id:number,species='',heightTag:string|null=null,site:'street'|'garden'|'rincon'='garden',stem?:PlaneStem){
     const seed=Math.abs(Math.sin(id*1.618)),tag=parseFloat(heightTag||'');
     const metres=Number.isFinite(tag)&&tag>0?tag:site==='street'?5.8+seed*3.8:site==='rincon'?3.2+seed*2.5:7.8+seed*5.6;
     const h=metres*.06;
-    waterfrontTree(mesh,x,y,z,id,h,species);
+    waterfrontTree(mesh,x,y,z,id,h,species,undefined,stem);
     treeAnchors.push({id,x,y,z});
   }
   function shrub(x:number,z:number,y:number,s=.12){const crown=mesh(new THREE.IcosahedronGeometry(s,1),'#617f55',x,y+s*.55,z);crown.scale.set(1,.65,1);}
@@ -141,9 +141,13 @@ export function waterfrontGardens(buildings:Building[],font?:Font){
       const bed=mesh(new THREE.CylinderGeometry(.032,.032,.035,12),'#655947',x,support-.0175,z);
       bed.name='Tram median root soil';bed.castShadow=false;
     }
-    if(walk)placedTreeWell(mesh,walk.siteId,x,support,z,0,['cutout',6,6]);
-    else if(record&&!bed)treeWell(mesh,record.sfId,x,support,z,-Math.atan(.15));
-    if(canopy&&addSurveyedTree(mesh,root,canopy,x,support,z,palms,record?.species??node.species,trunkRadius)){
+    const stem=walk&&trunkRadius?new PlaneStem(trunkRadius):undefined;
+    if(walk){
+      const well=mesh(ferryWellSurface(walk.siteId),'#ffffff',x,support,z);
+      well.name='Tree cutout';well.userData.treeSite=walk.siteId;
+      well.scale.set(ferryWellWidth,1,ferryWellWidth);well.castShadow=false;
+    }else if(record&&!bed)treeWell(mesh,record.sfId,x,support,z,-Math.atan(.15));
+    if(canopy&&addSurveyedTree(mesh,root,canopy,x,support,z,palms,record?.species??node.species,trunkRadius,stem)){
       treeAnchors.push({id:node.id,x,y:support,z});
     }else if(palms){
       const seed=Math.abs(Math.sin(node.id));
@@ -151,7 +155,7 @@ export function waterfrontGardens(buildings:Building[],font?:Font){
       treeAnchors.push({id:node.id,x,y:localGrade??y,z});
     }else{
       const atRincon=x> -43&&x< -24.8&&z> -3;
-      tree(x,z,localGrade??y,node.id,record?.species??node.species,node.height,atRincon?'rincon':area?'garden':'street');
+      tree(x,z,localGrade??y,node.id,record?.species??node.species,node.height,atRincon?'rincon':area?'garden':'street',stem);
     }
   }
   treeAnchors.push(...addHowardTrees(mesh),...addFoundryTrees(mesh),...addFremontGinkgos(mesh),...addSteuartHotelTrees(mesh));

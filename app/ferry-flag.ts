@@ -46,7 +46,7 @@ function clothMaterial(){
   return fabric;
 }
 
-export function createFerryFlag():Flag{
+export function createFerryFlag(hoistRadius=0):Flag{
   const count=stride*(rows+1),geo=new THREE.BufferGeometry(),uv=new Float32Array(count*2),indices:number[]=[];
   for(let row=0;row<=rows;row++)for(let col=0;col<=columns;col++){
     const i=row*stride+col;
@@ -56,9 +56,11 @@ export function createFerryFlag():Flag{
   for(const name of ['position','normal'])
     geo.setAttribute(name,new THREE.BufferAttribute(new Float32Array(count*3),3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setIndex(indices);
-  geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,-hoist/2,0),fly+hoist/2);
+  geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,-hoist/2,0),fly+hoist/2+hoistRadius);
   geo.boundingBox=new THREE.Box3(new THREE.Vector3(-fly,-hoist-fly,-fly),new THREE.Vector3(fly,fly,fly));
   const flag=new THREE.Mesh(geo,clothMaterial().clone());flag.name='Ferry Building wind flag';flag.userData.ferryFlag=true;
+  flag.userData.hoistRadius=hoistRadius;
+  geo.boundingBox.expandByScalar(hoistRadius);
   updateFerryFlag(flag,0,{x:-1,y:0},12,0);
   return flag;
 }
@@ -89,9 +91,15 @@ export function updateFerryFlag(flag:Flag,phaseRadians:number,downstream:{x:numb
   const positions=flag.geometry.getAttribute('position') as THREE.BufferAttribute;
   const normals=flag.geometry.getAttribute('normal') as THREE.BufferAttribute;
   const pos=positions.array,nor=normals.array;
+  const radius=flag.userData.hoistRadius??0;
+  // The apartment shafts have eight faces. Seat the moving seam against
+  // the actual downwind face, including headings between rim vertices.
+  const sector=Math.PI/4;
+  const offset=radius?radius*Math.cos(sector/2)/Math.cos((Math.atan2(dz,dx)+2*Math.PI)%sector-sector/2):0;
+  const seamX=offset?offset*dx:0,seamZ=offset?offset*dz:0;
   for(let row=0;row<=rows;row++){
     const v=row/rows;
-    let x=0,y=-hoist*v,z=0;
+    let x=seamX,y=-hoist*v,z=seamZ;
     for(let col=0;col<=columns;col++){
       const i=3*(row*stride+col);
       pos[i]=x;pos[i+1]=y;pos[i+2]=z;

@@ -225,3 +225,25 @@ test('large streamed tiles trim indices outside a passenger view and recover the
   }
   assert.ok(skipped>4096,'substantial geometry outside the view: '+skipped);
 });
+
+test('Jefferson asphalt ends at the City curb and follows the Powell return',()=>{
+  const group=createUrbanContext();
+  above(group,129,-28);
+  const roadAt=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,2,z),new THREE.Vector3(0,-1,0))
+    .intersectObjects(group.children,true).find(hit=>hit.uv?.x===-3&&Math.abs(hit.point.y-.2132616)<.00001);
+  // Each point lies in the removed portion of a distinct draped asphalt triangle.
+  const sidewalk=[
+    [127.1759858,-26.2980166],[127.1814144,-26.1654397],[127.1281159,-26.2296194],
+    [128.0095369,-26.9878083],[127.3745610,-26.4646606],[129.2628585,-28.1604145],
+    [128.6323594,-27.6474482],[129.8306932,-28.6359412],[129.7593169,-28.6061730],
+  ];
+  for(const [x,z] of sidewalk)assert.ok(!roadAt(x,z),`asphalt over sidewalk at ${x}, ${z}`);
+  // Check both sides of the straight curb and the curved return, 5 cm from the surveyed line.
+  for(const [[x,z],[dx,dz]] of [
+    [[129.26326,-28.28443],[.686,.728]],
+    [[129.8192387,-28.7518109],[.104,.995]],
+  ]){
+    assert.ok(roadAt(x-.003*dx,z-.003*dz));
+    assert.ok(!roadAt(x+.003*dx,z+.003*dz));
+  }
+});

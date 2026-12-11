@@ -37,10 +37,13 @@ export function addPromenadeCrossings(mesh:Surface){
 
 // Scoring runs with each block's waterfront edge. The texture uses derivatives
 // to let joints disappear smoothly before they become smaller than a pixel.
-export function walkPanelCoordinates(g:THREE.BufferGeometry){
+export function walkPanelCoordinates(g:THREE.BufferGeometry,scoredCount=g.attributes.position.count){
   const points=g.attributes.position,uv=[];
   const roadEdge=new Map<number,number>();
   for(let i=0;i<points.count;i++){
+    // Below the entire scored station range. Carry the original grade so
+    // these faces retain the architecture material's elevation multiplier.
+    if(i>=scoredCount){uv.push(-2048,points.getY(i));continue;}
     const x=points.getX(i),z=points.getZ(i),station=Math.round(x*1000)/1000;
     let edge=roadEdge.get(station);
     if(edge===undefined){edge=streetPose(station,1).z;roadEdge.set(station,edge);}
@@ -52,7 +55,9 @@ export function applyWalkPanelJoints(mat:THREE.MeshStandardMaterial){
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec2 walkPanel; varying vec2 panelCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npanelCoord=walkPanel;');
     shader.fragmentShader='varying vec2 panelCoord;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      if(panelCoord.x>7680.){
+      if(panelCoord.x< -1024.){
+        diffuseColor.rgb*=mix(.90,1.10,clamp(panelCoord.y/13.,0.,1.));
+      }else if(panelCoord.x>7680.){
         if(panelCoord.x<9728.){
           vec2 metres=vec2(panelCoord.x-8192.,panelCoord.y);
           // The narrow charcoal course follows only the three pale entry bays.
@@ -103,5 +108,33 @@ export function applyWalkPanelJoints(mat:THREE.MeshStandardMaterial){
         if(abs(det)>1.e-15)normal=normalize(normal-(a*dot(slope,dx)+b*dot(slope,dy))/det);
       }`);
   };
-  mat.customProgramCacheKey=()=>'scored-promenade-and-spear-paving-v3';
+  mat.customProgramCacheKey=()=>'scored-promenade-and-spear-paving-v4';
 }
+
+// The seeded sheet's red wash and green drying edge average .540 and .117.
+// Trade ochre for slate along a nearly constant luminance axis. A little
+// pigment settles on the cool rim, lifted from the interior of the stroke.
+export const pavingPigment={
+  mean:[.540,.117],wash:[.20,-.02,-.39],rim:[.085,.062,.026],
+  // Full strength to 25 m, gone by 40 m, inside both opening arcs.
+  distance:[1.5,2.4],footprint:[.024,.095],
+} as const;
+
+// Inside landscape's existing pigment pass, before rain, night and haze.
+// The bend uses only the ground position. A change of mip level must not
+// shift the edge. Take gradients before the coverage and material branches.
+export const promenadeGlaze=`
+  vec2 quay=harborPosition.xz;
+  vec2 stroke=vec2(dot(quay,vec2(1.09,.23)),dot(quay,vec2(-.37,1.73)));
+  stroke+=vec2(.070,-.055)*sin(dot(quay,vec2(1.37,2.17)));
+  vec2 strokeDx=dFdx(stroke),strokeDy=dFdy(stroke);
+  float span=max(length(strokeDx),length(strokeDy));
+  float cover=(1.-smoothstep(${pavingPigment.footprint},span))*(1.-smoothstep(${pavingPigment.distance},distance(cameraPosition,harborPosition)));
+  // Skip tactile relief, Spear brick and tree grates in this shared draw.
+  if(panelCoord.x<1024. && cover>0.){
+    vec2 wash=textureGrad(pigmentSheet,stroke,strokeDx,strokeDy).rg-vec2(${pavingPigment.mean});
+    vec3 tint=vec3(${pavingPigment.wash})*wash.r-vec3(${pavingPigment.rim})*wash.g;
+    float neutral=min(gl_FragColor.r,min(gl_FragColor.g,gl_FragColor.b));
+    gl_FragColor.rgb+=tint*neutral*cover*(1.-nightInk)*(1.-.75*rainOnStone)*(1.-smoothstep(.68,.94,value));
+  }
+`;

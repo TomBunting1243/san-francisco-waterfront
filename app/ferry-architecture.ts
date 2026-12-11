@@ -2,6 +2,7 @@ import {lightOpeningTrim} from './authored-window-spill.ts';
 import {ferryWalkLens} from './ferry-walk-lights.ts';
 import {taylorCounter,taylorTerrace} from './taylors-refresher.ts';
 import {ferryPatios} from './ferry-patios.ts';
+import {westOfficeWindow} from './ferry-west-windows.ts';
 import {ferryGlazing} from './ferry-portico-glazing.ts';
 import {ferryEntryX,ferryHallFloor,ferryTowerZ,ferryTreads} from './ferry-portico-access.ts';
 import {harryBridgesGround,westMarketGround} from './curb-survey.ts';
@@ -18,7 +19,19 @@ import { footprintGeometry, sfMap } from './sf-map.ts';
 
 const pale='#dfd8c8', ashlar='#cbc6b7', deep='#485f63';
 
-function builders(name:string) {
+function hallGeometryView(template:THREE.BufferGeometry){
+  // Hall construction only reads these arrays. Keep independent attribute and
+  // geometry owners for bounds, renderer bookkeeping and retirement.
+  const geometry=new THREE.BufferGeometry();
+  for(const [name,attr] of Object.entries(template.attributes)){
+    geometry.setAttribute(name,new THREE.BufferAttribute(attr.array,attr.itemSize,attr.normalized));
+  }
+  if(template.index)geometry.setIndex(new THREE.BufferAttribute(template.index.array,1));
+  for(const group of template.groups)geometry.addGroup(group.start,group.count,group.materialIndex);
+  return geometry;
+}
+
+function builders(name:string, boxTemplates?:Map<string,THREE.BoxGeometry>) {
   const root=new THREE.Group(), materials=new Map<string,THREE.MeshStandardMaterial>();
   root.name=name;
   function mesh(geometry:THREE.BufferGeometry,color:string,x:number,y:number,z:number,parent=root){
@@ -30,8 +43,18 @@ function builders(name:string) {
     parent.add(m);
     return m;
   }
-  const box=(w:number,h:number,d:number,x:number,y:number,z:number,c:string,g=root)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z,g);
-  const extrude=(shape:THREE.Shape,d:number,c:string,x:number,y:number,z:number,g=root)=>mesh(new THREE.ExtrudeGeometry(shape,{depth:d,curveSegments:10,bevelEnabled:false}),c,x,y,z,g);
+  function boxGeometry(w:number,h:number,d:number){
+    if(!boxTemplates)return new THREE.BoxGeometry(w,h,d);
+    const key=w+','+h+','+d;
+    const template=boxTemplates.get(key);
+    if(!template){
+      const geometry=new THREE.BoxGeometry(w,h,d);
+      boxTemplates.set(key,geometry);
+      return geometry;
+    }
+    return hallGeometryView(template);
+  }
+  const box=(w:number,h:number,d:number,x:number,y:number,z:number,c:string,g=root)=>mesh(boxGeometry(w,h,d),c,x,y,z,g);
   const slab=(points:number[][],top:number,depth:number,color:string)=>mesh(footprintGeometry(points,depth),color,0,top-depth,0);
   function line(a:number[],b:number[],y:number,width:number,height:number,color:string) {
     const dx=b[0]-a[0],dz=b[1]-a[1];
@@ -39,11 +62,11 @@ function builders(name:string) {
     segment.rotation.y=Math.atan2(dx,dz);
     return segment;
   }
-  return {root,mesh,box,extrude,slab,line};
+  return {root,mesh,box,slab,line,materials};
 }
 
-export function ferryHall(font:Font) {
-  const {root,box,mesh,extrude,line}=builders('Ferry Building hall');
+export function ferryHall(font:Font, reuseHallBuffers=false) {
+  const {root,box,mesh,line,materials}=builders('Ferry Building hall',reuseHallBuffers?new Map():undefined);
   const footprint=sfMap.buildings.find(b=>b.id===558731934)!.p;
   const left=Math.min(...footprint.map(p=>p[0])),right=Math.max(...footprint.map(p=>p[0]));
   const centerX=(left+right)/2, width=right-left;
@@ -58,6 +81,27 @@ export function ferryHall(font:Font) {
   bay.position.set(centerX,0,bayZ);
   root.add(street,bay);
 
+  const archTemplates=reuseHallBuffers?new Map<string,THREE.ExtrudeGeometry>():undefined;
+  function archGeometry(shape:THREE.Shape,depth:number,family:string,...contour:number[]){
+    // Curve subdivisions and bevel are fixed for both families. The contour key
+    // includes every varying shape input, independently of finish and placement.
+    const key=[family,...contour,depth].map(n=>Object.is(n,-0)?'-0':n).join(',');
+    const template=archTemplates?.get(key);
+    if(template)return hallGeometryView(template);
+    const geometry=new THREE.ExtrudeGeometry(shape,{depth,curveSegments:10,bevelEnabled:false});
+    archTemplates?.set(key,geometry);
+    return geometry;
+  }
+  const trimTemplates=reuseHallBuffers?new Map<string,THREE.TorusGeometry>():undefined;
+  function archTrim(radius:number,tube:number,segments:number){
+    // Both trim profiles are half turns with a five-segment tube cross-section.
+    const key=radius+','+tube+','+segments;
+    const template=trimTemplates?.get(key);
+    if(template)return hallGeometryView(template);
+    const geometry=new THREE.TorusGeometry(radius,tube,5,segments,Math.PI);
+    trimTemplates?.set(key,geometry);
+    return geometry;
+  }
   function roundWindow(w:number,h:number){
     const arch=new THREE.Shape(),r=w/2;
     arch.moveTo(-r,0);arch.lineTo(r,0);arch.lineTo(r,h-r);
@@ -71,30 +115,30 @@ export function ferryHall(font:Font) {
       p.lineTo(r,openingTop-r);p.absarc(0,openingTop-r,r,0,Math.PI,false);
     }
     p.lineTo(-r,lo);p.closePath();
-    return extrude(p,th,ashlar,x,0,-th,g);
+    return mesh(archGeometry(p,th,'panel',w,lo,hi,r,openingTop),ashlar,x,0,-th,g);
   }
   function archedOpening(g:THREE.Group,x:number,w:number,lo:number,hi:number,r:number,top:number,style:'small'|'tall',upperLights=false){
     // The outer portico bays have three square-headed openings above each
     // of the small doors (Highsmith 20635). Leave space for their reveals.
-    lowerPanel(g,x,w,lo,upperLights ? .625 : hi,r,top).name='Pierced arcade panel';
+    const panel=lowerPanel(g,x,w,lo,upperLights ? .625 : hi,r,top);
+    panel.name='Pierced arcade panel';
     const edge=style==='tall'?.017:.010;
     const spring=top-r;
-    mesh(new THREE.TorusGeometry(r+.006,edge,5,16,Math.PI),pale,x,spring,.009,g);
+    mesh(archTrim(r+.006,edge,16),pale,x,spring,.009,g);
     for(const sign of [-1,1]){
       box(edge*1.42,spring-lo,.026,x+sign*(r+.006),(lo+spring)/2,.008,pale,g);
       box(edge*2.5,.015,.037,x+sign*(r+.006),spring,.015,pale,g);
     }
+    return panel;
   }
-  function sash(g:THREE.Group,x:number,base:number,w:number,h:number,z:number,style:'small'|'bay'|'end'){
+  function sash(g:THREE.Group,x:number,base:number,w:number,h:number,z:number,style:'bay'|'end'){
     const tint=style==='bay'?'#5d7374':deep;
-    const glazing=extrude(roundWindow(w,h),.012,tint,x,base,z,g);
+    const glazing=mesh(archGeometry(roundWindow(w,h),.012,'sash',w,h),tint,x,base,z,g);
     glazing.name=style==='bay'?'East round-headed sash':'Round-headed sash';
     // The Pier 1 photograph resolves individual lit rooms behind the arches
     // and bright end windows. The particular occupied rooms are inferred.
-    if(style!=='small'){
-      const room=Math.round((x+width/2)/(width/23));
-      if(style==='end'||room%5===2||room%7===3)glazing.userData.signLight=[.42,.31,.18];
-    }
+    const room=Math.round((x+width/2)/(width/23));
+    if(style==='end'||room%5===2||room%7===3)glazing.userData.signLight=[.42,.31,.18];
     const firstTrim=g.children.length;
     const r=w/2,spring=h-r,frame=style==='bay'?'#81918a':'#a8aa9d';
     for(const fraction of style==='bay'?[-.72,-.36,0,.36,.72]:[-.62,0,.62]){
@@ -103,7 +147,7 @@ export function ferryHall(font:Font) {
     }
     box(w,.008,.016,x,base+spring,z+.016,frame,g);
     box(w*.93,.008,.015,x,base+spring*.47,z+.016,frame,g);
-    mesh(new THREE.TorusGeometry(r+.004,style==='bay'?.006:.009,5,17,Math.PI),style==='bay'?'#89978d':pale,x,base+spring,z+.018,g);
+    mesh(archTrim(r+.004,style==='bay'?.006:.009,17),style==='bay'?'#89978d':pale,x,base+spring,z+.018,g);
     if(spring>.016)for(const sign of [-1,1])box(.014,spring,.017,x+sign*(r+.004),base+spring/2,z+.019,pale,g);
     box(w+.016,.015,.022,x,base-.006,z+.016,ashlar,g);
     if(glazing.userData.signLight)lightOpeningTrim(g,g.children.slice(firstTrim),x,base+h/2,z+.012,w,h,glazing.userData.signLight[0]);
@@ -138,13 +182,20 @@ export function ferryHall(font:Font) {
   const westWing=[{a:-width/2,b:porticoCenter-porticoWidth/2,openSpans:[6,16]},
     {a:porticoCenter+porticoWidth/2,b:width/2,openSpans:[10]}];
   const shops=ferryGlazing(street);
+  const officeFinish=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83});
   for(const {a,b,openSpans} of westWing){
-    const pitch=(b-a)/18;
+    const pitch=(b-a)/18,r=pitch*.362,top=.766;
+    const windowTemplate=westOfficeWindow(pitch,r,top,0);
     for(let i=0;i<18;i++){
       const x=a+(i+.5)*pitch;
-      lowerPanel(street,x,pitch,.413,.944,pitch*.362,.766,.062);
-      sash(street,x,.432,pitch*.697,.325,-.026,'small');
-      box(.011,.303,.014,x-pitch*.451,.599,.010,'#bdb8a8',street);
+      lowerPanel(street,x,pitch,.413,.944,r,top,.062);
+      const geometry=i===0||i===17?westOfficeWindow(pitch,r,top,i===0?-1:1):
+        reuseHallBuffers?hallGeometryView(windowTemplate):windowTemplate.clone();
+      const window=new THREE.Mesh(geometry,officeFinish);
+      window.name='West office arch';
+      window.position.x=x;
+      window.castShadow=window.receiveShadow=true;
+      street.add(window);
       if(openSpans.includes(i)){
         box(pitch*2,.052,.087,x+pitch/2,.377,-.036,ashlar,street);
         for(let k=0;k<2;k++)shops.shop(x+k*pitch,pitch*.94,-.43,i+k);
@@ -184,34 +235,38 @@ export function ferryHall(font:Font) {
   shops.finish();
   const portico=new THREE.Group();portico.name='Central five-bay entrance';
   portico.position.set(porticoCenter,0,streetZ-porticoZ);street.add(portico);
-  const entries=ferryGlazing(portico);
+  // The triplets turn both corners above the side entrances. Each sill
+  // rests on a pierced panel that stops at the same elevation.
+  function upperWindows(wall:THREE.Group,glazing:ReturnType<typeof ferryGlazing>,x:number,span:number){
+    const sill=.625,lintel=.772,opening=.066,pitch=.089;
+    const wallDepth=.082;
+    box(span,1.023-lintel,wallDepth,x,(1.023+lintel)/2,-wallDepth/2,ashlar,wall);
+    for(const dir of [-1,1]){
+      const jamb=(span-opening)/2-pitch;
+      box(jamb,lintel-sill,wallDepth,x+dir*(span-jamb)/2,(sill+lintel)/2,-wallDepth/2,ashlar,wall);
+      box(pitch-opening,lintel-sill,wallDepth,x+dir*pitch/2,(sill+lintel)/2,-wallDepth/2,ashlar,wall);
+    }
+    for(const u of [-pitch,0,pitch]){
+      glazing.pane(x+u,(sill+lintel)/2,-.062,opening,lintel-sill,deep);
+      glazing.pane(x+u,sill+.052,-.058,opening,.004,'#798277');
+    }
+    box(2*pitch+opening+.035,.014,.055,x,sill-.007,.011,pale,wall);
+  }
+  const entries=ferryGlazing(portico),pierAxes:number[]=[];
+  const projection=streetZ-porticoZ,stone=.082,inside=porticoWidth-2*stone;
   let cursor=-porticoWidth/2;
   for(const [i,span] of [.41,.60333,.60334,.60333,.41].entries()){
     const x=cursor+span/2,outer=i===0||i===4,r=outer?.117:.196;
     const top=outer?.537:.784;
-    archedOpening(portico,x,span,.111,1.023,r,top,'tall',outer);
-    const lineA=-(streetZ-porticoZ),lineB=lineA-.491;
+    archedOpening(portico,x,span,ferryHallFloor,1.023,r,top,'tall',outer);
+    const lineA=-projection,lineB=lineA-.491;
     const clear=2*r,entryTop=outer?.343:.397;
     // Page & Turnbull 2024, memo fig. 2 and exhibit 46. The three large
     // fanlights are set into the FRONT wall of the portico. The elevator
     // and breezeway doors are on line A, the outer market doors on line B.
     entries.fanlight(x,r,entryTop+.013,top,-.070);
-    box(clear+.014,.026,.073,x,entryTop,-.039,'#b2b09b',portico);
-    if(outer){
-      const sill=.625,lintel=.772,opening=.066,pitch=.089;
-      const wallDepth=.082;
-      box(span,1.023-lintel,wallDepth,x,(1.023+lintel)/2,-wallDepth/2,ashlar,portico);
-      for(const dir of [-1,1]){
-        const jamb=(span-opening)/2-pitch;
-        box(jamb,lintel-sill,wallDepth,x+dir*(span-jamb)/2,(sill+lintel)/2,-wallDepth/2,ashlar,portico);
-        box(pitch-opening,lintel-sill,wallDepth,x+dir*pitch/2,(sill+lintel)/2,-wallDepth/2,ashlar,portico);
-      }
-      for(const u of [-pitch,0,pitch]){
-        entries.pane(x+u,(sill+lintel)/2,-.062,opening,lintel-sill,deep);
-        entries.pane(x+u,sill+.052,-.058,opening,.004,'#798277');
-      }
-      box(2*pitch+opening+.035,.014,.055,x,sill-.007,.011,pale,portico);
-    }
+    box(clear+.014,.026,stone-.0025,x,entryTop,-(stone+.0025)/2,'#b2b09b',portico);
+    if(outer)upperWindows(portico,entries,x,span);
     const doorZ=outer?lineB:lineA;
     // Keep the front portion of the portico open sideways as in exhibit 46.
     if(outer){
@@ -233,6 +288,7 @@ export function ferryHall(font:Font) {
       box(.018,.245,.095,x+dir*(clear/2+.014),.226,lineA-.004,ashlar,portico);
     }
     if(i>0){
+      pierAxes.push(cursor);
       box(.065,.832,.075,cursor,.56,.009,pale,portico);
       for(const side of [-1,1]){
         const cx=cursor+side*.044;
@@ -246,16 +302,67 @@ export function ferryHall(font:Font) {
     cursor+=span;
   }
   entries.finish();
-  for(const side of [-1,1])box(.082,.896,streetZ-porticoZ+.046,side*porticoWidth/2,.558,-.258,ashlar,portico);
-  for(const y of [.938,.973,1.018]){
-    box(porticoWidth+.07,.027,.091,0,y,.023,pale,portico);
+  // Page & Turnbull, March 2024, existing plan and north oblique (p.48).
+  // The side opening spans roughly 57 of 120 px from the front to line A.
+  // HLB 98144_00 shows the corresponding south fanlight and three lights.
+  // https://www.sfport.com/media/9504/download#page=48
+  const sideAxis=projection*62.5/120,sideRadius=projection*28.5/120;
+  const sideSpan=2*(sideAxis-stone),rear=projection-stone-sideSpan;
+  const courses=[.938,.973,1.018],overhang=.035,frontReturn=.091/2-.023;
+  for(const side of [-1,1]){
+    const wall=new THREE.Group();
+    wall.name=side<0?'North portico return':'South portico return';
+    wall.position.set(side*porticoWidth/2,0,-sideAxis);
+    wall.rotation.y=side*Math.PI/2;
+    portico.add(wall);
+    const glazing=ferryGlazing(wall);
+    archedOpening(wall,0,sideSpan,ferryHallFloor,1.023,sideRadius,.537,'tall',true).name='Side arcade panel';
+    glazing.fanlight(0,sideRadius,.356,.537,-.070);
+    box(sideRadius*2,.026,stone-.0025,0,.343,-(stone+.0025)/2,'#b2b09b',wall);
+    upperWindows(wall,glazing,0,sideSpan);
+    glazing.finish();
+    // Extra masonry on the hall side of each opening, up to column line A.
+    box(rear,1.023-ferryHallFloor,stone,side*(sideSpan+rear)/2,(1.023+ferryHallFloor)/2,-stone/2,ashlar,wall);
+    for(const y of courses){
+      box(projection-frontReturn,.027,overhang,side*((projection+frontReturn)/2-sideAxis),y,overhang/2,pale,wall);
+    }
+  }
+
+  // Port exhibit 46, looking north beneath the portico. Three ribs run
+  // along the covered walk, with transverse ties at the paired piers.
+  // Keep their stone in shade instead of picking up exterior column lights.
+  const soffit=.384,run=projection-stone;
+  const ceiling=new THREE.Group();ceiling.name='Sheltered portico ceiling';portico.add(ceiling);
+  const beamSpan=inside-2*.026;
+  box(inside,.018,run,0,soffit+.009,-stone-run/2,'#b7b09f',ceiling);
+  // Return the low outer heads into the soffit. Close the rear edge at
+  // the inset upper hall volume without dropping into the passenger path.
+  for(const side of [-1,1]){
+    box(.248,soffit-.356,.018,side*1.11,(soffit+.356)/2,-stone-.009,'#aaa493',ceiling);
+  }
+  box(inside,.057,.0625,0,.3735,-projection-.0625/2,'#aaa493',ceiling);
+  for(const i of [1,2,3]){
+    box(beamSpan,.030,.016,0,soffit-.015,-stone-run*i/4,'#cec5b1',ceiling);
+  }
+  for(const x of pierAxes){
+    box(.026,.016,run,x,soffit-.038,-stone-run/2,'#a39c8b',ceiling);
+  }
+  for(const side of [-1,1]){
+    box(.026,soffit-.330,run,side*(inside-.026)/2,(soffit+.330)/2,-stone-run/2,'#aaa493',ceiling);
+  }
+  ceiling.traverse(part=>{
+    if(part instanceof THREE.Mesh)part.userData.signLight=[.032,.026,.018];
+  });
+  for(const y of courses){
+    box(porticoWidth+2*overhang,.027,.091,0,y,.023,pale,portico);
   }
   for(const tread of ferryTreads){
     box(porticoWidth+.08+tread.extraWidth,tread.top-.030,tread.depth,0,(tread.top+.030)/2,
       porticoZ-tread.z,'#ccc4b1',portico);
   }
   const landingFront=ferryTreads[0].z+ferryTreads[0].depth/2;
-  box(porticoWidth,.054,streetZ-landingFront,towerX,ferryHallFloor-.027,(landingFront+streetZ)/2,ashlar).name='Portico landing';
+  // Close the exposed landing edges below the returning arches down to the approach.
+  box(porticoWidth,ferryHallFloor-.030,streetZ-landingFront,towerX,(ferryHallFloor+.030)/2,(landingFront+streetZ)/2,ashlar).name='Portico landing';
   // Continuous grade from the top tread into the hall; each finish owns its footprint.
   for(const [a,b,front] of [[left+.030,towerX-porticoWidth/2,streetZ-.035],
     [towerX-porticoWidth/2,towerX+porticoWidth/2,streetZ],[towerX+porticoWidth/2,right-.030,streetZ-.035]]){
@@ -593,13 +700,21 @@ export function ferryHall(font:Font) {
     const entablature=west?THREE.MathUtils.smoothstep(p.y,.83,.92)*.23:0;
     return height*(incidence*(column?.96:west?.65:.40)+entablature);
   }
+  // Identify the two authored stone finishes before batching loses material
+  // identity. The landing, breezeway floor and east arcade share their colors.
+  const masonryFinish=materials.get(ashlar)!;
   for(const side of [street,bay]){
     const incident=(p:THREE.Vector3,n:THREE.Vector3)=>hallUplight(p,n,side===street);
     side.traverse(o=>{
-      if(o instanceof THREE.Mesh&&!o.geometry.hasAttribute('signLight'))o.userData.uplight=incident;
+      if(!(o instanceof THREE.Mesh)||o.geometry.hasAttribute('signLight'))return;
+      o.userData.uplight=incident;
+      if(side===street){
+        if(o.material===masonryFinish)o.userData.ferryStone=255;
+        else if(o.material===materials.get(pale))o.userData.ferryStone=184;
+      }
     });
   }
-  return {root,towerX,towerZ};
+  return {root,towerX,towerZ,masonryFinish};
 }
 
 export function ferryPublicRealm() {

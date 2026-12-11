@@ -1,3 +1,5 @@
+import {PlaneStem,ferryPlaneSprays} from './ferry-planes.ts';
+export {PlaneStem} from './ferry-planes.ts';
 import {setPackedNormals} from './packed-normals.ts';
 import * as THREE from 'three';
 import {observedCanopy} from './surveyed-canopies.ts';
@@ -62,18 +64,20 @@ const forms:Record<Habit,Form>={
   broadleaf:{fork:.32,spread:.36,reach:.80,rise:.34,depth:.80,branches:6},
 };
 
-class Paint {
+export class Paint {
   xyz:number[]=[];rgb:number[]=[];indices:number[]=[];
   vertex(p:Point,c:THREE.Color){
     const i=this.xyz.length/3;this.xyz.push(p.x,p.y,p.z);this.rgb.push(c.r,c.g,c.b);return i;
   }
   quad(a:number,b:number,c:number,d:number){this.indices.push(a,b,c,a,c,d);}
-  finish(mesh:PlantMesh,x:number,y:number,z:number,name:string){
+  finish(mesh:PlantMesh,x:number,y:number,z:number,name:string,stem?:PlaneStem){
     if(!this.indices.length)return;
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(this.xyz,3));
     g.setAttribute('color',new THREE.Float32BufferAttribute(this.rgb,3));g.setIndex(this.indices);
-    setPackedNormals(g);g.userData.paintVertices=true;
+    if(stem)stem.attach(g);
+    else setPackedNormals(g);
+    g.userData.paintVertices=true;
     const part=mesh(g,'#ffffff',x,y,z);part.name=name;
     if(name.endsWith('foliage')){part.userData.plantCrown=true;g.userData.plantCrown=true;}
     return part;
@@ -284,7 +288,7 @@ function planeSprays(points:Point[],groups:number[][],phase:number,id:number,h:n
   }
 }
 
-export function waterfrontTree(mesh:PlantMesh,x:number,y:number,z:number,id:number,height:number,species='',seasonMonth=waterfrontSeasonMonth,trunkRadius?:number,streetCrown=false){
+export function waterfrontTree(mesh:PlantMesh,x:number,y:number,z:number,id:number,height:number,species='',seasonMonth=waterfrontSeasonMonth,trunkRadius?:number|PlaneStem,streetCrown=false){
   const habit=treeHabit(species),f=forms[habit],h=height,phase=seed(id,7)*tau;
   const evergreen=['privet','magnolia','live oak','broadleaf'].includes(habit);
   const winter=!evergreen&&(seasonMonth===12||seasonMonth<=2);
@@ -292,25 +296,32 @@ export function waterfrontTree(mesh:PlantMesh,x:number,y:number,z:number,id:numb
   const green=habit==='magnolia'?leaf.magnolia:evergreen&&habit!=='broadleaf'?leaf.evergreen:habit==='plane'?leaf.plane:habit==='ash'?leaf.ash:leaf.broad;
   const tones=autumn?(habit==='ginkgo'||habit==='poplar'?leaf.gold:leaf.ochre):green;
   const wood=new Paint(),crown=new Paint(),timber=habit==='plane'?planeBark:bark;
-  const r=trunkRadius??h*(habit==='live oak'?.035:.021+seed(id,10)*.006);
+  const measured=trunkRadius instanceof PlaneStem?trunkRadius:undefined;
+  const r=(typeof trunkRadius==='number'?trunkRadius:measured?.radius)??h*(habit==='live oak'?.035:.021+seed(id,10)*.006);
   const anchor={};
   const tagged:PlantMesh=(g,c,px,py,pz)=>{
     const m=mesh(g,c,px,py,pz);m.userData.waterfrontPlant='tree';m.userData.plantAnchor=anchor;return m;
   };
   const shell=streetCrown?undefined:observedCanopy(id,habit==='plane');
-  if(shell&&!winter){
+  if(shell&&(!winter||measured)){
     // Ground the scaffold in the trunk and aim each division toward its own
     // sector of observed canopy. Large openings remain clear to the sky.
     const direct=id===shell.source,rotation=direct?0:phase,cos=Math.cos(rotation),sin=Math.sin(rotation);
     const points=shell.points.map(p=>vec((p.x*cos-p.z*sin)*h,p.y*h,(p.x*sin+p.z*cos)*h));
     const high=Math.max(...points.map(p=>p.y)),low=Math.min(...points.map(p=>p.y));
     const fork=vec(.018*h*Math.cos(phase),Math.min(.39*h,low*.89),.018*h*Math.sin(phase));
-    wood.stem(vec(0,0,0),fork,r,r*.65,timber,id,5);
     const spine=vec(fork.x+.036*h*Math.cos(phase+.5),fork.y+h*.18,fork.z+.036*h*Math.sin(phase+.5));
-    wood.stem(fork,spine,r*.65,r*.31,timber,id+22,3);
+    if(measured)measured.paint(wood,fork,spine,id);
+    else{
+      wood.stem(vec(0,0,0),fork,r,r*.65,timber,id,5);
+      wood.stem(fork,spine,r*.65,r*.31,timber,id+22,3);
+    }
     if(habit==='plane'){
-      planeSprays(points,observedSprays(shell.points),phase,id,h,r,tones,wood,crown,fork,spine);
-      wood.finish(tagged,x,y,z,'plane branches');
+      const groups=observedSprays(shell.points);
+      if(measured)ferryPlaneSprays(points,groups,phase,id,h,r,tones,wood,crown,fork,spine,winter);
+      else planeSprays(points,groups,phase,id,h,r,tones,wood,crown,fork,spine);
+      wood.finish(tagged,x,y,z,'plane branches',measured);
+      if(winter)return;
       const foliage=crown.finish(tagged,x,y,z,'plane foliage')!;
       foliage.geometry.userData.planeLeaf=true;
       foliage.geometry.userData.crownSource=direct?'individual lidar sprays':'local lidar sprays';

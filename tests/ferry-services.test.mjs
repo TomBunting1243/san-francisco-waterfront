@@ -5,11 +5,34 @@ import {ferryCycle,ferryPose} from '../app/motion.ts';
 import {vessels,berthThresholds,ferryClockAt} from '../app/ferry-service.ts';
 import {createServiceFerry,updatePyxisBoardingDoor} from '../app/service-ferries.ts';
 import {createBoardingBrows,buildFerryTerminal} from '../app/ferry-terminal.ts';
-import {waterSurface} from '../app/water-surface.ts';
+import {waterHeight,waterSurface} from '../app/water-surface.ts';
+import {createRideClock,rideRates} from '../app/ride-playback.ts';
 import {sfMap} from '../app/sf-map.ts';
 const V=THREE.Vector3,mat=new THREE.MeshStandardMaterial();
 const put=(g,c,x,y,z,root)=>{const m=new THREE.Mesh(g,mat);m.position.set(x,y,z);root.add(m);return m;};
 const clock={weekend:false,minutes:435};
+test('accelerated ferry service keeps its boarding phase and follows the real-time water',()=>{
+  const tideOffset=.012, timetable={...clock,tideOffset};
+  for(const rate of rideRates){
+    const ride=createRideClock(120),anchor=25-vessels[0].offset;
+    ride.sample(1000,rate);
+    const service=anchor+ride.sample(1120,0),waveSeconds=anchor+.12;
+    const {y,...schedule}=ferryPose(service,0,timetable,waveSeconds);
+    const {y:legacyY,...legacySchedule}=ferryPose(service,0,timetable);
+    assert.deepEqual(schedule,legacySchedule);
+    assert.equal(schedule.brow,1);
+    assert.equal(y,waterHeight(schedule.x,schedule.z,waveSeconds,tideOffset));
+    if(rate===1)assert.equal(y,legacyY);
+    else assert.notEqual(y,legacyY);
+
+    const paused=anchor+ride.sample(1220,0);
+    assert.equal(paused,service);
+    assert.deepEqual(ferryPose(paused,0,timetable,waveSeconds),{...schedule,y});
+    ride.sample(1320,rate);
+    assert.ok(Math.abs(anchor+ride.sample(1420,rate)-service-.1*rate)<1e-10);
+  }
+});
+
 test('operator-specific vessel proportions, numbered berths and working gangways meet both ramp and ship',()=>{
   const terminal=buildFerryTerminal(put,new THREE.Group()),brows=createBoardingBrows(vessels.length);
   terminal.updateMatrixWorld(true);

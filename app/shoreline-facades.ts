@@ -30,12 +30,12 @@ function contour(path:THREE.Path,opening:Opening){
 
 export function shorelineFacade(b:Building,neighbors:Building[],color:string){
   const root=new THREE.Group(),windows:Pane[]=[],mats=new Map<string,THREE.MeshStandardMaterial>();
-  const hills=hillsParts.has(b.id),plant=b.id===-157,profile=streetProfiles.get(b.id);
+  const hills=hillsParts.has(b.id),plant=b.id===-157,tower=b.id===944986473,profile=streetProfiles.get(b.id);
   root.name=hills?(plant?'Hills Bros. Coffee Plant':'Hills Bros. Coffee tower'):profile?.name??'Mapped shoreline frontage';
   const courses=hills?'#b39279':'#b8ac97',frame=hills?'#495859':'#65716a',glass=hills?'#506a72':profile?.glazing??'#637c7c';
   const wall=hills?'#a7806a':profile?.wall??color;
   const coping=hills?'#b69578':'#b7b6a6';
-  const depth=hills?.073:.041,base=b.minH||0,h=b.h;
+  const depth=tower?.038:hills?.073:.041,base=b.minH||0,h=b.h;
   function mesh(geo:THREE.BufferGeometry,c:string,x:number,y:number,z:number,g:THREE.Group){
     let mat=mats.get(c);
     if(!mat){mat=new THREE.MeshStandardMaterial({color:c,roughness:.88});mats.set(c,mat);}
@@ -48,29 +48,65 @@ export function shorelineFacade(b:Building,neighbors:Building[],color:string){
   const area=ring.reduce((sum,[x,z],i)=>{const [a,q]=ring[(i+1)%ring.length];return sum+x*q-z*a;},0);
   const [cx,cz]=center(ring);
   const near=neighbors.filter(peer=>peer.id!==b.id&&peer.p.some(([x,z])=>Math.abs(x-cx)<11&&Math.abs(z-cz)<11));
-  // SF Planning 2011.0417A, deck section: 42 inches below the brick parapet.
+  // SF Planning 2011.0417A, plant deck section: 42 inches below the brick parapet.
   // The horizontal gravel surface terminates inside the masonry; a full-depth
   // extrusion here used to put a second vertical face on the exterior brick.
   const flat=hills||b.id<0;
   const plan=new THREE.Shape(ring.map(([x,z])=>new THREE.Vector2(x,-z)));
   if(b.id===-345)plan.holes.push(new THREE.Path(hillsAtrium.map(([x,z])=>new THREE.Vector2(x,-z))));
-  const roof=flat?new THREE.ShapeGeometry(plan).rotateX(-Math.PI/2):footprintGeometry(b.p,.064);
-  const slab=mesh(roof,hills?'#8d8376':'#a5a28f',0,h-(flat?.064:.052),0,root);
-  slab.name=hills?'Gravel roof behind the brick parapet':'Roof deck';
+  if(tower){
+    // Russell Abraham's Station 35 view shows the hipped roof and mast.
+    // B23 roof slopes give ~4 m of rise above the eaves. Keep the mapped
+    // shaft corners, since the return cluster is offset from the OSM outline.
+    const positions:number[]=[];
+    for(let i=0;i<ring.length;i++){
+      const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length];
+      positions.push(cx+1.024*(x-cx),h-.006,cz+1.024*(z-cz),
+        cx+1.024*(u-cx),h-.006,cz+1.024*(v-cz),cx,h+.24,cz);
+    }
+    const roof=new THREE.BufferGeometry();
+    roof.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    roof.computeVertexNormals();
+    mesh(roof,'#955d4e',0,0,0,root).name='Hills tower tiled hip';
+    box(.052,.054,.052,cx,h+.25,cz,frame);
+    box(.063,.009,.063,cx,h+.281,cz,frame);
+    mesh(new THREE.CylinderGeometry(.0024,.005,.518,8),'#9c9689',cx,h+.539,cz,root).name='Hills tower flagstaff';
+  }else{
+    const roof=flat?new THREE.ShapeGeometry(plan).rotateX(-Math.PI/2):footprintGeometry(b.p,.064);
+    const slab=mesh(roof,hills?'#8d8376':'#a5a28f',0,h-(flat?.064:.052),0,root);
+    slab.name=hills?'Gravel roof behind the brick parapet':'Roof deck';
+  }
 
   function openings(g:THREE.Group,w:number,a:number,y:number,entries:Opening[],through=false){
     const panel=new THREE.Shape();
     panel.moveTo(-w/2,a);panel.lineTo(w/2,a);panel.lineTo(w/2,y);panel.lineTo(-w/2,y);panel.closePath();
     for(const op of entries){const hole=new THREE.Path();contour(hole,op);panel.holes.push(hole);}
-    mesh(extrusion(panel,depth),wall,0,0,-depth,g).name=through?'Open arcade brickwork':'Punched masonry facade';
+    const masonry=extrusion(panel,depth);
+    mesh(masonry,wall,0,0,-depth,g).name=through?'Open arcade brickwork':'Punched masonry facade';
+    if(tower){
+      // Warm reveals in the 2011 promenade view by The Erica Chang.
+      // Light the actual hole walls from back to front, leaving the shaft,
+      // lower slots, outside corners and flat face in shadow.
+      const {position,normal}=masonry.attributes,light=new Uint8Array(position.count*3);
+      for(let j=0;j<position.count;j++){
+        if(Math.abs(normal.getZ(j))>.01||Math.abs(position.getX(j))>w*.32||position.getY(j)<y-.405||position.getY(j)>y-.12)continue;
+        const falloff=1-.84*position.getZ(j)/depth;
+        light.set([176*falloff,111*falloff,43*falloff],3*j);
+      }
+      masonry.setAttribute('signLight',new THREE.BufferAttribute(light,3,true));
+    }
     for(const op of entries){
       const {x,bottom,w,h,rise=0,door}=op,spring=h-rise;
-      if(!through){
+      if(tower){
+        const pane=new THREE.Shape();contour(pane,op);
+        const sash=mesh(new THREE.ShapeGeometry(pane,12),'#3a4142',0,0,-depth,g);
+        if(!rise){sash.name='Hills tower shaft slot';continue;}
+        sash.name='Recessed sash glazing';
+        sash.userData.signLight=[.50,.39,.21];
+      }else if(!through){
         const pane=new THREE.Shape();contour(pane,op);
         const sash=mesh(extrusion(pane,.006),door?'#526361':glass,0,0,-depth-.017,g);
         sash.name='Recessed sash glazing';
-        // The curved portion above the instanced rectangular light is real sash.
-        if(!plant&&op.nightMinimum)sash.userData.signLight=[.50,.39,.21];
         const transom=bottom+spring*(door?.74:.45);
         box(w-.003,.012,.014,x,transom,-depth+.001,frame,g);
         for(const split of door?[-.33,0,.33]:[-.25,0,.25]){
@@ -84,18 +120,19 @@ export function shorelineFacade(b:Building,neighbors:Building[],color:string){
         const p=g.localToWorld(new THREE.Vector3(x,bottom+spring*.50,-depth-.010));
         windows.push({x:p.x,y:p.y,z:p.z,ry:g.rotation.y,w:w*.93,h:spring*.88,...(op.nightMinimum?{nightMinimum:op.nightMinimum}:{})});
       }
-      if(!through&&!(door&&g.name==='Palomino terrace doorway'))box(w+.044,.023,.067,x,bottom-.005,.016,courses,g);
+      if(!tower&&!through&&!(door&&g.name==='Palomino terrace doorway'))box(w+.044,.023,.067,x,bottom-.005,.016,courses,g);
       if(rise&&hills){
         const crown=bottom+spring;
         for(let joint=0;joint<11;joint++){
           const start=joint*Math.PI/11+.016,end=(joint+1)*Math.PI/11-.016;
-          const block=new THREE.Shape(),inside=w/2+.004,outside=inside+.038,outerRise=rise+.034;
+          const block=new THREE.Shape(),inside=w/2+(tower?.001:.004);
+          const outside=inside+(tower?.012:.038),outerRise=rise+(tower?.012:.034);
           block.moveTo(x+inside*Math.cos(start),crown+rise*Math.sin(start));
           block.lineTo(x+outside*Math.cos(start),crown+outerRise*Math.sin(start));
           block.lineTo(x+outside*Math.cos(end),crown+outerRise*Math.sin(end));
           block.lineTo(x+inside*Math.cos(end),crown+rise*Math.sin(end));block.closePath();
-          const stone=mesh(extrusion(block,.022),[courses,'#a8836b','#b18a70'][joint%3],0,0,.004,g);
-          if(!plant&&op.nightMinimum)stone.userData.signLight=[.21,.17,.09];
+          const stone=mesh(extrusion(block,tower?.009:.022),[courses,'#a8836b','#b18a70'][joint%3],0,0,tower?-.001:.004,g);
+          if(tower)stone.userData.signLight=[.16,.10,.04];
         }
       }
     }
@@ -129,16 +166,43 @@ export function shorelineFacade(b:Building,neighbors:Building[],color:string){
       }
       for(const y of [.089,.497,1.373,h-.024])box(length+.019,.025,.052,0,y,.012,coping,g);
       for(let x=-length/2+.096;x<length/2-.045;x+=.137)box(.06,.047,.048,x,h-.074,.013,courses,g);
-    }else if(hills){
-      const bays=length>1.3?4:length>.61?2:0,spacing=length/Math.max(1,bays);
-      for(let slot=0;slot<bays;slot++){
-        const x=-length/2+(slot+.5)*spacing,w=spacing*.54,y=h-.35;
-        if(exposed(x,w,y))entries.push({x,w,bottom:y,h:.241,rise:.056,nightMinimum:plant?undefined:.92});
-        const spring=Math.max(base,1.43);
-        box(.034,h-spring,.043,x+spacing*.4,(h+spring)/2,.016,courses,g);
+    }else if(tower){
+      // The bay and plaza views show four narrow arches, a belt and two
+      // smaller unlit slots. Repeat on the two less documented elevations.
+      const pitch=length*.15,w=length*.105,rise=w/2,bottom=h-.40,spring=.274-rise;
+      for(const shift of [-1.5,-.5,.5,1.5]){
+        const x=shift*pitch;
+        entries.push({x,w,bottom,h:spring+rise,rise});
+        if(Math.abs(shift)>1)entries.push({x,w:w*.55,bottom:bottom-.207,h:.107});
       }
-      box(length+.028,.047,.062,0,h-.026,.021,coping,g);
-      box(length+.03,.028,.055,0,h-.081,.018,courses,g);
+      // Two light panels per face, each masked by two punched openings.
+      // Preserve the eight existing instances and subsequent city shade order.
+      for(const side of [-1,1]){
+        const p=g.localToWorld(new THREE.Vector3(side*pitch,bottom+spring/2,-depth+.001));
+        windows.push({x:p.x,y:p.y,z:p.z,ry:g.rotation.y,w:pitch+w*.96,h:spring*.94,nightMinimum:.92});
+      }
+      // Two shallow scalloped brick courses visible above and below the lights
+      // in the reverse view from Station 35. Only the main openings pierce the wall.
+      for(const [top,count] of [[bottom-.016,8],[h-.044,10]]){
+        const edge=new THREE.Shape(),span=4*pitch,step=span/count;
+        edge.moveTo(-span/2,top);edge.lineTo(-span/2,top-.043);
+        for(let k=0;k<count;k++){
+          const x=-span/2+k*step;
+          edge.lineTo(x+step*.09,top-.043);
+          edge.quadraticCurveTo(x+step*.5,top+.009,x+step*.91,top-.043);
+          edge.lineTo(x+step,top-.043);
+        }
+        edge.lineTo(span/2,top);edge.closePath();
+        mesh(new THREE.ExtrudeGeometry(edge,{depth:.014,bevelEnabled:false,curveSegments:4}),
+          '#ab8268',0,0,-.001,g).name='Hills tower corbel course';
+      }
+      for(let i=-2;i<=2;i++){
+        const foot=Math.max(base,1.43),top=bottom-.058;
+        box(.018,top-foot,.022,i*pitch,(foot+top)/2,.008,courses,g);
+      }
+      box(pitch*4+.026,.018,.044,0,bottom-.008,.012,courses,g);
+      box(length+.022,.026,.041,0,h-.019,.009,coping,g);
+      box(length+.008,.012,.031,0,h-.039,.008,courses,g);
     }else if(length>.48&&profile){
       const patioDoor=b.id===-345&&terraceDoors.find(([dx,dz])=>Math.hypot(dx-g.position.x,dz-g.position.z)<.065);
       const floors=profile.floors,floorHeight=(h-base-.092)/floors;

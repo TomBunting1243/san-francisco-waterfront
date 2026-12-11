@@ -4,7 +4,7 @@ import {fitStationTree} from './ferry-market-platform.ts';
 import {pccDimensions} from './pcc-layout.ts';
 import {trackAt,waterfrontRailTop} from './streets.ts';
 import {bayReliefGround} from './bay-relief.ts';
-import {waterfrontTree,waterfrontPalm} from './waterfront-trees.ts';
+import {waterfrontTree,waterfrontPalm,type PlaneStem} from './waterfront-trees.ts';
 
 type MeshFactory=(geometry:THREE.BufferGeometry,color:string,x:number,y:number,z:number,parent:THREE.Group)=>THREE.Mesh;
 type Canopy={id:number;p:number[];palm:boolean;supplemental:boolean;surface?:string;estimatedHeightM?:number;estimatedCrownM?:number;heightM?:number;crownM?:number;groundM?:number};
@@ -47,14 +47,14 @@ function clearMedianBough(tree:THREE.Group){
 }
 
 /** Map the rendered trunk and crown to the observed canopy envelope. OSM anchors the trunk. */
-export function addSurveyedTree(mesh:MeshFactory,root:THREE.Group,record:Canopy,x:number,y:number,z:number,palm:boolean,species:string,trunkRadius?:number){
+export function addSurveyedTree(mesh:MeshFactory,root:THREE.Group,record:Canopy,x:number,y:number,z:number,palm:boolean,species:string,trunkRadius?:number,stem?:PlaneStem){
   const height=record.heightM??record.estimatedHeightM,diameter=record.crownM??record.estimatedCrownM;
   if(!height||!diameter)return false;
   const h=height*.06,d=diameter*.06;
   const tree=new THREE.Group();tree.name='Surveyed tree '+record.id;
   const plant=(g:THREE.BufferGeometry,c:string,x:number,y:number,z:number)=>mesh(g,c,x,y,z,tree);
   if(palm)waterfrontPalm(plant,0,0,0,record.id,h,d/2,trunkRadius,species);
-  else waterfrontTree(plant,0,0,0,record.id,h,species);
+  else waterfrontTree(plant,0,0,0,record.id,h,species,undefined,stem);
   const bounds=new THREE.Box3().setFromObject(tree,true),size=bounds.getSize(new THREE.Vector3());
   // Airborne returns measure a mean horizontal spread. Preserve asymmetric branching.
   const scale=d/Math.sqrt(size.x*size.z);
@@ -76,6 +76,7 @@ export function addSurveyedTree(mesh:MeshFactory,root:THREE.Group,record:Canopy,
     }
   }
   tree.scale.set(scale,h/bounds.max.y,scale);
+  stem?.fit(scale,tree.scale.y);
   tree.position.set(x,y,z);
   if(record.id===-870123)clearMedianBough(tree);
   if(record.supplemental)fitStationTree(tree);

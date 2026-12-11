@@ -2,6 +2,7 @@ import {vallejoLightGLSL} from './vallejo-light.ts';
 import {abcGroundHeight,abcTerrainRemainders} from './abc-sidewalk.ts';
 import {tintYerbaBuenaBank,yerbaBuenaWoodland} from './yerba-buena-woodland.ts';
 import {reliefCover} from './relief-cover.ts';
+import {addIsleHouse,isIsleHouse} from './isle-house.ts';
 import {addWaterfrontPlaza,isWaterfrontPlazaFootprint} from './north-quay-inland.ts';
 import {distantRoomsGLSL} from './distant-rooms.ts';
 import {setPackedNormals} from './packed-normals.ts';
@@ -9,9 +10,11 @@ import * as THREE from 'three';
 import {oaklandContainerCranes} from './oakland-cranes.ts';
 import {distantEastSpan} from './east-span.ts';
 import {distantGoldenGate} from './golden-gate.ts';
+import {sutroTower} from './sutro-tower.ts';
 import {coitTowerGeometry} from './coit-tower.ts';
 import reliefData from '../public/data/bay-relief.json' with { type: 'json' };
 import { isTidalVertex, surveyedCoastalCells } from './survey-shore.ts';
+import {addAlcatraz} from './alcatraz.ts';
 import { waterSurface } from './water-surface.ts';
 
 type Location = readonly [longitude: number, latitude: number];
@@ -425,6 +428,10 @@ function* neighborhoods(material: THREE.Material, shouldYield:()=>boolean) {
     if (ground < waterSurface.level + .08) continue;
     const oakland = district === 'oakland';
     const triangles = (oakland ? skyline : buildings).at(x, z);
+    if(isIsleHouse(...footprint[0])){
+      addIsleHouse(triangles,footprint,ground,bayReliefPosition);
+      continue;
+    }
     const roofY = ground + meters * scale;
     const wallColor = oakland ? skylineFacade : facadeColors[i % facadeColors.length];
     const roofColor = oakland ? skylineRoof : roofColors[i % roofColors.length];
@@ -460,12 +467,12 @@ type PavedStrip={outline:PathPoint[];minX:number;maxX:number;minZ:number;maxZ:nu
 
 // Subtract a clockwise convex road strip in plan. A split point retains the
 // trail's interpolated elevation even where the relief changes slope.
-function outsidePavement(trail:PathPoint[],outline:PathPoint[]){
+function outsidePavement(trail:PathPoint[],outline:PathPoint[],cutMargin=roadCutMargin){
   const remaining:PathPoint[][]=[];
   let inside=trail;
   for(let i=0;i<outline.length;i++){
     const start=outline[i],end=outline[(i+1)%outline.length];
-    const dx=end[0]-start[0],dz=end[2]-start[2],margin=roadCutMargin*Math.hypot(dx,dz);
+    const dx=end[0]-start[0],dz=end[2]-start[2],margin=cutMargin*Math.hypot(dx,dz);
     const side=([x,,z]:PathPoint)=>dx*(z-start[2])-dz*(x-start[0])-margin;
     const inner:PathPoint[]=[],outer:PathPoint[]=[];
     for(let j=0;j<inside.length;j++){
@@ -483,6 +490,13 @@ function outsidePavement(trail:PathPoint[],outline:PathPoint[]){
   return remaining;
 }
 
+// The 2023 ground returns span the full footway at 6.057–11.209 m from
+// its southwest end. Keep the ordinary plaza exposed between those cuts.
+const mareasPavingCut:PathPoint[]=[
+  [75.50953113,0,-.67103795],[75.67242913,0,-.40832295],
+  [75.73192087,0,-.44521105],[75.56902287,0,-.70792605],
+];
+
 function* streets(material: THREE.Material, shouldYield:()=>boolean) {
   const streets = spatialBatches('Mapped hill streets and park paths', material);
   const paved = new THREE.Color('#838c88'), trail = new THREE.Color('#b5ad91');
@@ -494,6 +508,9 @@ function* streets(material: THREE.Material, shouldYield:()=>boolean) {
     const width = foot ? .055 : kind === 'motorway' || kind === 'primary' ? .36 : kind === 'service' ? .11 : .23;
     const color = foot ? trail : paved;
     const lighting=foot?0:kind==='service'?70:kind==='primary'||kind==='motorway'?185:130;
+    const mareasFootway = kind==='footway' && line.length===2 &&
+      line[0][0]===-122.402083 && line[0][1]===37.804543 &&
+      line[1][0]===-122.401996 && line[1][1]===37.804714;
     for (let i = 1; i < line.length; i++) {
       const [ax, az] = bayReliefPosition(...line[i-1]), [bx, bz] = bayReliefPosition(...line[i]);
       const length = Math.hypot(bx - ax, bz - az);
@@ -523,8 +540,11 @@ function* streets(material: THREE.Material, shouldYield:()=>boolean) {
         for(const crossing of crossings)exposed=exposed.flatMap(piece=>outsidePavement(piece,crossing.outline));
         for(const piece of exposed)for(let k=1;k+1<piece.length;k++){
           const points=[piece[0],piece[k],piece[k+1]].map(([x,,z]):PavementPoint=>[x,bayReliefBankHeight(x,z)+.015,z,0]);
-          const split=drapePavement(points[0],points[1],points[2],.015);
-          for(const polygon of split??[points])for(let j=1;j+1<polygon.length;j++)for(const q of [polygon[0],polygon[j],polygon[j+1]]){
+          const split=drapePavement(points[0],points[1],points[2],.015)??[points];
+          const visible=mareasFootway
+            ? split.flatMap(face=>outsidePavement(face.map(([x,y,z])=>[x,y,z]),mareasPavingCut,0))
+            : split;
+          for(const polygon of visible)for(let j=1;j+1<polygon.length;j++)for(const q of [polygon[0],polygon[j],polygon[j+1]]){
             roads.vertex(q[0],q[1],q[2],color,lighting);
           }
         }
@@ -639,7 +659,7 @@ export function* bayReliefStages(shouldYield:()=>boolean) {
 
   // The strait is west-northwest of the Ferry Building. Both the terrain's
   // depth buffer and the same marine visibility field can hide the steel.
-  root.add(distantGoldenGate(bayReliefPosition,waterSurface.level,material({color:'#ac7969'},16)));
+  root.add(distantGoldenGate(bayReliefPosition,waterSurface.level,material({vertexColors:true},16)));
   root.add(distantEastSpan(bayReliefPosition,waterSurface.level,material({vertexColors:true},16)));
   const ground = material({vertexColors:true}, 85, true);
   // Bare relief receives the same local spill across the original street end.
@@ -659,9 +679,15 @@ export function* bayReliefStages(shouldYield:()=>boolean) {
   };
   vallejoGround.customProgramCacheKey=()=>'bay-relief-ground-vallejo-v1';
   const masonry = material({vertexColors:true}, 105);
+  root.add(sutroTower(bayReliefPosition,bayReliefGround,waterSurface.level,masonry));
   root.add(oaklandContainerCranes(bayReliefPosition,bayReliefGround,masonry));
   const concrete = material({color:'#e4dac2'}, 110);
   for(const grid of grids)root.add(yield* terrain(grid,ground,shouldYield,grid.name==='city'?vallejoGround:ground));
+  const island=new ColoredTriangles();
+  addAlcatraz(island,bayReliefPosition,waterSurface.level);
+  const alcatraz=new THREE.Mesh(island.geometry(),ground);
+  alcatraz.name='Alcatraz ridge and prison';
+  root.add(alcatraz);
   root.add(islandShore(ground));
   root.add(yerbaBuenaWoodland(bayReliefPosition,bayReliefGround,ground));
   const housing=material({vertexColors:true},105),roomShare={value:0},housingCompile=housing.onBeforeCompile;

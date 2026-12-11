@@ -1,7 +1,12 @@
+import {wharfPassage} from './wharf-passages.ts';
 import {vallejoLightGLSL} from './vallejo-light.ts';
+import {jeffersonRoadFits} from './jefferson-curb.ts';
 import {abcRoadRemainder} from './abc-sidewalk.ts';
 import {addPier31RoofSection,pier31SideParapet} from './pier31-roof-section.ts';
 import {addPier31NorthWall,addPier31ShedEnd} from './pier31-shed-end.ts';
+import {addPier35Front} from './pier35-front.ts';
+import {addPier35Shed} from './pier35-shed.ts';
+import {addPier33ShedRoof,pier33ShedDeck,pier33ShedEdge} from './pier33-shed.ts';
 import {addPier33Bulkhead,pier33SurveyPart} from './pier33-bulkhead.ts';
 import {addNorthQuayFront,northQuayFront} from './north-quay-bulkhead.ts';
 import {distantRoomsGLSL} from './distant-rooms.ts';
@@ -78,6 +83,19 @@ class Surface {
     }
     this.indices[i]=a;this.indices[i+1]=b;this.indices[i+2]=c;this.indexCount+=3;
   }
+  jeffersonRoadTriangle(a:number,b:number,c:number,color:Paint,roadCode:number){
+    const xyz=this.xyz,uv=this.uv;
+    const fit=jeffersonRoadFits.find(([plan])=>plan[0]===xyz[3*a]&&plan[1]===xyz[3*a+2]
+      &&plan[2]===xyz[3*b]&&plan[3]===xyz[3*b+2]&&plan[4]===xyz[3*c]&&plan[5]===xyz[3*c+2]);
+    if(!fit){this.triangle(a,b,c);return;}
+    const [,cuts,triangles]=fit,ids=[a,b,c];
+    for(const [u,v] of cuts){
+      const mix=(x:number,y:number,z:number)=>x+u*(y-x)+v*(z-x);
+      const axis=(k:number)=>mix(xyz[3*a+k],xyz[3*b+k],xyz[3*c+k]);
+      ids.push(this.vertex(axis(0),axis(1),axis(2),color,roadCode,mix(uv[2*a+1],uv[2*b+1],uv[2*c+1])));
+    }
+    for(let i=0;i<triangles.length;i+=3)this.triangle(ids[triangles[i]],ids[triangles[i+1]],ids[triangles[i+2]]);
+  }
   quad(a:number,b:number,c:number,d:number){this.triangle(a,b,c);this.triangle(a,c,d);}
   geometry(){
     const g=new THREE.BufferGeometry(),n=this.vertexCount;
@@ -122,6 +140,10 @@ class Footprint {
     }
     points.length=count*2;holes.length=rings-1;
     if(x===72&&z===-36){
+      if(count===10&&rings===1&&Math.abs(points[0]-105.70)<.001&&Math.abs(points[1]+8.74)<.001){
+        addPier35Front(surface);
+        return;
+      }
       const part=pier33SurveyPart(points[0],points[1]);
       if(part){
         if(part==='south')addPier33Bulkhead(surface);
@@ -131,9 +153,17 @@ class Footprint {
     const hash=Math.abs(Math.round(points[0]*137+points[1]*91));
     const wall=wallTone?taggedColors[wallTone-1]:walls[tag||hash%walls.length];
     const roof=roofTone?taggedColors[roofTone-1]:roofs[hash%roofs.length];
+    if(x===108&&z===-36&&count===4&&(
+      (points[0]===117.81&&Math.abs(points[1]-3.17)<.001)||
+      (points[0]===118.83&&Math.abs(points[1]-1.58)<.001)||
+      (points[0]===103.13&&Math.abs(points[1]+7.57)<.001))){
+      addPier35Shed(surface,points,wall,roof);
+      return;
+    }
     const bays=.155+(hash%5)*.022;
     const storeys=levels||Math.max(1,Math.round(height/(height>1.65?.218:.186)));
-    const floor=height/storeys,base=sum/count,top=base+height,start=surface.vertexCount;
+    const pier33=x===72&&z===0&&count===18&&Math.abs(points[0]-103.17)<.001&&Math.abs(points[1]-6.74)<.001;
+    const floor=height/storeys,base=pier33?pier33ShedDeck:sum/count,top=base+height;
     // ShapeUtils strips duplicate closing corners for Earcut only. Keep the
     // original emitted roof/wall vertices, including those rare survey rings.
     let facePoints=points,faceHoles=holes;
@@ -147,17 +177,21 @@ class Footprint {
       }
     }
     const pier31=x===72&&count===12&&Math.abs(points[0]-89.85)<.001&&Math.abs(points[1]+.6)<.001;
-    if(pier31)addPier31RoofSection(surface,points,top,roof);
-    else{
+    const passage=x===108?wharfPassage(surface,points,ground,top,wall,roof):undefined;
+    if(pier33)addPier33ShedRoof(surface,points,roof);
+    else if(pier31)addPier31RoofSection(surface,points,top,roof);
+    else if(!passage?.roofBuilt){
+      const roofStart=surface.vertexCount;
       const faces=Earcut.triangulate(facePoints,faceHoles);
       for(let i=0;i<count;i++)surface.vertex(points[i*2],top,points[i*2+1],roof);
-      for(let i=0;i<faces.length;i+=3)surface.triangle(start+faces[i+2],start+faces[i+1],start+faces[i]);
+      for(let i=0;i<faces.length;i+=3)surface.triangle(roofStart+faces[i+2],roofStart+faces[i+1],roofStart+faces[i]);
     }
     const bulkhead=x===72?northQuayFront(points[0],points[1]):undefined;
     if(bulkhead)addNorthQuayFront(surface,bulkhead.south);
     for(let r=0;r<rings;r++){
       const first=r?ends[r-1]:0,end=ends[r];
       for(let i=first;i<end;i++){
+        if(passage&&((i>=passage.first&&i<=passage.last)||(i>=passage.alsoFirst&&i<=passage.alsoLast)))continue;
         if(bulkhead&&i>=bulkhead.first&&i<=bulkhead.last)continue;
         const j=i+1===end?first:i+1,ax=points[i*2],az=points[i*2+1],bx=points[j*2],bz=points[j*2+1];
         if(x===72&&i===9&&Math.abs(ax-91.19)<.001&&Math.abs(az+2.79)<.001&&Math.abs(bx-96.07)<.001&&Math.abs(bz-10.06)<.001){
@@ -171,6 +205,15 @@ class Footprint {
         }
         const width=Math.max(1,Math.round(Math.hypot(bx-ax,bz-az)/bays));
         const lowA=bottom?base+bottom:ground[i]-.05,lowB=bottom?base+bottom:ground[j]-.05;
+        // The two shed sides have one upper sash register above apron doors.
+        // Keep generic storeys off this ring while the apron grade is unresolved.
+        if(pier33){
+          const a=surface.vertex(ax,lowA,az,wall),b=surface.vertex(bx,lowB,bz,wall);
+          const c=surface.vertex(bx,pier33ShedEdge(bx,bz),bz,wall);
+          const d=surface.vertex(ax,pier33ShedEdge(ax,az),az,wall);
+          surface.quad(b,a,d,c);
+          continue;
+        }
         const a=surface.vertex(ax,lowA,az,wall,0,(lowA-base)/floor);
         const b=surface.vertex(bx,lowB,bz,wall,width,(lowB-base)/floor);
         const wallTop=pier31&&i===11?pier31SideParapet:top;
@@ -195,7 +238,7 @@ function roadHeight(x:number,z:number,elevated:boolean,clearance:number){
   return THREE.MathUtils.lerp(joined,interchange,THREE.MathUtils.smoothstep(nearest,0,6.5));
 }
 
-function addRoad(surface:Surface,path:XZ[],kind:number){
+function addRoad(surface:Surface,path:XZ[],kind:number,jefferson:boolean){
   const elevated=[1,6,7,8].includes(kind);
   const half=({1:.483,2:.58,3:.51,4:.44,5:.32,6:.17,7:.483,8:.483,9:.10,10:.18} as Record<number,number>)[kind];
   const points:XZ[]=[path[0]];
@@ -242,10 +285,14 @@ function addRoad(surface:Surface,path:XZ[],kind:number){
           const vallejo=abcRoadRemainder(points);
           if(vallejo)surface.hasVallejoRoad=true;
           const split=vallejo??drapePavement(points[0],points[1],points[2],clearance);
-          if(!split){surface.triangle(indices[0],indices[1],indices[2]);return;}
+          function emit(a:number,b:number,c:number){
+            if(jefferson)surface.jeffersonRoadTriangle(a,b,c,color,roadCode);
+            else surface.triangle(a,b,c);
+          }
+          if(!split){emit(indices[0],indices[1],indices[2]);return;}
           for(const polygon of split){
             const ids=polygon.map(([px,py,pz,across])=>surface.vertex(px,py,pz,color,roadCode,across));
-            for(let j=1;j+1<ids.length;j++)surface.triangle(ids[0],ids[j],ids[j+1]);
+            for(let j=1;j+1<ids.length;j++)emit(ids[0],ids[j],ids[j+1]);
           }
         }
         roadFace([previous[0],l,r],[previousPoints[0],left,right]);
@@ -262,6 +309,7 @@ function addRoad(surface:Surface,path:XZ[],kind:number){
 
 // Keep both stream cursors and the staging surface between boarding frames.
 // A complete building (including its courtyard rings) is the smallest bake.
+const jeffersonPath=[[11632,-1653],[11734,-1675],[12206,-2179],[12957,-2876],[12995,-2927]];
 function tileReader(tile:Tile){
   const [x,z,buildings,roads]=tile;
   const b=new Reader(buildings),r=new Reader(roads),footprint=new Footprint();
@@ -271,7 +319,10 @@ function tileReader(tile:Tile){
       if(deadline!==Infinity&&performance.now()>=deadline)return false;
     }
     while(r.offset<r.view.byteLength){
-      const kind=r.u8();addRoad(surface,r.path(x,z),kind);
+      const kind=r.u8(),path=r.path(x,z);
+      const jefferson=x===108&&z===-36&&kind===5&&path.length===5&&path.every(([px,pz],i)=>
+        Math.round(px*100)===jeffersonPath[i][0]&&Math.round(pz*100)===jeffersonPath[i][1]);
+      addRoad(surface,path,kind,jefferson);
       if(deadline!==Infinity&&performance.now()>=deadline)return false;
     }
     return true;
